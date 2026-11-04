@@ -12,7 +12,7 @@ import { fakeMonday, fakeSalesforce } from './helpers/fakes.mts';
 import { loadRuntimeConfig, type RuntimeConfig } from '../src/config/load.ts';
 import { createWriteGate } from '../src/writeGate.ts';
 import { planPeople, type PeopleItem } from '../src/people/plan.ts';
-import { runPeopleSync } from '../src/people/run.ts';
+import { forgetUnassignable, runPeopleSync } from '../src/people/run.ts';
 import { drainInbox, type WorkerDeps } from '../src/worker/process.ts';
 import { readPeopleRefs, type PersonRef } from '../src/monday/encode.ts';
 
@@ -97,6 +97,25 @@ test('plan: a Project ID on two items of one board skips those columns, nothing 
   assert.ok(skips.some((s) => s.reason === 'duplicate_project_id' && s.semanticKey === 'postsales.postsales_engineer'), 'Post-Sales Engineer has two homes');
 });
 
+test('plan: people monday can\'t assign are left out; a home holding only them is treated as blank', () => {
+  const gone = '60158768';
+  NAME[gone] = 'Dustin Fatherley';
+  const unassignable = new Set([gone]);
+  const both = planPeople(PID, [
+    pItem('presales', '1', { 'presales.presales_engineer': people(gone, P.johnny) }),
+    pItem('postsales', '2', { 'postsales.presales_engineer': people() }),
+    pItem('programming', '3', { 'programming.presales_engineer': people(P.johnny) }),
+  ], { unassignable });
+  assert.deepEqual(both.writes.map((w) => [w.itemId, w.refs.map((r) => r.id)]), [['2', [P.johnny]]], 'Programming already matches once Dustin is left out');
+
+  const only = planPeople(PID, [
+    pItem('presales', '1', { 'presales.presales_engineer': people(gone) }),
+    pItem('postsales', '2', { 'postsales.presales_engineer': people(P.tim) }),
+  ], { unassignable, clearedHome: ['presales.presales_engineer'] });
+  assert.deepEqual(only.writes, [], 'never clears Tim, even on a clear');
+  assert.deepEqual(only.skips.map((s) => s.reason), ['unassignable']);
+});
+
 test('migration: columns registered, people_sync starts off, a re-run keeps what someone set', async () => {
   await db.pg.exec(`reset role; delete from config_settings where key = 'people_sync'; ${migration('sync_people.sql')} set role sync_engine;`);
   assert.equal((await loadRuntimeConfig(db)).settings.people_sync, false);
@@ -156,6 +175,25 @@ test('backfill: preview writes nothing; apply brings every job up to date; a sec
   assert.deepEqual(h.peopleOf('9', COL.postsales.programmer), [P.nik]);
 
   assert.deepEqual((await runPeopleSync({ gate: h.gate, monday: h.monday.client, cfg }, { preview: false })).writes, []);
+});
+
+test('backfill: a person monday refuses (deactivated) is left out and the rest of the item still lands', async () => {
+  forgetUnassignable();
+  const gone = '60158768';
+  const h = harness();
+  job(h);
+  h.put('presales', '1', { [COL.presales.pid]: PID, [COL.presales.presales]: [gone, P.johnny] });
+  h.monday.rejectPerson(gone);
+
+  const applied = await runPeopleSync({ gate: h.gate, monday: h.monday.client, cfg }, { preview: false });
+  assert.deepEqual(applied.failed, []);
+  assert.deepEqual(h.peopleOf('2', COL.postsales.presales), [P.johnny]);
+  assert.deepEqual(h.peopleOf('2', COL.postsales.programmer), [P.richard], 'the other column on the same item is not blocked');
+  assert.deepEqual(h.peopleOf('3', COL.programming.postsales), [P.tim]);
+
+  const again = await runPeopleSync({ gate: h.gate, monday: h.monday.client, cfg }, { preview: true });
+  assert.deepEqual(again.writes, [], 'learned: no write every hour');
+  forgetUnassignable();
 });
 
 async function enqueue(board: keyof typeof B, itemId: string, columnId: string | null, opts: { userId?: string; value?: unknown; agoSec?: number; type?: string } = {}) {

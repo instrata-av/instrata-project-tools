@@ -10,7 +10,7 @@ import type { RuntimeConfig } from '../config/load.ts';
 import type { MondayClient, MondayItemRaw } from '../monday/client.ts';
 import { encodePeopleRefs, readPeopleRefs, readText } from '../monday/encode.ts';
 import type { WriteGate } from '../writeGate.ts';
-import { errMessage } from '../log.ts';
+import { errMessage, log } from '../log.ts';
 import { PEOPLE_BOARDS, peopleKeysOn, planPeople, type PeopleBoardKey, type PeopleItem, type PeopleSkip, type PeopleWrite } from './plan.ts';
 
 export interface PeopleDeps {
@@ -84,18 +84,47 @@ async function readJobs(deps: PeopleDeps, pids: string[], known: Map<string, Peo
   return jobs;
 }
 
+/**
+ * Person ids monday refused to assign (deactivated accounts), learned from its
+ * "unable to assign person with id: N" error. Kept for the life of the process;
+ * after a restart the first write that hits one learns it again.
+ */
+const unassignable = new Set<string>();
+const UNASSIGNABLE_RE = /unable to assign person with id:\s*(\d+)/i;
+
+/** Tests only. */
+export function forgetUnassignable(): void {
+  unassignable.clear();
+}
+
 async function apply(deps: PeopleDeps, writes: PeopleWrite[]): Promise<PeopleReport['failed']> {
   const gate = deps.gate.fork();
   const byItem = new Map<string, PeopleWrite[]>();
   for (const w of writes) byItem.set(w.itemId, [...(byItem.get(w.itemId) ?? []), w]);
   const failed: PeopleReport['failed'] = [];
   for (const [itemId, ws] of byItem) {
-    const values: Record<string, unknown> = {};
-    for (const w of ws) values[deps.cfg.planner.columns[w.semanticKey]!.columnId!] = encodePeopleRefs(w.refs);
-    try {
-      await gate.monday.changeColumnValues(String(deps.cfg.boards[ws[0].boardKey]), itemId, values);
-    } catch (e) {
-      failed.push({ itemId, error: errMessage(e) });
+    // Each refusal names one person; leave them out and try again.
+    for (let attempt = 0; ; attempt++) {
+      const values: Record<string, unknown> = {};
+      for (const w of ws) {
+        const refs = w.refs.filter((r) => r.kind !== 'person' || !unassignable.has(r.id));
+        if (refs.length === 0 && w.refs.length > 0) continue; // only unassignable people: leave the copy alone
+        values[deps.cfg.planner.columns[w.semanticKey]!.columnId!] = encodePeopleRefs(refs);
+      }
+      if (Object.keys(values).length === 0) break;
+      try {
+        await gate.monday.changeColumnValues(String(deps.cfg.boards[ws[0].boardKey]), itemId, values);
+        break;
+      } catch (e) {
+        const bad = UNASSIGNABLE_RE.exec(errMessage(e))?.[1];
+        if (bad && !unassignable.has(bad) && attempt < 5) {
+          unassignable.add(bad);
+          log.warn('people sync: monday cannot assign this person; leaving them out', { personId: bad, itemId });
+          continue;
+        }
+        failed.push({ itemId, error: errMessage(e) });
+        break;
+      }
     }
   }
   return failed;
@@ -105,7 +134,7 @@ function plan(jobs: Map<string, PeopleItem[]>, clearedHome?: string[]): { writes
   const writes: PeopleWrite[] = [];
   const skips: PeopleSkip[] = [];
   for (const [pid, items] of jobs) {
-    const p = planPeople(pid, items, { clearedHome });
+    const p = planPeople(pid, items, { clearedHome, unassignable });
     writes.push(...p.writes);
     skips.push(...p.skips);
   }

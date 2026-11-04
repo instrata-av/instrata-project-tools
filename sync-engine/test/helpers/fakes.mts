@@ -9,6 +9,8 @@ export function fakeMonday() {
   const webhooks: (MondayWebhook & { url: string })[] = [];
   let nextId = 5000;
   let failNextChange = false;
+  /** Person ids monday refuses, like a deactivated account. */
+  const rejectedPeople = new Set<string>();
 
   function setCol(it: MondayItemRaw, id: string, value: string) {
     const c = it.column_values.find((x) => x.id === id);
@@ -30,6 +32,10 @@ export function fakeMonday() {
     },
     async changeColumnValues(boardId, itemId, values) {
       if (failNextChange) { failNextChange = false; throw new Error('monday 500'); }
+      for (const val of Object.values(values as Record<string, any>)) {
+        const bad = (val?.personsAndTeams ?? []).find((p: { id: number }) => rejectedPeople.has(String(p.id)));
+        if (bad) throw new Error(`monday GraphQL: [{"message":"invalid value - unable to assign person with id: ${bad.id}. Please check our API documentation"}]`);
+      }
       writes.push({ op: 'change', args: [boardId, itemId, values] });
       const it = items.get(itemId);
       const v = values as Record<string, any>;
@@ -70,7 +76,11 @@ export function fakeMonday() {
     items.set(id, { id, name: `Item ${id}`, state: 'active', group: { id: groupId }, column_values: Object.entries(columns).map(([cid, value]) => ({ id: cid, value, text: null })) });
   }
 
-  return { client, items, writes, webhooks, addItem, setCol, failOnce: () => { failNextChange = true; } };
+  return {
+    client, items, writes, webhooks, addItem, setCol,
+    failOnce: () => { failNextChange = true; },
+    rejectPerson: (id: string) => { rejectedPeople.add(id); },
+  };
 }
 
 export function fakeSalesforce(init: { opps?: SfOpportunity[]; lineItems?: SfLineItemState[]; estimatorContexts?: SfEstimatorContext[]; users?: SfUser[] } = {}) {
