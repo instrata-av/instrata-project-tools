@@ -22,6 +22,12 @@ export function fakeMonday() {
     pageBoardItems: async () => {},
     getColumnLabels: async () => [],
     listWebhooks: async (boardId) => webhooks.filter((w) => w.board_id === boardId),
+    findItemsByColumnValues: async (boardId, columnId, values) => {
+      const want = new Set(values.map((v) => v.toUpperCase()));
+      const textOf = (raw: string | null) => { try { return String(JSON.parse(raw ?? '""')).toUpperCase(); } catch { return ''; } };
+      return [...items.values()].filter((i) => String(i.board?.id) === String(boardId)
+        && want.has(textOf(i.column_values.find((c) => c.id === columnId)?.value ?? null)));
+    },
     async changeColumnValues(boardId, itemId, values) {
       if (failNextChange) { failNextChange = false; throw new Error('monday 500'); }
       writes.push({ op: 'change', args: [boardId, itemId, values] });

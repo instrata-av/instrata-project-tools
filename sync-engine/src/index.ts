@@ -12,9 +12,11 @@
  *   POST /admin/requeue-linked         internal — re-check every linked opportunity
  *   GET  /admin/diff-report            internal — monday-now vs Salesforce, per field (?format=csv)
  *   POST /admin/estimator-first-pass   internal — Estimator cleanup ({apply}; ?format=csv)
+ *   POST /admin/people-sync            internal — people columns across the job boards ({apply})
  *
  * Background: inbox drain (every 2 s, and immediately on ingest), Salesforce
- * safety sweep (hourly, then a retry of items waiting on an engineer mapping),
+ * safety sweep (hourly, then a retry of items waiting on an engineer mapping,
+ * then the people sync over every job when people_sync is on),
  * label drift check (hourly), Hope's Queue board push + group placement (every
  * minute), monday webhook registration (at boot).
  */
@@ -26,7 +28,7 @@ import { loadRuntimeConfig, type RuntimeConfig } from './config/load.ts';
 import { runDriftCheck } from './config/driftRunner.ts';
 import type { DriftResult } from './config/drift.ts';
 import { createMondayClient } from './monday/client.ts';
-import { ensurePresalesWebhooks } from './monday/webhooks.ts';
+import { PEOPLE_EVENTS, ensurePresalesWebhooks } from './monday/webhooks.ts';
 import { PRESALES_BOARD_KEYS } from './worker/mondayEvents.ts';
 import { createSalesforceClient } from './salesforce/client.ts';
 import { assertSfId } from './salesforce/soql.ts';
@@ -47,6 +49,7 @@ import { closeOpenedJobs } from './queue/jobs.ts';
 import { runCleanliness } from './queue/cleanliness.ts';
 import { snapshotMondayLabels } from './queue/labels.ts';
 import { pruneSetAside } from './queue/setAside.ts';
+import { peopleSyncOn, runPeopleSync } from './people/run.ts';
 import { errMessage, log } from './log.ts';
 
 const env = loadEnv();
@@ -115,8 +118,30 @@ async function sweep(): Promise<SweepResult | undefined> {
     // Data Cleanliness row on Hope's Queue (active work only), plus the daily snapshot.
     const clean = await runCleanliness({ db, monday, cfg }).catch((e) => { log.error('cleanliness count failed', { error: errMessage(e) }); return null; });
     if (clean) log.info('cleanliness', { total: clean.total, inScope: clean.inScope });
+    // People columns across the job boards: catches anything a webhook missed.
+    if (peopleSyncOn(cfg)) {
+      await ensurePeopleWebhooks(cfg);
+      const people = await db.withLock('people_sync', () => runPeopleSync({ gate, monday, cfg }, { preview: false }))
+        .catch((e) => { log.error('people sync failed', { error: errMessage(e) }); return null; });
+      if (people && (people.writes.length > 0 || people.failed.length > 0)) {
+        log.info('people sync', { jobs: people.jobs, written: people.writes.length - people.failed.length, failed: people.failed, writes: people.writes.map((w) => `${w.itemName}: ${w.semanticKey} ${w.from || '(blank)'} → ${w.to || '(blank)'}`) });
+      }
+    }
   }
   return result;
+}
+
+const webhookUrl = () => `${env.publicBaseUrl}/webhooks/monday/${env.monday.webhookPathSecret}`;
+
+/** Post-Sales / Programming webhooks, only while the people sync is on (the sandbox reads the production boards). */
+async function ensurePeopleWebhooks(cfg: RuntimeConfig): Promise<void> {
+  for (const key of ['postsales', 'programming']) {
+    const boardId = cfg.boards[key];
+    if (!boardId) continue;
+    await ensurePresalesWebhooks(db, monday, boardId, webhookUrl(), PEOPLE_EVENTS)
+      .then((r) => { if (r.created.length > 0) log.info('monday webhooks', { board: key, ...r }); })
+      .catch((e) => log.error('monday webhook registration failed', { board: key, error: errMessage(e) }));
+  }
 }
 
 async function refreshDrift(): Promise<void> {
@@ -277,6 +302,29 @@ app.post('/admin/estimator-first-pass', internalOnly, async (req, res) => {
   }
 });
 
+// People columns across the job boards. Body {"apply": true} writes (people_sync must be on);
+// otherwise a preview of every change, written nowhere.
+app.post('/admin/people-sync', internalOnly, async (req, res) => {
+  const apply = req.body?.apply === true;
+  try {
+    const cfg = await getConfig();
+    if (apply && !peopleSyncOn(cfg)) {
+      res.status(400).json({ error: 'people_sync is off; turn it on in config_settings before applying' });
+      return;
+    }
+    const report = await db.withLock('people_sync', () => runPeopleSync({ gate, monday, cfg }, { preview: !apply }));
+    if (!report) {
+      res.status(409).json({ error: 'a people sync is already running' });
+      return;
+    }
+    log.info('people sync (admin)', { apply, mode: env.syncMode, jobs: report.jobs, writes: report.writes.length, skips: report.skips.length, failed: report.failed.length });
+    res.json(report);
+  } catch (e) {
+    log.error('people sync failed', { error: errMessage(e) });
+    res.status(502).json({ error: errMessage(e) });
+  }
+});
+
 app.post('/admin/sweep', internalOnly, async (_req, res) => {
   try {
     const result = await sweep();
@@ -297,14 +345,14 @@ async function main() {
 
   // monday sends a challenge to the URL during registration, so register after listen().
   const cfg = await getConfig();
-  const url = `${env.publicBaseUrl}/webhooks/monday/${env.monday.webhookPathSecret}`;
   for (const key of [...PRESALES_BOARD_KEYS, 'queue']) {
     const boardId = cfg.boards[key];
     if (!boardId) continue;
-    ensurePresalesWebhooks(db, monday, boardId, url)
+    ensurePresalesWebhooks(db, monday, boardId, webhookUrl())
       .then((r) => log.info('monday webhooks', { board: key, ...r }))
       .catch((e) => log.error('monday webhook registration failed', { board: key, error: errMessage(e) }));
   }
+  if (peopleSyncOn(cfg)) void ensurePeopleWebhooks(cfg);
 
   timers.push(every(2_000, 'inbox drain', drain));
   timers.push(every(60 * 60_000, 'sweep', sweep));

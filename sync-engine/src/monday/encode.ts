@@ -81,6 +81,31 @@ export function readPersonIds(raw: string | null | undefined): string[] {
   return list.filter((p: any) => p?.kind === 'person' && p.id !== undefined).map((p: any) => String(p.id));
 }
 
+export interface PersonRef {
+  id: string;
+  kind: 'person' | 'team';
+}
+
+/** Every person AND team in a people column, in monday's order (readPersonIds drops teams). */
+export function readPeopleRefs(raw: string | null | undefined): PersonRef[] {
+  const j = parseJson(raw);
+  const list = Array.isArray(j?.personsAndTeams) ? j.personsAndTeams : [];
+  return list
+    .filter((p: any) => (p?.kind === 'person' || p?.kind === 'team') && p.id !== undefined)
+    .map((p: any) => ({ id: String(p.id), kind: p.kind }));
+}
+
+/** A people column value; [] clears the column (checked against monday 2026-11-04). */
+export function encodePeopleRefs(refs: PersonRef[]): { personsAndTeams: { id: number; kind: string }[] } {
+  return { personsAndTeams: refs.map((r) => ({ id: Number(r.id), kind: r.kind })) };
+}
+
+/** Same people, any order. */
+export function samePeople(a: PersonRef[], b: PersonRef[]): boolean {
+  const key = (rs: PersonRef[]) => rs.map((r) => `${r.kind}:${r.id}`).sort().join(',');
+  return key(a) === key(b);
+}
+
 /** Dropdown column `value` is {"ids": [1, 2]}. */
 export function readDropdownIds(raw: string | null | undefined): number[] {
   const j = parseJson(raw);

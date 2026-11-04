@@ -36,6 +36,8 @@ export interface MondayClient {
   pageBoardItems(boardId: string, columnIds: string[], onPage: (items: MondayItemRaw[]) => Promise<void> | void): Promise<void>;
   getColumnLabels(boardId: string, columnId: string): Promise<LiveLabel[]>;
   listWebhooks(boardId: string): Promise<MondayWebhook[]>;
+  /** Items on a board whose column equals any of `values` (monday matches text ignoring case). */
+  findItemsByColumnValues(boardId: string, columnId: string, values: string[], columnIds: string[]): Promise<MondayItemRaw[]>;
 
   // Writes — writeGate only
   changeColumnValues(boardId: string, itemId: string, values: Record<string, unknown>): Promise<void>;
@@ -132,6 +134,29 @@ export function createMondayClient(opts: { token: string; apiVersion: string; fe
         );
         page = next.next_items_page;
       }
+    },
+
+    async findItemsByColumnValues(boardId, columnId, values, columnIds) {
+      const out: MondayItemRaw[] = [];
+      for (let i = 0; i < values.length; i += 100) {
+        const first = await query<{ boards: { items_page: { cursor: string | null; items: MondayItemRaw[] } }[] }>(
+          `query ($boardId: [ID!], $col: ID!, $vals: CompareValue!, $columnIds: [String!]) {
+             boards(ids: $boardId) { items_page(limit: 500, query_params: { rules: [{ column_id: $col, compare_value: $vals, operator: any_of }] }) {
+               cursor items { ${ITEM_FIELDS} } } } }`,
+          { boardId: [boardId], col: columnId, vals: values.slice(i, i + 100), columnIds },
+        );
+        let page = first.boards?.[0]?.items_page;
+        while (page) {
+          out.push(...(page.items ?? []));
+          if (!page.cursor) break;
+          const next = await query<{ next_items_page: { cursor: string | null; items: MondayItemRaw[] } }>(
+            `query ($cursor: String!, $columnIds: [String!]) { next_items_page(cursor: $cursor, limit: 500) { cursor items { ${ITEM_FIELDS} } } }`,
+            { cursor: page.cursor, columnIds },
+          );
+          page = next.next_items_page;
+        }
+      }
+      return out;
     },
 
     async getColumnLabels(boardId, columnId) {

@@ -12,6 +12,8 @@ import { sha256 } from '../ingress/parse.ts';
 import type { MondayClient } from './client.ts';
 
 export const PRESALES_EVENTS = ['change_column_value', 'item_archived', 'item_deleted'] as const;
+/** Post-Sales / Programming items arrive from monday's Won automation with the Project ID already filled in. */
+export const PEOPLE_EVENTS = [...PRESALES_EVENTS, 'create_item'] as const;
 
 interface Registered {
   /** sha256 of the delivery URL — the URL itself carries the path secret and engine_status is readable in the app. */
@@ -24,6 +26,7 @@ export async function ensurePresalesWebhooks(
   monday: MondayClient,
   boardId: string,
   url: string,
+  events: readonly string[] = PRESALES_EVENTS,
 ): Promise<{ created: string[]; kept: string[] }> {
   const statusKey = `monday_webhooks:${boardId}`;
   const { rows } = await db.query<{ value: Registered }>('select value from engine_status where name = $1', [statusKey]);
@@ -34,7 +37,7 @@ export async function ensurePresalesWebhooks(
   const ids: Record<string, string> = {};
   const created: string[] = [];
   const kept: string[] = [];
-  for (const event of PRESALES_EVENTS) {
+  for (const event of events) {
     const priorId = prior?.urlHash === urlHash ? prior.ids[event] : undefined;
     if (priorId && live.has(priorId)) {
       ids[event] = priorId;

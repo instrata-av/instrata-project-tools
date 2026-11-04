@@ -9,6 +9,8 @@
  *   - Item archived / deleted → its link is archived.
  *   - Pre-Sales Engineer, or (Triage) Bid Decision / engineer pick changed → Triage moves R5 / R7
  *     and the Estimator writeback, debounced (src/assign; Seth 2026-10-15).
+ *   - Post-Sales / Programming person column, Project ID or new item, and the Pre-Sales
+ *     Engineer on Pre-Sales → the people sync, debounced (src/people; Seth 2026-11-04).
  */
 import type { Db } from '../db/pool.ts';
 import { appendEvents } from '../db/store.ts';
@@ -23,6 +25,8 @@ import { log } from '../log.ts';
 import { handleQueueEvent } from '../queue/run.ts';
 import { openWonTasksForItem, withdrawWonTasksForItem } from '../queue/jobs.ts';
 import { linkPastedId } from '../backfill/linkOne.ts';
+import { PEOPLE_RULES, peopleKeysOn } from '../people/plan.ts';
+import { peopleSyncOn, peopleValueEmpty, syncPeopleForItem } from '../people/run.ts';
 import type { InboxRow } from './inbox.ts';
 
 export interface MondayEventDeps {
@@ -62,6 +66,8 @@ export async function handleMondayEvent(deps: MondayEventDeps, row: InboxRow): P
     const note = await handleQueueEvent({ ...deps, salesforceLoginUrl: deps.salesforceLoginUrl ?? '' }, ev);
     return { kind: 'done', note: `queue: ${note}` };
   }
+  const peopleBoard = (['postsales', 'programming'] as const).find((k) => deps.cfg.boards[k] && String(deps.cfg.boards[k]) === String(ev.boardId));
+  if (peopleBoard) return peopleEvent(deps, row, ev, peopleBoard);
   // The Pre-Sales Summary plus the intake boards (same column ids on all three).
   const salesBoards = PRESALES_BOARD_KEYS.map((k) => deps.cfg.boards[k]).filter((id): id is string => !!id).map(String);
   if (!ev.boardId || !salesBoards.includes(String(ev.boardId))) return { kind: 'done', note: 'not a pre-sales board' };
@@ -159,7 +165,47 @@ async function assignment(deps: MondayEventDeps, row: InboxRow, ev: MondayEvent,
   if (r.triage || r.estimator === 'patch' || r.estimator === 'task') {
     log.info('assignment', { itemId: ev.itemId, mode: deps.gate.mode, triage: r.triage, estimator: r.estimator, note: r.note });
   }
+  // The Pre-Sales Engineer's home is Pre-Sales: copy it to the job's Post-Sales / Programming items.
+  const onPresales = deps.cfg.boards.presales !== null && String(deps.cfg.boards.presales) === String(ev.boardId);
+  if (trigger === 'engineer' && onPresales && peopleSyncOn(deps.cfg)) {
+    const p = await syncPeopleForItem(deps, 'presales', ev.itemId!, { clearedHome: peopleValueEmpty(ev.value) ? ['presales.presales_engineer'] : [] });
+    if (p.writes.length > 0) log.info('people sync', { itemId: ev.itemId, board: 'presales', writes: p.writes.map((w) => `${w.itemName}: ${w.semanticKey} ${w.from || '(blank)'} → ${w.to || '(blank)'}`) });
+    return { kind: 'done', note: `${r.note}; people: ${p.note}` };
+  }
   return { kind: 'done', note: r.note };
+}
+
+/**
+ * Post-Sales / Programming: a person column, the Project ID, or a new item (monday's
+ * Won automation creates it with the Project ID filled in). Debounced like the
+ * writeback, superseded by a newer edit of the same column.
+ */
+async function peopleEvent(deps: MondayEventDeps, row: InboxRow, ev: MondayEvent, board: 'postsales' | 'programming'): Promise<MondayOutcome> {
+  if (!peopleSyncOn(deps.cfg)) return { kind: 'done', note: 'people sync off' };
+  if (ev.userId === deps.integrationUserId) return { kind: 'done', note: 'own echo' };
+  if (!ev.itemId || isMondayRemoval(ev)) return { kind: 'done', note: 'ignored' };
+  const created = !ev.columnId && /create/i.test(ev.type);
+  const key = peopleKeysOn(board).find((k) => deps.cfg.planner.columns[k]?.columnId === ev.columnId);
+  const isPid = !!ev.columnId && ev.columnId === deps.cfg.planner.columns[`${board}.project_id`]?.columnId;
+  if (!created && !key && !isPid) return { kind: 'done', note: 'untracked column' };
+
+  const debounceSec = Number(deps.cfg.settings.writeback_debounce_seconds ?? 30) || 30;
+  const due = new Date(new Date(row.received_at).getTime() + debounceSec * 1000);
+  if (due > (deps.now?.() ?? new Date())) return { kind: 'defer', until: due };
+
+  if (ev.columnId) {
+    const { rows } = await deps.db.query<{ n: number }>(
+      `select count(*)::int as n from webhook_inbox
+        where source = 'monday' and status = 'pending' and id > $1::bigint
+          and payload->'event'->>'pulseId' = $2 and payload->'event'->>'columnId' = $3`,
+      [row.id, ev.itemId, ev.columnId]);
+    if (rows[0].n > 0) return { kind: 'done', note: 'superseded by a newer edit' };
+  }
+
+  const clearedHome = key && PEOPLE_RULES.some((r) => r.home === key) && peopleValueEmpty(ev.value) ? [key] : [];
+  const p = await syncPeopleForItem(deps, board, ev.itemId, { clearedHome });
+  if (p.writes.length > 0) log.info('people sync', { itemId: ev.itemId, board, writes: p.writes.map((w) => `${w.itemName}: ${w.semanticKey} ${w.from || '(blank)'} → ${w.to || '(blank)'}`) });
+  return { kind: 'done', note: p.note };
 }
 
 /**
