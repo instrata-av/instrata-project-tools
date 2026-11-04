@@ -17,7 +17,7 @@
  *   ENGINE_INTERNAL_SECRET     shared with mcp-server + the sync-admin edge function
  * Optional:
  *   DB_SCHEMA                  public (default) | sync_sandbox
- *   MONDAY_API_VERSION         default '2026-07' (monday's "current" version as of 2026-10-11)
+ *   MONDAY_API_VERSION         default '2026-10' (monday's "current" version as of 2026-11-02)
  *   SF_API_VERSION             default '66.0' (what the Instrata org serves, checked 2026-10-11)
  *   PUBLIC_BASE_URL            this app's public origin; defaults to https://<FLY_APP_NAME>.fly.dev
  *                              (Fly sets FLY_APP_NAME). monday webhook URLs are built from it.
@@ -75,7 +75,7 @@ export function loadEnv(): Env {
     syncMode: syncMode(),
     monday: {
       token: required('MONDAY_API_TOKEN'),
-      apiVersion: optional('MONDAY_API_VERSION', '2026-07'),
+      apiVersion: optional('MONDAY_API_VERSION', '2026-10'),
       integrationUserId: required('MONDAY_INTEGRATION_USER_ID'),
       webhookPathSecret: required('MONDAY_WEBHOOK_PATH_SECRET'),
     },

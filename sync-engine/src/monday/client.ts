@@ -179,10 +179,21 @@ export function createMondayClient(opts: { token: string; apiVersion: string; fe
         `query ($ids: [ID!]) { boards(ids: $ids) { id columns { id type } } }`, { ids: [fromBoardId, toBoardId] });
       const colsOf = (id: string) => data.boards.find((b) => String(b.id) === String(id))?.columns ?? [];
       const mapping = columnMappingFor(colsOf(fromBoardId), colsOf(toBoardId));
-      await query(
-        `mutation ($itemId: ID!, $boardId: ID!, $groupId: ID!, $mapping: [ColumnMappingInput!]) {
-           move_item_to_board(item_id: $itemId, board_id: $boardId, group_id: $groupId, columns_mapping: $mapping) { id } }`,
-        { itemId, boardId: toBoardId, groupId, mapping });
+      try {
+        await query(
+          `mutation ($itemId: ID!, $boardId: ID!, $groupId: ID!, $mapping: [ColumnMappingInput!]) {
+             move_item_to_board(item_id: $itemId, board_id: $boardId, group_id: $groupId, columns_mapping: $mapping) { id } }`,
+          { itemId, boardId: toBoardId, groupId, mapping });
+      } catch (e) {
+        // monday answers "Columns mapping is not in the expected format" when the integration user
+        // can't see or edit a target column — it must own both boards (Pre-Sales, 2026-11-02).
+        // Log what it could see so the next one is a quick diagnosis.
+        log.warn('move_item_to_board failed', {
+          itemId, fromBoardId, toBoardId, groupId, apiVersion: opts.apiVersion,
+          source: colsOf(fromBoardId), target: colsOf(toBoardId), mapping, error: e instanceof Error ? e.message : String(e),
+        });
+        throw e;
+      }
     },
 
     async archiveItem(itemId) {
