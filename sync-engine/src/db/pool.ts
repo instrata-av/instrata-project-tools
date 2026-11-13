@@ -6,6 +6,7 @@
  * store SQL is exercised against the real migration in test/store.test.mts.
  */
 import pg from 'pg';
+import { errMessage, log } from '../log.ts';
 
 export interface Queryable {
   query<R = any>(text: string, params?: unknown[]): Promise<{ rows: R[] }>;
@@ -24,7 +25,14 @@ export interface Db extends Queryable {
 }
 
 export function createDb(databaseUrl: string, schema: string): Db {
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 });
+  // Idle connections stay open 5 minutes (pg's default is 10 s). With the default,
+  // nearly every timer tick opened a fresh TLS connection through the pooler, about
+  // 9,000 a day, and each handshake counts as Supabase egress (2026-11-13).
+  const pool = new pg.Pool({ connectionString: databaseUrl, max: 5, idleTimeoutMillis: 5 * 60_000, keepAlive: true });
+  // A dropped idle connection (pooler restart, network blip) must not crash the
+  // engine: pg emits it on the pool, and an unhandled 'error' event kills Node.
+  // The pool discards that client and opens a new one on the next query.
+  pool.on('error', (e) => log.warn('idle database connection dropped', { error: errMessage(e) }));
 
   // Unqualified table names resolve to the engine's schema (public or sync_sandbox).
   // search_path is set — and awaited — the first time each pooled connection is

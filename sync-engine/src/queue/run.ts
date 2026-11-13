@@ -102,12 +102,36 @@ export async function syncQueueBoard(deps: QueueDeps): Promise<QueueSyncResult> 
   const now = deps.now?.() ?? new Date();
   const live = deps.gate.mode === 'live';
 
-  const { rows } = await deps.db.query<TaskRow>(
-    `select id, task_type, dedupe_key, title, details, source_ref, status, synced_status, due_at, count_value, reopen_count, open_since,
+  // Supabase egress (2026-11-13): title, details and source_ref (grouped tasks carry
+  // their member lists) are most of each row, and re-reading them for every open task
+  // every minute was the engine's biggest egress cost. Read the small columns for all
+  // tasks, then the text only for the tasks this push creates or rewrites.
+  const { rows: slim } = await deps.db.query<Omit<TaskRow, 'title' | 'details' | 'source_ref'> & { withdrawn: unknown }>(
+    `select id, task_type, dedupe_key, source_ref->'withdrawn' as withdrawn, status, synced_status, due_at, count_value, reopen_count, open_since,
             queue_item_id::text, group_key, monday_dirty, updated_at::text as updated_at
        from task
       where monday_dirty or status <> 'done' or (queue_item_id is not null and group_key is distinct from 'done')
       order by created_at`);
+  const needsText = (r: { queue_item_id: string | null; status: TaskStatus; monday_dirty: boolean }) =>
+    (!r.queue_item_id && r.status !== 'done') || (!!r.queue_item_id && r.monday_dirty);
+  const textIds = slim.filter(needsText).map((r) => r.id);
+  const text = new Map<string, Pick<TaskRow, 'title' | 'details' | 'source_ref'>>();
+  if (textIds.length > 0) {
+    const { rows: full } = await deps.db.query<Pick<TaskRow, 'id' | 'title' | 'details' | 'source_ref'>>(
+      'select id, title, details, source_ref from task where id = any($1::uuid[])', [textIds]);
+    for (const f of full) text.set(f.id, f);
+  }
+  const rows: TaskRow[] = [];
+  for (const { withdrawn, ...r } of slim) {
+    const f = text.get(r.id);
+    if (needsText(r) && !f) continue; // deleted between the two reads; the next push sees it
+    rows.push({
+      ...r,
+      title: f?.title ?? '',
+      details: f?.details ?? '',
+      source_ref: f?.source_ref ?? (withdrawn == null ? {} : { withdrawn }),
+    });
+  }
 
   for (const r of rows) {
     // A status set in Project Tools (the app may only change status): same meaning

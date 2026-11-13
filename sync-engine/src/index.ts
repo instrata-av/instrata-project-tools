@@ -14,7 +14,7 @@
  *   POST /admin/estimator-first-pass   internal — Estimator cleanup ({apply}; ?format=csv)
  *   POST /admin/people-sync            internal — people columns across the job boards ({apply})
  *
- * Background: inbox drain (every 2 s, and immediately on ingest), Salesforce
+ * Background: inbox drain (every 10 s, and immediately on ingest), Salesforce
  * safety sweep (hourly, then a retry of items waiting on an engineer mapping,
  * then the people sync over every job when people_sync is on),
  * label drift check (hourly), Hope's Queue board push + group placement (every
@@ -62,8 +62,10 @@ const gate = createWriteGate(env.syncMode, monday, salesforce);
 // during the dry run (rollout P12, Seth 2026-10-21). Only syncQueueBoard gets it.
 const queueGate = createWriteGate('live', monday, salesforce);
 
-// ── Config cache (reloaded at most once a minute) ──
-const CONFIG_TTL_MS = 60_000;
+// ── Config cache (reloaded at most every 5 minutes) ──
+// Was 1 minute; each reload reads ~11 config/map tables, a steady Supabase egress
+// cost (2026-11-13). A Mappings-screen change now applies within 5 minutes.
+const CONFIG_TTL_MS = 5 * 60_000;
 let cached: { cfg: RuntimeConfig; at: number } | null = null;
 let lastDrift: DriftResult = { findings: [], blockedColumns: [], deadMapRows: [] };
 
@@ -354,7 +356,10 @@ async function main() {
   }
   if (peopleSyncOn(cfg)) void ensurePeopleWebhooks(cfg);
 
-  timers.push(every(2_000, 'inbox drain', drain));
+  // Every engine write to the inbox (ingest, sweep, backfill, requeue) already wakes the
+  // drain at once; this poll only picks up retries and deferred rows. 10 s, not 2 s:
+  // each empty poll still costs a round trip of Supabase egress (2026-11-13).
+  timers.push(every(10_000, 'inbox drain', drain));
   timers.push(every(60 * 60_000, 'sweep', sweep));
   timers.push(every(60 * 60_000, 'drift check', refreshDrift));
   timers.push(every(60_000, 'queue push', queuePush));
