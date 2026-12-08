@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
+import { ChangePassword } from './pages/ChangePassword';
 import { FEATURES } from './config/featureFlags';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
@@ -31,13 +33,13 @@ import { PurchasingDetailPage } from './pages/operations/PurchasingDetail';
 import { DocumentationPage } from './pages/DocumentationPage';
 import { CoordinatorPage } from './pages/CoordinatorPage';
 import { Login } from './pages/Login';
-import { Register } from './pages/Register';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { isSupabaseConfigured } from './lib/supabase';
 import { useSupabaseSync } from './hooks/useSupabaseSync';
 
 function ProtectedRoute() {
   const { session, loading } = useAuth();
+  const [passwordChanged, setPasswordChanged] = useState(false);
 
   // Show spinner while auth is resolving
   if (loading) {
@@ -58,6 +60,11 @@ function ProtectedRoute() {
     return <Navigate to="/login" replace />;
   }
 
+  // An admin set a temporary password: the person chooses their own first.
+  if (session.user.user_metadata?.must_change_password && !passwordChanged) {
+    return <ChangePassword onDone={() => setPasswordChanged(true)} />;
+  }
+
   return <DataLoader />;
 }
 
@@ -70,8 +77,7 @@ function FeatureOffRedirect() {
   return <Navigate to={`/projects/${projectId}`} replace />;
 }
 
-/** Schedule & Milestones: on with the operations flag, and for admins while it's
- *  rebuilt and tested (feature/project-tasks). */
+/** Schedule & Milestones: on with its own flag; admins always see it. */
 function ScheduleRoute() {
   const { isAdmin, loading } = useAuth();
   if (loading) return null;
@@ -104,7 +110,8 @@ export default function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          {/* Accounts are made by admins (Settings → Team Members); no self sign-up. */}
+          <Route path="/register" element={<Navigate to="/login" replace />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { resetSupabaseClient } from '../lib/supabase';
 import instrataLogo from '../assets/instrata-logo-white.png';
 
@@ -107,10 +107,7 @@ export function Login() {
           </form>
 
           <p className="mt-6 text-center text-sm text-text-secondary">
-            Don&apos;t have an account?{' '}
-            <Link to="/register" className="font-medium text-navy hover:text-navy-light">
-              Create one
-            </Link>
+            Need access? Ask a Project Tools admin to set up your login.
           </p>
         </div>
       </div>
