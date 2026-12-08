@@ -35,9 +35,10 @@ const postsalesTools = [
 ];
 // Operations is a parallel section to Pre/Post-Sales. The whole section is
 // feature-flagged off for the v1 rollout; Inventory stays scaffolded-only
-// even once the flag flips.
+// even once the flag flips. Schedule & Milestones is open to admins while it's
+// being rebuilt and tested (adminPreview).
 const operationsTools = [
-  { to: 'schedule',   icon: Calendar, label: 'Schedule & Milestones', enabled: FEATURES.operations },
+  { to: 'schedule',   icon: Calendar, label: 'Schedule & Milestones', enabled: FEATURES.operations, adminPreview: true },
   { to: 'purchasing', icon: Truck,    label: 'Purchasing',             enabled: FEATURES.operations },
   { to: 'inventory',  icon: Package,  label: 'Inventory',              enabled: false },
 ];
@@ -179,7 +180,7 @@ export function Layout() {
                   for the v1 rollout. */}
               <PhaseGroup label="Operations" accent="#22C55E">
                 {operationsTools.map((item) => (
-                  item.enabled ? (
+                  item.enabled || (isAdmin && 'adminPreview' in item && item.adminPreview) ? (
                     <SidebarLink
                       key={`ops-${item.to}`}
                       to={`/projects/${project.id}/${item.to}`}
