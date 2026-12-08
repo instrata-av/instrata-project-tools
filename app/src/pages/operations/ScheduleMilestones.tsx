@@ -1,728 +1,411 @@
-// Schedule & Milestones — primary post-sales PM tool. Surfaces project-level
-// (contractual) and phase-level (operational) checkpoints in a unified list,
-// with a read-only timeline toggle for awareness. Phase 1 scope per the
-// milestone-tracking spec — Gantt editing belongs in the Gantt module
-// (Phase 2), CO-linked milestones land with change orders later.
-import { useMemo, useState } from 'react';
+// Schedule & Milestones, rebuilt on project_schedule_items (branch feature/project-tasks).
+// Enter milestones, deliverables and tasks in an editable list (or paste them from
+// Excel), then read the same rows as a Gantt or a month calendar. Overdue and due-soon
+// are worked out from the due date; nothing about the schedule is stored twice.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
-  Calendar, Plus, Check, Pencil, Trash2, AlertTriangle, Clock,
-  CheckCircle2, CircleDashed, LayoutList, GanttChart, Sparkles,
+  AlertTriangle, Calendar, CalendarDays, CheckCircle2, ClipboardPaste, Clock, Diamond, GanttChart,
+  LayoutList, Plus, RefreshCw, Search,
 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
 import { useStore } from '../../store';
+import { useAuth } from '../../contexts/AuthContext';
 import { ProjectHeader } from '../../components/ProjectHeader';
 import { PhaseRibbon } from '../../components/PhaseRibbon';
-import { Modal } from '../../components/Modal';
 import {
-  MILESTONE_TYPES, computeMilestoneStatus,
-  type ProjectMilestone, type MilestoneStatus, type MilestoneType, type MilestoneTier,
-} from '../../types';
-import { generateFromTemplate } from '../../utils/milestoneTemplates';
+  CATEGORIES, KINDS, ScheduleNotMigratedError, addScheduleItems, deleteScheduleItems, fetchProfiles,
+  fetchScheduleItems, healthOf, isDone, shortDate, todayISO, daysBetween, updateScheduleItem,
+  type ProfileLite, type ScheduleCategory, type ScheduleItem, type ScheduleItemInput, type ScheduleKind,
+} from '../../lib/projectSchedule';
+import { ScheduleGrid } from '../../components/schedule/ScheduleGrid';
+import { GanttView } from '../../components/schedule/GanttView';
+import { CalendarView } from '../../components/schedule/CalendarView';
+import { PasteImportModal } from '../../components/schedule/PasteImportModal';
+import { ItemEditModal } from '../../components/schedule/ScheduleShared';
 
-type ViewMode = 'list' | 'timeline';
-
-interface FormState {
-  id?: string;
-  title: string;
-  milestoneType: MilestoneType;
-  tier: MilestoneTier;
-  phase: string;
-  dueDate: string;
-  notes: string;
-}
-
-const blankForm = (): FormState => ({
-  title: '',
-  milestoneType: 'submittal_due',
-  tier: 'project',
-  phase: '',
-  dueDate: new Date().toISOString().slice(0, 10),
-  notes: '',
-});
+type View = 'list' | 'gantt' | 'calendar';
+type Sort = 'entry' | 'due';
 
 export function ScheduleMilestonesPage() {
   const { projectId } = useParams();
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
-  const allMilestones = useStore((s) => s.milestones);
-  const addMilestone = useStore((s) => s.addMilestone);
-  const updateMilestone = useStore((s) => s.updateMilestone);
-  const deleteMilestone = useStore((s) => s.deleteMilestone);
-  const markMilestoneComplete = useStore((s) => s.markMilestoneComplete);
-  const addMilestonesBatch = useStore((s) => s.addMilestonesBatch);
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const view = (['list', 'gantt', 'calendar'].includes(params.get('view') ?? '') ? params.get('view') : 'list') as View;
+  const setView = (v: View) => setParams((p) => { p.set('view', v); return p; }, { replace: true });
 
-  const milestones = useMemo(
-    () => allMilestones.filter((m) => m.projectId === projectId)
-      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || '')),
-    [allMilestones, projectId],
-  );
+  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [profiles, setProfiles] = useState<ProfileLite[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notMigrated, setNotMigrated] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const [view, setView] = useState<ViewMode>('list');
-  const [showForm, setShowForm] = useState(false);
-  const [showTemplate, setShowTemplate] = useState(false);
-  const [form, setForm] = useState<FormState>(blankForm());
-  const [completePrompt, setCompletePrompt] = useState<{ id: string; title: string } | null>(null);
-  const [completeNote, setCompleteNote] = useState('');
-  const [templateStart, setTemplateStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [kindFilter, setKindFilter] = useState<ScheduleKind | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<ScheduleCategory | 'all' | 'none'>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
+  const [hideDone, setHideDone] = useState(false);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('entry');
+  const [groupByCategory, setGroupByCategory] = useState(true);
+  const [showStarts, setShowStarts] = useState(true);
+
+  const [editing, setEditing] = useState<ScheduleItem | null>(null);
+  const [showPaste, setShowPaste] = useState(false);
+
+  // Project-team members and admins can edit; the database enforces it. Only
+  // admins reach this page while it's in testing (see App.tsx / Layout.tsx).
+  const canEdit = !notMigrated;
+
+  const load = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [rows, people] = await Promise.all([fetchScheduleItems(projectId), fetchProfiles().catch(() => [])]);
+      setItems(rows);
+      setProfiles(people);
+      setNotMigrated(false);
+    } catch (e) {
+      if (e instanceof ScheduleNotMigratedError) setNotMigrated(true);
+      else setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  // ── Writes: update the page first, then save; on failure, say so and reload. ──
+  const fail = (e: unknown) => {
+    setSaveError(e instanceof Error ? e.message : String(e));
+    void load();
+  };
+
+  const onUpdate = (id: string, patch: Partial<ScheduleItem>) => {
+    setItems((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    updateScheduleItem(id, patch)
+      .then((saved) => setItems((list) => list.map((x) => (x.id === id ? saved : x))))
+      .catch(fail);
+  };
+
+  const onDelete = (ids: string[]) => {
+    setItems((list) => list.filter((x) => !ids.includes(x.id)));
+    deleteScheduleItems(ids).catch(fail);
+  };
+
+  const lastOrder = items.reduce((m, x) => Math.max(m, x.sortOrder), 0);
+
+  const onAdd = (input: ScheduleItemInput) => {
+    addScheduleItems(projectId!, [input], lastOrder)
+      .then((made) => setItems((list) => [...list, ...made]))
+      .catch(fail);
+  };
+
+  const onImport = async (inputs: ScheduleItemInput[]) => {
+    // Supabase takes a few hundred rows a call comfortably; send in chunks anyway.
+    let order = lastOrder;
+    const made: ScheduleItem[] = [];
+    for (let i = 0; i < inputs.length; i += 200) {
+      const chunk = await addScheduleItems(projectId!, inputs.slice(i, i + 200), order);
+      made.push(...chunk);
+      order = chunk.reduce((m, x) => Math.max(m, x.sortOrder), order);
+    }
+    setItems((list) => [...list, ...made]);
+  };
+
+  // ── Filtering and sorting ──
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let list = items.filter((x) =>
+      (kindFilter === 'all' || x.kind === kindFilter)
+      && (categoryFilter === 'all' || (categoryFilter === 'none' ? !x.category : x.category === categoryFilter))
+      && (ownerFilter === 'all'
+        || (ownerFilter === 'unassigned' ? x.ownerIds.length === 0 && !x.externalOwner
+          : ownerFilter === 'external' ? !!x.externalOwner
+            : x.ownerIds.includes(ownerFilter)))
+      && (!hideDone || !isDone(x.status))
+      && (!q || x.title.toLowerCase().includes(q) || x.notes.toLowerCase().includes(q) || x.externalOwner.toLowerCase().includes(q)));
+    if (sort === 'due') {
+      list = [...list].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.sortOrder - b.sortOrder);
+    } else {
+      list = [...list].sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+    }
+    return list;
+  }, [items, kindFilter, categoryFilter, ownerFilter, hideDone, query, sort]);
 
   if (!project) return null;
 
-  const projectTier = milestones.filter((m) => m.tier === 'project');
-  const phaseTier   = milestones.filter((m) => m.tier === 'phase');
-
-  const completed = milestones.filter((m) => m.completedDate).length;
-  const total = milestones.length;
-  const pct = total ? Math.round((completed / total) * 100) : 0;
-  const overdue = milestones.filter((m) => computeMilestoneStatus(m) === 'overdue').length;
-  const atRisk  = milestones.filter((m) => computeMilestoneStatus(m) === 'at_risk').length;
-
-  const openNew = (tier: MilestoneTier = 'project') => {
-    const seed = blankForm();
-    seed.tier = tier;
-    seed.milestoneType = tier === 'phase' ? 'rough_in_complete' : 'submittal_due';
-    seed.title = MILESTONE_TYPES.find((t) => t.value === seed.milestoneType)?.label ?? '';
-    setForm(seed);
-    setShowForm(true);
-  };
-
-  const openEdit = (m: ProjectMilestone) => {
-    setForm({
-      id: m.id,
-      title: m.title,
-      milestoneType: m.milestoneType,
-      tier: m.tier,
-      phase: m.phase ?? '',
-      dueDate: m.dueDate,
-      notes: m.notes,
-    });
-    setShowForm(true);
-  };
-
-  const onTypeChange = (t: MilestoneType) => {
-    const def = MILESTONE_TYPES.find((x) => x.value === t);
-    setForm((f) => ({
-      ...f,
-      milestoneType: t,
-      tier: def?.tier ?? f.tier,
-      title: f.title.trim() === '' || isAnyTypeLabel(f.title) ? def?.label ?? f.title : f.title,
-    }));
-  };
-
-  const submitForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (form.id) {
-      updateMilestone(form.id, {
-        title: form.title.trim() || (MILESTONE_TYPES.find((t) => t.value === form.milestoneType)?.label ?? ''),
-        milestoneType: form.milestoneType,
-        tier: form.tier,
-        phase: form.tier === 'phase' ? (form.phase || 'all') : undefined,
-        dueDate: form.dueDate,
-        notes: form.notes,
-      });
-    } else {
-      addMilestone({
-        projectId: projectId!,
-        title: form.title.trim() || (MILESTONE_TYPES.find((t) => t.value === form.milestoneType)?.label ?? ''),
-        description: '',
-        milestoneType: form.milestoneType,
-        tier: form.tier,
-        phase: form.tier === 'phase' ? (form.phase || 'all') : undefined,
-        dueDate: form.dueDate,
-        notes: form.notes,
-      });
-    }
-    setShowForm(false);
-    setForm(blankForm());
-  };
-
-  const submitComplete = () => {
-    if (!completePrompt) return;
-    markMilestoneComplete(completePrompt.id, completeNote.trim() || undefined);
-    setCompletePrompt(null);
-    setCompleteNote('');
-  };
-
-  const applyTemplate = () => {
-    const items = generateFromTemplate(projectId!, templateStart);
-    addMilestonesBatch(items);
-    setShowTemplate(false);
-  };
-
-  const handleDelete = (m: ProjectMilestone) => {
-    if (window.confirm(`Delete "${m.title}"? This can't be undone.`)) {
-      deleteMilestone(m.id);
-    }
-  };
+  // People who own something here, for the owner filter.
+  const ownerOptions = profiles.filter((p) => items.some((x) => x.ownerIds.includes(p.id)));
 
   return (
-    <div className="px-8 pt-7 pb-10 max-w-[1400px]">
+    <div className="px-8 pt-7 pb-10 max-w-[1600px]">
       <ProjectHeader project={project} />
 
-      <div className="mt-5.5" style={{ marginTop: 22 }}>
+      <div style={{ marginTop: 22 }}>
         <PhaseRibbon phase="Operations" toolLabel="Schedule & Milestones" toolIcon={Calendar} />
       </div>
 
-      <div className="flex items-end justify-between mb-5 gap-4">
+      <div className="flex items-end justify-between mb-5 gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold text-navy m-0">Schedule &amp; Milestones</h2>
           <p className="text-sm text-fg-2 mt-1 m-0">
-            Project dates that drive purchasing, field deployment, and closeout.
+            Milestones, deliverables and tasks for this project. Enter them in the list; the Gantt and calendar draw themselves.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <ViewToggle view={view} onChange={setView} />
-          {milestones.length > 0 && (
-            <button
-              onClick={() => setShowTemplate(true)}
-              className="btn-secondary text-sm"
-              title="Generate the default Commercial AV milestone set"
-            >
-              <Sparkles size={14} /> Apply Template
+          {canEdit && (
+            <button onClick={() => setShowPaste(true)} className="btn-secondary text-sm">
+              <ClipboardPaste size={14} /> Paste from Excel
             </button>
           )}
-          <button onClick={() => openNew('project')} className="btn-orange text-sm">
-            <Plus size={16} /> Add Milestone
-          </button>
         </div>
       </div>
 
-      {milestones.length === 0 ? (
-        <EmptyMilestoneState
-          onAdd={() => openNew('project')}
-          onTemplate={() => setShowTemplate(true)}
-        />
+      {notMigrated && (
+        <div className="mb-5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-5 py-4 text-sm">
+          <div className="font-semibold mb-1">The schedule table isn't in the database yet.</div>
+          Run <code className="font-mono text-xs bg-white/70 px-1 py-0.5 rounded">supabase/migrations/add_project_schedule_items.sql</code> in
+          the Supabase SQL Editor, then <button className="underline font-semibold" onClick={() => void load()}>reload</button>.
+        </div>
+      )}
+      {loadError && (
+        <div className="mb-5 bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-3 text-sm flex items-center gap-3">
+          {loadError}
+          <button className="btn-secondary text-xs ml-auto" onClick={() => void load()}><RefreshCw size={12} /> Retry</button>
+        </div>
+      )}
+      {saveError && (
+        <div className="mb-5 bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-3 text-sm flex items-center gap-3">
+          <AlertTriangle size={14} /> {saveError} The page was reloaded from the database.
+          <button className="text-xs font-semibold ml-auto" onClick={() => setSaveError(null)}>Dismiss</button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white border border-border rounded-xl px-6 py-14 text-center text-sm text-fg-2">Loading the schedule…</div>
+      ) : notMigrated ? null : items.length === 0 ? (
+        <EmptyState canEdit={canEdit} onPaste={() => setShowPaste(true)} onAdd={onAdd} />
       ) : (
         <>
-          {/* Progress strip */}
-          <div
-            className="bg-white border border-border rounded-xl px-5.5 py-4.5 shadow-sm mb-5"
-            style={{ paddingLeft: 22, paddingRight: 22 }}
-          >
-            <div className="flex items-center justify-between mb-2.5">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-fg-2">
-                  Project Schedule
-                </div>
-                <div className="text-sm text-fg mt-1">
-                  <strong style={{ color: '#15803D' }}>{completed}</strong> of {total} milestones complete
-                  {overdue > 0 && (
-                    <span className="ml-3 inline-flex items-center gap-1 text-red-700 font-semibold">
-                      <AlertTriangle size={12} /> {overdue} overdue
-                    </span>
-                  )}
-                  {atRisk > 0 && (
-                    <span className="ml-3 inline-flex items-center gap-1 text-amber-700 font-semibold">
-                      <Clock size={12} /> {atRisk} at risk
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="text-2xl font-bold text-navy font-mono">{pct}%</div>
-            </div>
-            <div className="h-2 bg-gray-100 rounded overflow-hidden">
-              <div
-                className="h-full transition-[width]"
-                style={{
-                  width: `${pct}%`,
-                  background: 'linear-gradient(90deg, #15803D 0%, #22C55E 100%)',
-                }}
-              />
-            </div>
-          </div>
+          <SummaryStrip items={items} />
 
-          {view === 'list' ? (
-            <div className="flex flex-col gap-5">
-              <MilestoneSection
-                title="Project Milestones"
-                subtitle="Contractual dates and major handoffs."
-                tier="project"
-                milestones={projectTier}
-                onEdit={openEdit}
-                onComplete={(m) => setCompletePrompt({ id: m.id, title: m.title })}
-                onDelete={handleDelete}
-                onAdd={() => openNew('project')}
-              />
-              <MilestoneSection
-                title="Phase Milestones"
-                subtitle="Operational checkpoints tied to installation phases."
-                tier="phase"
-                milestones={phaseTier}
-                onEdit={openEdit}
-                onComplete={(m) => setCompletePrompt({ id: m.id, title: m.title })}
-                onDelete={handleDelete}
-                onAdd={() => openNew('phase')}
+          <Toolbar>
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3" />
+              <input
+                className="input-sm w-[200px]"
+                style={{ paddingLeft: 30 }}
+                placeholder="Search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-          ) : (
-            <TimelineView milestones={milestones} onSelect={openEdit} />
+            <div className="inline-flex border border-border rounded-lg overflow-hidden text-xs bg-white">
+              {([{ value: 'all', label: 'All' }, ...KINDS] as { value: ScheduleKind | 'all'; label: string }[]).map((k, i) => (
+                <button
+                  key={k.value}
+                  onClick={() => setKindFilter(k.value)}
+                  className={`px-2.5 py-1.5 ${i > 0 ? 'border-l border-border' : ''} ${kindFilter === k.value ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface'}`}
+                >
+                  {k.value === 'all' ? 'All' : `${k.label}s`}
+                </button>
+              ))}
+            </div>
+            <select className="input-sm w-auto" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as ScheduleCategory | 'all' | 'none')}>
+              <option value="all">All categories</option>
+              {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              <option value="none">No category</option>
+            </select>
+            <select className="input-sm w-auto" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
+              <option value="all">Any owner</option>
+              {user && items.some((x) => x.ownerIds.includes(user.id)) && <option value={user.id}>Mine</option>}
+              {ownerOptions.filter((p) => p.id !== user?.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="external">Outside Instrata</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
+            <label className="flex items-center gap-1.5 text-xs text-fg-2">
+              <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide finished
+            </label>
+            <div className="ml-auto flex items-center gap-3">
+              {view === 'list' && (
+                <label className="flex items-center gap-1.5 text-xs text-fg-2">
+                  Sort
+                  <select className="input-sm w-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                    <option value="entry">As entered</option>
+                    <option value="due">By due date</option>
+                  </select>
+                </label>
+              )}
+              {view === 'gantt' && (
+                <label className="flex items-center gap-1.5 text-xs text-fg-2">
+                  <input type="checkbox" checked={groupByCategory} onChange={(e) => setGroupByCategory(e.target.checked)} /> Group by category
+                </label>
+              )}
+              {view === 'calendar' && (
+                <label className="flex items-center gap-1.5 text-xs text-fg-2">
+                  <input type="checkbox" checked={showStarts} onChange={(e) => setShowStarts(e.target.checked)} /> Show start dates
+                </label>
+              )}
+              {filtered.length !== items.length && (
+                <span className="text-xs text-fg-2">{filtered.length} of {items.length} shown</span>
+              )}
+            </div>
+          </Toolbar>
+
+          {view === 'list' && (
+            <ScheduleGrid items={filtered} profiles={profiles} canEdit={canEdit} onUpdate={onUpdate} onDelete={onDelete} onAdd={onAdd} />
+          )}
+          {view === 'gantt' && (
+            <GanttView items={filtered} profiles={profiles} groupByCategory={groupByCategory} onSelect={setEditing} />
+          )}
+          {view === 'calendar' && (
+            <CalendarView items={filtered} showStarts={showStarts} onSelect={setEditing} />
           )}
         </>
       )}
 
-      {/* Add / Edit modal */}
-      <Modal
-        open={showForm}
-        onClose={() => setShowForm(false)}
-        title={form.id ? 'Edit Milestone' : 'Add Milestone'}
-      >
-        <form onSubmit={submitForm} className="space-y-4">
-          <Field label="Milestone Type" required>
-            <select
-              className="input"
-              value={form.milestoneType}
-              onChange={(e) => onTypeChange(e.target.value as MilestoneType)}
-            >
-              <optgroup label="Contractual / Project">
-                {MILESTONE_TYPES.filter((t) => t.tier === 'project').map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </optgroup>
-              <optgroup label="Operational / Phase">
-                {MILESTONE_TYPES.filter((t) => t.tier === 'phase').map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </optgroup>
-            </select>
-          </Field>
-          <Field label="Title" required>
-            <input
-              className="input" required
-              value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              placeholder="What this milestone tracks"
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Tier">
-              <select
-                className="input"
-                value={form.tier}
-                onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value as MilestoneTier }))}
-              >
-                <option value="project">Project</option>
-                <option value="phase">Phase</option>
-              </select>
-            </Field>
-            <Field label="Due Date" required>
-              <input
-                type="date" className="input" required
-                value={form.dueDate}
-                onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
-              />
-            </Field>
-          </div>
-          {form.tier === 'phase' && (
-            <Field label="Phase">
-              <input
-                className="input"
-                value={form.phase}
-                onChange={(e) => setForm((f) => ({ ...f, phase: e.target.value }))}
-                placeholder="e.g. Floor 2, Wing A, all"
-              />
-            </Field>
-          )}
-          <Field label="Notes">
-            <textarea
-              className="input" rows={3}
-              value={form.notes}
-              onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-              placeholder="Optional context"
-            />
-          </Field>
-          <div className="flex justify-between pt-3 border-t border-border">
-            <div>
-              {form.id && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const m = milestones.find((x) => x.id === form.id);
-                    if (m) {
-                      setShowForm(false);
-                      handleDelete(m);
-                    }
-                  }}
-                  className="btn-secondary text-sm text-red-600"
-                >
-                  <Trash2 size={14} /> Delete
-                </button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setShowForm(false)} className="btn-secondary text-sm">
-                Cancel
-              </button>
-              <button type="submit" className="btn-primary text-sm">
-                {form.id ? 'Save Changes' : 'Add Milestone'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Mark complete modal */}
-      <Modal
-        open={completePrompt !== null}
-        onClose={() => { setCompletePrompt(null); setCompleteNote(''); }}
-        title="Mark Milestone Complete"
-      >
-        <div className="space-y-4">
-          <div className="text-sm text-fg">
-            Mark <strong>{completePrompt?.title}</strong> as complete? Today's date will be recorded
-            as the completion date.
-          </div>
-          <Field label="Completion Note (optional)">
-            <textarea
-              className="input" rows={3}
-              value={completeNote}
-              onChange={(e) => setCompleteNote(e.target.value)}
-              placeholder="Any context to log alongside the completion"
-            />
-          </Field>
-          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <button
-              onClick={() => { setCompletePrompt(null); setCompleteNote(''); }}
-              className="btn-secondary text-sm"
-            >Cancel</button>
-            <button onClick={submitComplete} className="btn-primary text-sm">
-              <Check size={14} /> Mark Complete
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Apply template modal */}
-      <Modal
-        open={showTemplate}
-        onClose={() => setShowTemplate(false)}
-        title="Apply Default Commercial AV Template"
-      >
-        <div className="space-y-4">
-          <div className="text-sm text-fg-2">
-            Generates 12 milestones spanning submittal, install, and closeout — all anchored
-            off the project start date below. Every date is editable after generation.
-          </div>
-          <Field label="Project Start Date" required>
-            <input
-              type="date" className="input"
-              value={templateStart}
-              onChange={(e) => setTemplateStart(e.target.value)}
-            />
-          </Field>
-          {milestones.length > 0 && (
-            <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-              This project already has {milestones.length} milestone{milestones.length === 1 ? '' : 's'} —
-              applying the template will add 12 more. Existing milestones won't be touched.
-            </div>
-          )}
-          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <button onClick={() => setShowTemplate(false)} className="btn-secondary text-sm">
-              Cancel
-            </button>
-            <button onClick={applyTemplate} className="btn-primary text-sm">
-              <Sparkles size={14} /> Generate
-            </button>
-          </div>
-        </div>
-      </Modal>
+      <ItemEditModal
+        item={editing ? items.find((x) => x.id === editing.id) ?? null : null}
+        profiles={profiles}
+        canEdit={canEdit}
+        onClose={() => setEditing(null)}
+        onSave={onUpdate}
+        onDelete={(id) => onDelete([id])}
+      />
+      <PasteImportModal open={showPaste} profiles={profiles} onClose={() => setShowPaste(false)} onImport={onImport} />
     </div>
   );
 }
 
 // =============================================================================
-// View toggle
-// =============================================================================
 
-function ViewToggle({ view, onChange }: { view: ViewMode; onChange: (v: ViewMode) => void }) {
+function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  const opts: { v: View; label: string; Icon: typeof LayoutList }[] = [
+    { v: 'list', label: 'List', Icon: LayoutList },
+    { v: 'gantt', label: 'Gantt', Icon: GanttChart },
+    { v: 'calendar', label: 'Calendar', Icon: CalendarDays },
+  ];
   return (
     <div className="inline-flex border border-border rounded-lg overflow-hidden bg-white text-xs">
-      <button
-        onClick={() => onChange('list')}
-        className={`px-3 py-2 inline-flex items-center gap-1.5 transition-colors ${
-          view === 'list' ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface'
-        }`}
-      >
-        <LayoutList size={13} /> List
-      </button>
-      <button
-        onClick={() => onChange('timeline')}
-        className={`px-3 py-2 inline-flex items-center gap-1.5 transition-colors border-l border-border ${
-          view === 'timeline' ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface'
-        }`}
-      >
-        <GanttChart size={13} /> Timeline
-      </button>
+      {opts.map(({ v, label, Icon }, i) => (
+        <button
+          key={v}
+          onClick={() => onChange(v)}
+          className={`px-3 py-2 inline-flex items-center gap-1.5 transition-colors ${i > 0 ? 'border-l border-border' : ''} ${
+            view === v ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface'
+          }`}
+        >
+          <Icon size={13} /> {label}
+        </button>
+      ))}
     </div>
   );
 }
 
-// =============================================================================
-// Sectioned list — Project / Phase
-// =============================================================================
-
-interface SectionProps {
-  title: string;
-  subtitle: string;
-  tier: MilestoneTier;
-  milestones: ProjectMilestone[];
-  onEdit: (m: ProjectMilestone) => void;
-  onComplete: (m: ProjectMilestone) => void;
-  onDelete: (m: ProjectMilestone) => void;
-  onAdd: () => void;
+function Toolbar({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2.5 mb-3">{children}</div>;
 }
 
-function MilestoneSection({ title, subtitle, tier, milestones, onEdit, onComplete, onDelete, onAdd }: SectionProps) {
-  return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
-      <div
-        className="px-5.5 py-3.5 border-b border-border flex items-center justify-between"
-        style={{ paddingLeft: 22, paddingRight: 22 }}
-      >
-        <div>
-          <div className="text-[13px] font-semibold text-navy">{title}</div>
-          <div className="text-xs text-fg-2 mt-0.5">{subtitle}</div>
-        </div>
-        <button onClick={onAdd} className="btn-secondary text-xs">
-          <Plus size={12} /> Add
-        </button>
-      </div>
+function SummaryStrip({ items }: { items: ScheduleItem[] }) {
+  const today = todayISO();
+  const done = items.filter((x) => isDone(x.status)).length;
+  const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+  const overdue = items.filter((x) => healthOf(x) === 'overdue').length;
+  const soon = items.filter((x) => healthOf(x) === 'at_risk').length;
+  const inReview = items.filter((x) => x.status === 'internal_review' || x.status === 'issued').length;
+  const resubmit = items.filter((x) => x.status === 'revise_resubmit').length;
 
-      {milestones.length === 0 ? (
-        <div className="px-6 py-10 text-center text-sm text-fg-2">
-          No {tier === 'project' ? 'contractual' : 'operational'} milestones yet.
+  const dates = items.flatMap((x) => [x.startDate, x.dueDate]).filter(Boolean) as string[];
+  const first = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
+  const last = dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : null;
+  const weeks = first && last ? Math.max(1, Math.round(daysBetween(first, last) / 7)) : null;
+
+  const nextMilestone = items
+    .filter((x) => x.kind === 'milestone' && !isDone(x.status) && x.dueDate && x.dueDate >= today)
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))[0];
+
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <Tile label="Progress">
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-bold text-navy font-mono">{pct}%</span>
+          <span className="text-xs text-fg-2">{done} of {items.length} finished</span>
         </div>
-      ) : (
-        <table className="w-full">
-          <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wider text-fg-2 bg-surface/40">
-              <th className="px-5 py-2.5 font-semibold w-[110px]">Status</th>
-              <th className="px-3 py-2.5 font-semibold">Milestone</th>
-              {tier === 'phase' && <th className="px-3 py-2.5 font-semibold w-[110px]">Phase</th>}
-              <th className="px-3 py-2.5 font-semibold w-[120px]">Due</th>
-              <th className="px-3 py-2.5 font-semibold w-[120px]">Completed</th>
-              <th className="px-5 py-2.5 font-semibold w-[150px] text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {milestones.map((m) => {
-              const status = computeMilestoneStatus(m);
-              const overdue = status === 'overdue';
-              return (
-                <tr
-                  key={m.id}
-                  className={`hover:bg-surface/40 transition-colors ${overdue ? 'border-l-4 border-l-red-500' : ''}`}
-                >
-                  <td className="px-5 py-3"><MilestoneStatusBadge status={status} /></td>
-                  <td className="px-3 py-3">
-                    <div className="text-sm font-semibold text-fg">{m.title}</div>
-                    {m.description && (
-                      <div className="text-xs text-fg-2 mt-0.5">{m.description}</div>
-                    )}
-                  </td>
-                  {tier === 'phase' && (
-                    <td className="px-3 py-3 text-xs text-fg-2">{m.phase || 'all'}</td>
-                  )}
-                  <td className="px-3 py-3 font-mono text-[13px] text-fg-2">{m.dueDate || '—'}</td>
-                  <td className="px-3 py-3 font-mono text-[13px] text-fg-2">{m.completedDate || '—'}</td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      {!m.completedDate && (
-                        <button
-                          onClick={() => onComplete(m)}
-                          className="px-2 py-1 text-xs font-medium rounded-md text-green-700 hover:bg-green-50"
-                          title="Mark complete"
-                        >
-                          <Check size={13} />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => onEdit(m)}
-                        className="px-2 py-1 text-xs font-medium rounded-md text-fg-2 hover:bg-surface"
-                        title="Edit"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        onClick={() => onDelete(m)}
-                        className="px-2 py-1 text-xs font-medium rounded-md text-fg-2 hover:bg-red-50 hover:text-red-600"
-                        title="Delete"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="h-1.5 bg-gray-100 rounded mt-2 overflow-hidden">
+          <div className="h-full bg-green-600" style={{ width: `${pct}%` }} />
+        </div>
+      </Tile>
+      <Tile label="Needs attention">
+        <div className="flex flex-col gap-0.5 text-sm">
+          <span className={`inline-flex items-center gap-1.5 ${overdue ? 'text-red-700 font-semibold' : 'text-fg-2'}`}><AlertTriangle size={12} /> {overdue} overdue</span>
+          <span className={`inline-flex items-center gap-1.5 ${soon ? 'text-amber-700 font-semibold' : 'text-fg-2'}`}><Clock size={12} /> {soon} due within a week</span>
+        </div>
+      </Tile>
+      <Tile label="Review">
+        <div className="flex flex-col gap-0.5 text-sm">
+          <span className="inline-flex items-center gap-1.5 text-fg"><CheckCircle2 size={12} className="text-violet-600" /> {inReview} in review or issued</span>
+          <span className={`inline-flex items-center gap-1.5 ${resubmit ? 'text-orange-dark font-semibold' : 'text-fg-2'}`}><RefreshCw size={12} /> {resubmit} to revise &amp; resubmit</span>
+        </div>
+      </Tile>
+      <Tile label="Schedule">
+        <div className="text-sm text-fg">
+          {first && last ? <>{shortDate(first)} → {shortDate(last)} <span className="text-fg-2">· {weeks} wk</span></> : <span className="text-fg-2">No dates yet</span>}
+        </div>
+        <div className="text-xs text-fg-2 mt-1 inline-flex items-center gap-1 truncate max-w-full">
+          <Diamond size={11} className="text-navy shrink-0" />
+          {nextMilestone ? <span className="truncate">Next: {nextMilestone.title}, {shortDate(nextMilestone.dueDate)}</span> : 'No upcoming milestones'}
+        </div>
+      </Tile>
+    </div>
+  );
+}
+
+function Tile({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-white border border-border rounded-xl px-4 py-3.5 shadow-sm min-w-0">
+      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-fg-2 mb-1.5">{label}</div>
+      {children}
+    </div>
+  );
+}
+
+function EmptyState({ canEdit, onPaste, onAdd }: { canEdit: boolean; onPaste: () => void; onAdd: (i: ScheduleItemInput) => void }) {
+  const [title, setTitle] = useState('');
+  const [kind, setKind] = useState<ScheduleKind>('deliverable');
+  const [due, setDue] = useState('');
+  return (
+    <div className="bg-white border border-border rounded-xl px-6 py-12 text-center shadow-sm">
+      <div className="text-border mb-3.5 flex justify-center"><Calendar size={44} /></div>
+      <div className="text-base font-semibold text-navy">No schedule yet</div>
+      <div className="text-[13px] text-fg-2 mt-1.5 max-w-[520px] mx-auto">
+        Add the project's milestones, deliverables and tasks. Paste a list straight from Excel, or add the first row here.
+      </div>
+      {canEdit && (
+        <>
+          <div className="mt-5">
+            <button onClick={onPaste} className="btn-primary text-sm"><ClipboardPaste size={14} /> Paste from Excel</button>
+          </div>
+          <form
+            className="mt-5 flex items-center justify-center gap-2 flex-wrap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!title.trim()) return;
+              onAdd({ kind, category: null, title: title.trim(), status: 'not_started', startDate: null, dueDate: due || null, ownerIds: [], externalOwner: '', notes: '' });
+              setTitle(''); setDue('');
+            }}
+          >
+            <select className="input-sm w-[130px]" value={kind} onChange={(e) => setKind(e.target.value as ScheduleKind)}>
+              {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+            <input className="input-sm w-[280px]" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input type="date" className="input-sm w-[150px]" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />
+            <button type="submit" className="btn-secondary text-sm"><Plus size={14} /> Add</button>
+          </form>
+        </>
       )}
     </div>
   );
-}
-
-// =============================================================================
-// Status badge
-// =============================================================================
-
-const STATUS_STYLE: Record<MilestoneStatus, { bg: string; fg: string; label: string; Icon: typeof Check }> = {
-  upcoming: { bg: '#F3F4F6',                       fg: '#4B5563', label: 'Upcoming', Icon: CircleDashed },
-  at_risk:  { bg: '#FEF3C7',                       fg: '#A16207', label: 'At Risk',  Icon: Clock },
-  overdue:  { bg: '#FEE2E2',                       fg: '#B91C1C', label: 'Overdue',  Icon: AlertTriangle },
-  complete: { bg: '#DCFCE7',                       fg: '#15803D', label: 'Complete', Icon: CheckCircle2 },
-};
-
-function MilestoneStatusBadge({ status }: { status: MilestoneStatus }) {
-  const s = STATUS_STYLE[status];
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap"
-      style={{ background: s.bg, color: s.fg }}
-    >
-      <s.Icon size={11} /> {s.label}
-    </span>
-  );
-}
-
-// =============================================================================
-// Timeline view — read-only diamonds on a horizontal axis
-// =============================================================================
-
-function TimelineView({ milestones, onSelect }: { milestones: ProjectMilestone[]; onSelect: (m: ProjectMilestone) => void }) {
-  // Earliest milestone date → latest + 14d buffer
-  const dated = milestones.filter((m) => m.dueDate);
-  if (dated.length === 0) {
-    return (
-      <div className="bg-white border border-border rounded-xl px-6 py-14 text-center shadow-sm text-sm text-fg-2">
-        No dated milestones yet.
-      </div>
-    );
-  }
-  const dates = dated.map((m) => new Date(m.dueDate + 'T00:00:00').getTime());
-  const min = Math.min(...dates);
-  const max = Math.max(...dates) + 14 * 86400000;
-  const today = Date.now();
-  const span = Math.max(max - min, 86400000); // avoid divide-by-zero
-
-  const pos = (t: number) => `${((t - min) / span) * 100}%`;
-
-  const groups: { label: string; items: ProjectMilestone[] }[] = [
-    { label: 'Project',   items: milestones.filter((m) => m.tier === 'project') },
-    { label: 'Phase',     items: milestones.filter((m) => m.tier === 'phase') },
-  ];
-
-  return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
-      <div className="px-5.5 py-3.5 border-b border-border" style={{ paddingLeft: 22, paddingRight: 22 }}>
-        <div className="text-[13px] font-semibold text-navy">Timeline</div>
-        <div className="text-xs text-fg-2 mt-0.5">
-          Read-only awareness view. Click a milestone to open it.
-        </div>
-      </div>
-      <div className="p-6">
-        {/* Today marker + axis */}
-        <div className="relative h-3 mb-1">
-          {today >= min && today <= max && (
-            <div
-              className="absolute top-0 bottom-0 border-l-2 border-orange"
-              style={{ left: pos(today) }}
-              title="Today"
-            >
-              <span className="absolute -top-5 left-1 text-[10px] font-bold uppercase tracking-wider text-orange">Today</span>
-            </div>
-          )}
-        </div>
-        <div className="space-y-6">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="text-[10px] font-bold tracking-[0.15em] uppercase text-fg-2 mb-2">
-                {g.label}
-              </div>
-              <div className="relative h-12 bg-surface/50 border border-border rounded-md">
-                {today >= min && today <= max && (
-                  <div className="absolute top-0 bottom-0 border-l-2 border-orange/60" style={{ left: pos(today) }} />
-                )}
-                {g.items.map((m) => {
-                  if (!m.dueDate) return null;
-                  const t = new Date(m.dueDate + 'T00:00:00').getTime();
-                  const status = computeMilestoneStatus(m);
-                  const color = STATUS_STYLE[status].fg;
-                  return (
-                    <button
-                      key={m.id}
-                      onClick={() => onSelect(m)}
-                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 group"
-                      style={{ left: pos(t) }}
-                      title={`${m.title} · ${m.dueDate}${m.completedDate ? ` · completed ${m.completedDate}` : ''}`}
-                    >
-                      <span
-                        className="block w-3 h-3 rotate-45 border-2 bg-white"
-                        style={{
-                          borderColor: color,
-                          background: status === 'complete' ? color : '#fff',
-                        }}
-                      />
-                      <span
-                        className="absolute left-1/2 -translate-x-1/2 top-5 whitespace-nowrap text-[10px] text-fg-2 group-hover:text-navy transition-colors"
-                      >
-                        {m.title}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// =============================================================================
-// Empty state
-// =============================================================================
-
-function EmptyMilestoneState({ onAdd, onTemplate }: { onAdd: () => void; onTemplate: () => void }) {
-  return (
-    <div className="bg-white border border-border rounded-xl px-6 py-14 text-center shadow-sm">
-      <div className="text-border mb-3.5 flex justify-center">
-        <Calendar size={44} />
-      </div>
-      <div className="text-base font-semibold text-navy">No milestones yet</div>
-      <div className="text-[13px] text-fg-2 mt-1.5 max-w-[460px] mx-auto">
-        Add milestones to anchor purchasing and field deployment dates, or apply the default
-        Commercial AV template to spin up a full set in one click.
-      </div>
-      <div className="mt-5 inline-flex items-center gap-2.5">
-        <button onClick={onTemplate} className="btn-primary text-sm">
-          <Sparkles size={14} /> Apply Template
-        </button>
-        <button onClick={onAdd} className="btn-secondary text-sm">
-          <Plus size={14} /> Add One Manually
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// =============================================================================
-// Local helpers
-// =============================================================================
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-fg">
-        {label}{required && <span className="text-red-500"> *</span>}
-      </span>
-      <div className="mt-1.5">{children}</div>
-    </label>
-  );
-}
-
-/** True when the title currently matches one of the canonical type labels — so
- *  we can safely auto-replace it when the user changes the type. Custom titles
- *  (anything the user typed) are preserved. */
-function isAnyTypeLabel(title: string): boolean {
-  const t = title.trim();
-  return MILESTONE_TYPES.some((d) => d.label === t);
 }

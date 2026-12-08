@@ -70,6 +70,14 @@ function FeatureOffRedirect() {
   return <Navigate to={`/projects/${projectId}`} replace />;
 }
 
+/** Schedule & Milestones: on with the operations flag, and for admins while it's
+ *  rebuilt and tested (feature/project-tasks). */
+function ScheduleRoute() {
+  const { isAdmin, loading } = useAuth();
+  if (loading) return null;
+  return FEATURES.schedule || isAdmin ? <ScheduleMilestonesPage /> : <FeatureOffRedirect />;
+}
+
 /**
  * Sits between auth confirmation and the child routes.
  * Fetches all Supabase data into the Zustand store before rendering.
@@ -116,7 +124,7 @@ export default function App() {
                 <Route path="bid-leveling" element={FEATURES.bidLeveling ? <BidLevelingPage /> : <FeatureOffRedirect />} />
                 <Route path="pre-survey" element={<EffortSurveyPage kind="pre-sales" />} />
                 <Route path="post-survey" element={<EffortSurveyPage kind="post-sales" />} />
-                <Route path="schedule" element={FEATURES.operations ? <ScheduleMilestonesPage /> : <FeatureOffRedirect />} />
+                <Route path="schedule" element={<ScheduleRoute />} />
                 <Route path="purchasing" element={FEATURES.operations ? <PurchasingListPage /> : <FeatureOffRedirect />} />
                 <Route path="purchasing/:purchasingId" element={FEATURES.operations ? <PurchasingDetailPage /> : <FeatureOffRedirect />} />
               </Route>

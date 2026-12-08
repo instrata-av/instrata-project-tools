@@ -87,6 +87,20 @@ html, body, #root {
 }
 
 /* Shared form classes */
+/* Compact control for toolbars and inline rows. No width, so Tailwind w-* sizes it. */
+.input-sm {
+  display: block;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  background: white;
+  color: var(--color-fg);
+}
+.input-sm:focus {
+  outline: none;
+  border-color: var(--color-navy);
+}
 .input {
   display: block;
   width: 100%;
