@@ -38,7 +38,7 @@ const postsalesTools = [
 // even once the flag flips. Schedule & Milestones is open to admins while it's
 // being rebuilt and tested (adminPreview).
 const operationsTools = [
-  { to: 'schedule',   icon: Calendar, label: 'Schedule & Milestones', enabled: FEATURES.operations, adminPreview: true },
+  { to: 'schedule',   icon: Calendar, label: 'Schedule & Milestones', enabled: FEATURES.schedule, adminPreview: true },
   { to: 'purchasing', icon: Truck,    label: 'Purchasing',             enabled: FEATURES.operations },
   { to: 'inventory',  icon: Package,  label: 'Inventory',              enabled: false },
 ];

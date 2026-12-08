@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   FileText, MessageSquareWarning, ClipboardCheck, BookOpen,
@@ -24,6 +24,7 @@ import { uploadFile } from '../lib/storage';
 import { fileGeneratedFile } from '../lib/projectFiles';
 import { generateBoMWorkbook, downloadBoM, XLSX_MIME } from '../utils/exportBoMExcel';
 import { FEATURES } from '../config/featureFlags';
+import { fetchScheduleItems, healthOf, isDone, type ScheduleItem } from '../lib/projectSchedule';
 import type {
   ItemCategory, SubmittalItemLocation, ProjectPhase, ProjectStatus,
   ProjectChangeOrder, ChangeOrderStatus, ChangeOrderItem, BomItemType, DToolsSyncDelta,
@@ -53,6 +54,7 @@ export function ProjectOverview() {
   const myProjectIds = useStore((s) => s.myProjectIds);
   const addSelfToProject = useStore((s) => s.addSelfToProject);
   const { isAdmin } = useAuth();
+  const scheduleItems = useScheduleItems(FEATURES.schedule ? projectId : undefined);
 
   const submittals = useMemo(() => allSubmittals.filter((x) => x.projectId === projectId), [allSubmittals, projectId]);
   const rfis = useMemo(() => allRfis.filter((x) => x.projectId === projectId), [allRfis, projectId]);
@@ -248,16 +250,6 @@ export function ProjectOverview() {
   ];
   // Operations is a parallel section, feature-flagged off for the v1
   // rollout. Inventory stays scaffolded-only even once the flag flips.
-  const milestoneOverdue = milestones.filter((m) => computeMilestoneStatus(m) === 'overdue').length;
-  const milestoneAtRisk  = milestones.filter((m) => computeMilestoneStatus(m) === 'at_risk').length;
-  const milestoneOpen    = milestones.filter((m) => !m.completedDate).length;
-  const scheduleSub = milestones.length === 0
-    ? 'Not yet scheduled'
-    : milestoneOverdue > 0
-      ? `${milestoneOverdue} overdue · ${milestoneOpen} open`
-      : milestoneAtRisk > 0
-        ? `${milestoneAtRisk} at risk · ${milestoneOpen} open`
-        : `${milestoneOpen} open · ${milestones.length - milestoneOpen} complete`;
 
   const purchasingModules = allPurchasingModules.filter((m) => m.projectId === projectId);
   const purchModuleIds = new Set(purchasingModules.map((m) => m.id));
@@ -268,9 +260,21 @@ export function ProjectOverview() {
     ? 'No purchasing modules yet'
     : `${purchOrdered} ordered · ${purchReceived} received`;
 
+  // Schedule & Milestones reads the new project_schedule_items table.
+  const schedOverdue = scheduleItems.filter((x) => healthOf(x) === 'overdue').length;
+  const schedSoon    = scheduleItems.filter((x) => healthOf(x) === 'at_risk').length;
+  const schedOpen    = scheduleItems.filter((x) => !isDone(x.status)).length;
+  const schedSub = scheduleItems.length === 0
+    ? 'Not yet scheduled'
+    : schedOverdue > 0
+      ? `${schedOverdue} overdue · ${schedOpen} open`
+      : schedSoon > 0
+        ? `${schedSoon} due this week · ${schedOpen} open`
+        : `${schedOpen} open · ${scheduleItems.length - schedOpen} finished`;
+
   const opsItems: ToolItem[] = [
-    FEATURES.operations
-      ? { tool: 'schedule', icon: Calendar, label: 'Schedule & Milestones', value: milestones.length || '—', sub: scheduleSub, enabled: true }
+    FEATURES.schedule
+      ? { tool: 'schedule', icon: Calendar, label: 'Schedule & Milestones', value: scheduleItems.length || '—', sub: schedSub, enabled: true }
       : { tool: 'schedule', icon: Calendar, label: 'Schedule & Milestones', value: '—', sub: 'Coming soon', enabled: false },
     FEATURES.operations
       ? { tool: 'purchasing', icon: Truck,  label: 'Purchasing',            value: purchasingModules.length || '—', sub: purchasingSub, enabled: true }
@@ -1869,4 +1873,19 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
       )}
     </div>
   );
+}
+
+/** The project's schedule rows, for the overview card. Errors (or a database
+ *  without the table yet) just leave the card at zero. */
+function useScheduleItems(projectId: string | undefined): ScheduleItem[] {
+  const [items, setItems] = useState<{ id: string | undefined; rows: ScheduleItem[] }>({ id: undefined, rows: [] });
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    fetchScheduleItems(projectId)
+      .then((rows) => { if (live) setItems({ id: projectId, rows }); })
+      .catch(() => { if (live) setItems({ id: projectId, rows: [] }); });
+    return () => { live = false; };
+  }, [projectId]);
+  return items.id === projectId ? items.rows : [];
 }

@@ -75,7 +75,7 @@ function FeatureOffRedirect() {
 function ScheduleRoute() {
   const { isAdmin, loading } = useAuth();
   if (loading) return null;
-  return FEATURES.operations || isAdmin ? <ScheduleMilestonesPage /> : <FeatureOffRedirect />;
+  return FEATURES.schedule || isAdmin ? <ScheduleMilestonesPage /> : <FeatureOffRedirect />;
 }
 
 /**

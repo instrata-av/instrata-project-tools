@@ -7,5 +7,6 @@ export const FEATURES = {
   autoReview:  true,
   bidLeveling: false,
   ownerManual: false,
-  operations:  false, // schedule & milestones, purchasing, inventory
+  schedule:    true,  // schedule & milestones (project_schedule_items)
+  operations:  false, // purchasing, inventory
 } as const;
