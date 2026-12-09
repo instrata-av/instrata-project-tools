@@ -225,7 +225,8 @@ function rowToRFI(r: any): RFI {
     specSection: r.spec_section ?? '', description: r.description, status: r.status,
     responseDue: r.response_due ?? '', answeredAt: r.answered_at ?? undefined,
     answeredBy: r.answered_by ?? undefined, responseSummary: r.response_summary ?? undefined,
-    createdAt: r.created_at, attachments: [],
+    // created_at is a timestamptz; the app treats it as the date requested.
+    createdAt: String(r.created_at ?? '').slice(0, 10), attachments: [],
     locationRef: r.location_ref ?? undefined, productRef: r.product_ref ?? undefined,
   };
 }
@@ -999,7 +1000,8 @@ interface AppState {
   attachRepoCutsheetsToSubmittal: (submittalId: string) => Promise<{ attached: number; checked: number }>;
 
   // RFI actions
-  addRFI: (r: Omit<RFI, 'id' | 'number' | 'createdAt' | 'attachments'>) => string;
+  /** createdAt is the date requested (YYYY-MM-DD); defaults to today. */
+  addRFI: (r: Omit<RFI, 'id' | 'number' | 'createdAt' | 'attachments'> & { createdAt?: string }) => string;
   updateRFI: (id: string, r: Partial<RFI>) => void;
   deleteRFI: (id: string) => void;
 
@@ -1893,7 +1895,7 @@ export const useStore = create<AppState>((set, get) => ({
     const projectRFIs = get().rfis.filter((x) => x.projectId === r.projectId);
     const num = projectRFIs.length + 1;
     const number = `RFI-${String(num).padStart(3, '0')}`;
-    const rfi: RFI = { ...r, id, number, createdAt: now(), attachments: [] };
+    const rfi: RFI = { ...r, id, number, createdAt: r.createdAt || now(), attachments: [] };
     set((s) => ({ rfis: [...s.rfis, rfi] }));
     dbExec(() => supabase.from('rfis').insert(rfiToRow(rfi)));
     return id;

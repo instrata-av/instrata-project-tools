@@ -16,7 +16,7 @@ const RFI_STATUSES: RFIStatus[] = ['Open', 'Answered', 'Closed', 'Void'];
 const today = () => new Date().toISOString().split('T')[0];
 
 // Every editable field of an RFI (number and created date are system-set).
-type RFIEditForm = Pick<RFI, 'subject' | 'specSection' | 'description' | 'status' | 'responseDue'> & {
+type RFIEditForm = Pick<RFI, 'subject' | 'specSection' | 'description' | 'status' | 'responseDue' | 'createdAt'> & {
   responseSummary: string; answeredBy: string; answeredAt: string;
   locationRef?: string; productRef?: string;
 };
@@ -24,7 +24,7 @@ type RFIEditForm = Pick<RFI, 'subject' | 'specSection' | 'description' | 'status
 function toEditForm(r: RFI): RFIEditForm {
   return {
     subject: r.subject, specSection: r.specSection, description: r.description,
-    status: r.status, responseDue: r.responseDue,
+    status: r.status, responseDue: r.responseDue, createdAt: r.createdAt,
     responseSummary: r.responseSummary ?? '', answeredBy: r.answeredBy ?? '', answeredAt: r.answeredAt ?? '',
     locationRef: r.locationRef, productRef: r.productRef,
   };
@@ -50,7 +50,7 @@ export function RFIList() {
   const [nowMs] = useState(() => Date.now());
   const [form, setForm] = useState({
     subject: '', specSection: '', description: '', status: 'Open' as RFIStatus,
-    responseDue: '', responseSummary: '', answeredBy: '',
+    responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(),
     locationRef: undefined as string | undefined, productRef: undefined as string | undefined,
   });
 
@@ -66,7 +66,7 @@ export function RFIList() {
     e.preventDefault();
     addRFI({ ...form, projectId: projectId! });
     setShowNew(false);
-    setForm({ subject: '', specSection: '', description: '', status: 'Open', responseDue: '', responseSummary: '', answeredBy: '', locationRef: undefined, productRef: undefined });
+    setForm({ subject: '', specSection: '', description: '', status: 'Open', responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(), locationRef: undefined, productRef: undefined });
   };
 
   const projects = useStore((s) => s.projects);
@@ -75,9 +75,9 @@ export function RFIList() {
 
   // ── CSV Export ──
   const handleExportCSV = () => {
-    const headers = ['RFI #', 'Subject', 'Spec Section', 'Status', 'Response Due', 'Answered By', 'Answered At', 'Description', 'Response Summary'];
+    const headers = ['RFI #', 'Subject', 'Spec Section', 'Status', 'Date Requested', 'Response Due', 'Answered By', 'Answered At', 'Description', 'Response Summary'];
     const rows = rfis.map((r) => [
-      r.number, r.subject, r.specSection, r.status, r.responseDue,
+      r.number, r.subject, r.specSection, r.status, r.createdAt, r.responseDue,
       r.answeredBy || '', r.answeredAt || '', r.description, r.responseSummary || '',
     ]);
     const csv = [headers, ...rows]
@@ -141,6 +141,7 @@ export function RFIList() {
       description: editForm.description,
       status: editForm.status,
       responseDue: editForm.responseDue,
+      createdAt: editForm.createdAt || selectedRFI.createdAt,
       responseSummary: editForm.responseSummary || undefined,
       answeredBy: editForm.answeredBy || undefined,
       answeredAt: editForm.answeredAt || undefined,
@@ -192,7 +193,7 @@ export function RFIList() {
           >
             <FileText size={14} /> Export PDF
           </button>
-          <button onClick={() => setShowNew(true)} className="btn-orange text-sm"><Plus size={16} /> New RFI</button>
+          <button onClick={() => { setForm((f) => ({ ...f, createdAt: today() })); setShowNew(true); }} className="btn-orange text-sm"><Plus size={16} /> New RFI</button>
         </div>
       </div>
 
@@ -276,7 +277,11 @@ export function RFIList() {
             <span className="text-sm font-medium text-text-primary">Subject <span className="text-red-500">*</span></span>
             <input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} required className="input mt-1.5" />
           </label>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-4">
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Date Requested <span className="text-red-500">*</span></span>
+              <input type="date" value={form.createdAt} max={today()} onChange={(e) => setForm({ ...form, createdAt: e.target.value })} required className="input mt-1.5" />
+            </label>
             <label className="block">
               <span className="text-sm font-medium text-text-primary">Spec Section / Drawing Ref</span>
               <input value={form.specSection} onChange={(e) => setForm({ ...form, specSection: e.target.value })} className="input mt-1.5" />
@@ -317,7 +322,19 @@ export function RFIList() {
               <span className="text-sm font-medium text-text-primary">Subject <span className="text-red-500">*</span></span>
               <input value={editForm.subject} onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })} required className="input mt-1.5" />
             </label>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Date Requested <span className="text-red-500">*</span></span>
+                <input type="date" value={editForm.createdAt} max={today()} onChange={(e) => setEditForm({ ...editForm, createdAt: e.target.value })} required className="input mt-1.5" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Status</span>
+                <select value={editForm.status} onChange={(e) => setEditStatus(e.target.value as RFIStatus)} className="input mt-1.5">
+                  {RFI_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
               <label className="block">
                 <span className="text-sm font-medium text-text-primary">Spec Section / Drawing Ref</span>
                 <input value={editForm.specSection} onChange={(e) => setEditForm({ ...editForm, specSection: e.target.value })} className="input mt-1.5" />
@@ -325,12 +342,6 @@ export function RFIList() {
               <label className="block">
                 <span className="text-sm font-medium text-text-primary">Requested Response Date <span className="text-red-500">*</span></span>
                 <input type="date" value={editForm.responseDue} onChange={(e) => setEditForm({ ...editForm, responseDue: e.target.value })} required className="input mt-1.5" />
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium text-text-primary">Status</span>
-                <select value={editForm.status} onChange={(e) => setEditStatus(e.target.value as RFIStatus)} className="input mt-1.5">
-                  {RFI_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
               </label>
             </div>
             <label className="block">
@@ -364,7 +375,7 @@ export function RFIList() {
           <div className="space-y-5">
             <div className="flex items-center gap-3">
               <StatusBadge status={isOverdue(selectedRFI) ? 'Overdue' : selectedRFI.status} />
-              <span className="text-sm text-text-secondary">Created {selectedRFI.createdAt}</span>
+              <span className="text-sm text-text-secondary">Requested {selectedRFI.createdAt}</span>
               {selectedRFI.specSection && <span className="text-sm text-text-secondary">&middot; {selectedRFI.specSection}</span>}
             </div>
 
