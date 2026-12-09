@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus, MessageSquareWarning, Download, Search, FileText } from 'lucide-react';
+import { Plus, MessageSquareWarning, Download, Search, FileText, Pencil, RotateCcw } from 'lucide-react';
 import { useStore } from '../store';
+import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
@@ -9,7 +10,25 @@ import { LocationProductPicker } from '../components/LocationProductPicker';
 import { ProjectHeader } from '../components/ProjectHeader';
 import { PhaseRibbon } from '../components/PhaseRibbon';
 import { exportRFIPDF, exportRFILogPDF } from '../utils/exportRFIPDF';
-import type { RFIStatus } from '../types';
+import type { RFI, RFIStatus } from '../types';
+
+const RFI_STATUSES: RFIStatus[] = ['Open', 'Answered', 'Closed', 'Void'];
+const today = () => new Date().toISOString().split('T')[0];
+
+// Every editable field of an RFI (number and created date are system-set).
+type RFIEditForm = Pick<RFI, 'subject' | 'specSection' | 'description' | 'status' | 'responseDue'> & {
+  responseSummary: string; answeredBy: string; answeredAt: string;
+  locationRef?: string; productRef?: string;
+};
+
+function toEditForm(r: RFI): RFIEditForm {
+  return {
+    subject: r.subject, specSection: r.specSection, description: r.description,
+    status: r.status, responseDue: r.responseDue,
+    responseSummary: r.responseSummary ?? '', answeredBy: r.answeredBy ?? '', answeredAt: r.answeredAt ?? '',
+    locationRef: r.locationRef, productRef: r.productRef,
+  };
+}
 
 export function RFIList() {
   const { projectId } = useParams();
@@ -20,8 +39,15 @@ export function RFIList() {
   const projectBoM = useStore((s) => s.projectBoM);
   const [showNew, setShowNew] = useState(false);
   const [showDetail, setShowDetail] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<RFIEditForm | null>(null);
+  const myProjectIds = useStore((s) => s.myProjectIds);
+  const { isAdmin } = useAuth();
+  // Same rule as the rfis RLS policy: admins and project members can write.
+  const canEdit = isAdmin || (!!projectId && myProjectIds.has(projectId));
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
+  // Snapshot of "now" for the Days Open column (render must stay pure).
+  const [nowMs] = useState(() => Date.now());
   const [form, setForm] = useState({
     subject: '', specSection: '', description: '', status: 'Open' as RFIStatus,
     responseDue: '', responseSummary: '', answeredBy: '',
@@ -89,6 +115,47 @@ export function RFIList() {
       console.error('RFI PDF export failed:', err);
       alert(`PDF export failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+  };
+
+  const openDetail = (id: string | null) => {
+    setEditForm(null);
+    setShowDetail(id);
+  };
+
+  // Status changes in the edit form keep the answered date consistent:
+  // back to Open clears it, to Answered stamps today if it is empty.
+  const setEditStatus = (status: RFIStatus) => {
+    if (!editForm) return;
+    let answeredAt = editForm.answeredAt;
+    if (status === 'Open') answeredAt = '';
+    else if (status === 'Answered' && !answeredAt) answeredAt = today();
+    setEditForm({ ...editForm, status, answeredAt });
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRFI || !editForm) return;
+    updateRFI(selectedRFI.id, {
+      subject: editForm.subject.trim(),
+      specSection: editForm.specSection,
+      description: editForm.description,
+      status: editForm.status,
+      responseDue: editForm.responseDue,
+      responseSummary: editForm.responseSummary || undefined,
+      answeredBy: editForm.answeredBy || undefined,
+      answeredAt: editForm.answeredAt || undefined,
+      locationRef: editForm.locationRef || undefined,
+      productRef: editForm.productRef || undefined,
+    });
+    setEditForm(null);
+  };
+
+  // Reopen a Closed/Void RFI. The answered date is cleared (it is no longer
+  // answered); the response text and "answered by" stay so they prefill the
+  // Record Response form.
+  const handleReopen = () => {
+    if (!selectedRFI) return;
+    updateRFI(selectedRFI.id, { status: 'Open', answeredAt: undefined });
   };
 
   const handleAnswer = () => {
@@ -167,12 +234,12 @@ export function RFIList() {
             </thead>
             <tbody className="divide-y divide-border">
               {filtered.map((rfi, i) => {
-                const daysOpen = Math.floor((Date.now() - new Date(rfi.createdAt).getTime()) / 86400000);
+                const daysOpen = Math.floor((nowMs - new Date(rfi.createdAt).getTime()) / 86400000);
                 const overdue = isOverdue(rfi);
                 return (
                   <tr
                     key={rfi.id}
-                    onClick={() => setShowDetail(rfi.id)}
+                    onClick={() => openDetail(rfi.id)}
                     className={`cursor-pointer hover:bg-surface/50 transition-colors ${i % 2 === 1 ? 'bg-surface/30' : ''} ${overdue ? 'border-l-4 border-l-red-500' : ''}`}
                   >
                     <td className="px-5 py-3 text-sm font-mono font-medium text-navy">{rfi.number}</td>
@@ -231,8 +298,69 @@ export function RFIList() {
       </Modal>
 
       {/* RFI Detail Modal */}
-      <Modal open={!!showDetail} onClose={() => setShowDetail(null)} title={selectedRFI ? `${selectedRFI.number}: ${selectedRFI.subject}` : ''} wide>
-        {selectedRFI && (
+      <Modal
+        open={!!showDetail}
+        onClose={() => openDetail(null)}
+        title={selectedRFI ? `${editForm ? 'Edit ' : ''}${selectedRFI.number}: ${selectedRFI.subject}` : ''}
+        wide
+      >
+        {selectedRFI && editForm && (
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <LocationProductPicker
+              projectId={projectId!}
+              selectedLocation={editForm.locationRef}
+              selectedProduct={editForm.productRef}
+              onLocationChange={(loc) => setEditForm({ ...editForm, locationRef: loc })}
+              onProductChange={(pid) => setEditForm({ ...editForm, productRef: pid })}
+            />
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Subject <span className="text-red-500">*</span></span>
+              <input value={editForm.subject} onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })} required className="input mt-1.5" />
+            </label>
+            <div className="grid grid-cols-3 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Spec Section / Drawing Ref</span>
+                <input value={editForm.specSection} onChange={(e) => setEditForm({ ...editForm, specSection: e.target.value })} className="input mt-1.5" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Requested Response Date <span className="text-red-500">*</span></span>
+                <input type="date" value={editForm.responseDue} onChange={(e) => setEditForm({ ...editForm, responseDue: e.target.value })} required className="input mt-1.5" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Status</span>
+                <select value={editForm.status} onChange={(e) => setEditStatus(e.target.value as RFIStatus)} className="input mt-1.5">
+                  {RFI_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Question / Description <span className="text-red-500">*</span></span>
+              <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} required rows={4} className="input mt-1.5" />
+            </label>
+            <div className="border-t border-border pt-4 space-y-4">
+              <div className="text-sm font-semibold text-navy">Response</div>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Response Summary</span>
+                <textarea value={editForm.responseSummary} onChange={(e) => setEditForm({ ...editForm, responseSummary: e.target.value })} rows={3} className="input mt-1.5" />
+              </label>
+              <div className="grid grid-cols-2 gap-4">
+                <label className="block">
+                  <span className="text-sm font-medium text-text-primary">Answered By</span>
+                  <input value={editForm.answeredBy} onChange={(e) => setEditForm({ ...editForm, answeredBy: e.target.value })} className="input mt-1.5" />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium text-text-primary">Answered Date</span>
+                  <input type="date" value={editForm.answeredAt} onChange={(e) => setEditForm({ ...editForm, answeredAt: e.target.value })} className="input mt-1.5" />
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-4 border-t border-border">
+              <button type="button" onClick={() => setEditForm(null)} className="btn-secondary">Cancel</button>
+              <button type="submit" className="btn-primary">Save Changes</button>
+            </div>
+          </form>
+        )}
+        {selectedRFI && !editForm && (
           <div className="space-y-5">
             <div className="flex items-center gap-3">
               <StatusBadge status={isOverdue(selectedRFI) ? 'Overdue' : selectedRFI.status} />
@@ -265,11 +393,15 @@ export function RFIList() {
 
             <div className="text-sm text-text-secondary">Response due: <span className={`font-medium ${isOverdue(selectedRFI) ? 'text-red-600' : 'text-text-primary'}`}>{selectedRFI.responseDue}</span></div>
 
-            {selectedRFI.status === 'Answered' && (
+            {selectedRFI.status !== 'Open' && (selectedRFI.status === 'Answered' || selectedRFI.responseSummary || selectedRFI.answeredAt) && (
               <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                 <div className="text-xs font-semibold text-green-700 uppercase tracking-wider mb-1">Response</div>
-                <p className="text-sm text-text-primary">{selectedRFI.responseSummary}</p>
-                <div className="text-xs text-text-secondary mt-2">Answered by {selectedRFI.answeredBy} on {selectedRFI.answeredAt}</div>
+                <p className="text-sm text-text-primary">{selectedRFI.responseSummary || '—'}</p>
+                {(selectedRFI.answeredBy || selectedRFI.answeredAt) && (
+                  <div className="text-xs text-text-secondary mt-2">
+                    Answered{selectedRFI.answeredBy ? ` by ${selectedRFI.answeredBy}` : ''}{selectedRFI.answeredAt ? ` on ${selectedRFI.answeredAt}` : ''}
+                  </div>
+                )}
               </div>
             )}
 
@@ -299,10 +431,16 @@ export function RFIList() {
             <div className="flex justify-between pt-4 border-t border-border">
               <button onClick={handleExportRFI} className="btn-secondary text-sm"><Download size={14} /> Export PDF</button>
               <div className="flex gap-2">
+                {canEdit && (
+                  <button onClick={() => setEditForm(toEditForm(selectedRFI))} className="btn-secondary text-sm"><Pencil size={14} /> Edit</button>
+                )}
+                {canEdit && (selectedRFI.status === 'Closed' || selectedRFI.status === 'Void') && (
+                  <button onClick={handleReopen} className="btn-secondary text-sm"><RotateCcw size={14} /> Reopen</button>
+                )}
                 {selectedRFI.status !== 'Closed' && selectedRFI.status !== 'Void' && (
                   <>
-                    <button onClick={() => { updateRFI(selectedRFI.id, { status: 'Closed' }); setShowDetail(null); }} className="btn-secondary text-sm">Close</button>
-                    <button onClick={() => { updateRFI(selectedRFI.id, { status: 'Void' }); setShowDetail(null); }} className="btn-secondary text-sm text-gray-400">Void</button>
+                    <button onClick={() => { updateRFI(selectedRFI.id, { status: 'Closed' }); openDetail(null); }} className="btn-secondary text-sm">Close</button>
+                    <button onClick={() => { updateRFI(selectedRFI.id, { status: 'Void' }); openDetail(null); }} className="btn-secondary text-sm text-gray-400">Void</button>
                   </>
                 )}
               </div>

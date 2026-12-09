@@ -239,12 +239,14 @@ function rfiToRow(r: Partial<RFI>): Record<string, any> {
   if (r.description !== undefined) row.description = r.description;
   if (r.status !== undefined) row.status = r.status;
   if (r.responseDue !== undefined) row.response_due = r.responseDue;
-  if (r.answeredAt !== undefined) row.answered_at = r.answeredAt;
-  if (r.answeredBy !== undefined) row.answered_by = r.answeredBy;
-  if (r.responseSummary !== undefined) row.response_summary = r.responseSummary;
   if (r.createdAt !== undefined) row.created_at = r.createdAt;
-  if (r.locationRef !== undefined) row.location_ref = r.locationRef;
-  if (r.productRef !== undefined) row.product_ref = r.productRef;
+  // Nullable columns: a key passed as undefined clears the column (e.g. the
+  // answered date when an RFI is reopened); a key left out is untouched.
+  if ('answeredAt' in r) row.answered_at = r.answeredAt || null;
+  if ('answeredBy' in r) row.answered_by = r.answeredBy ?? null;
+  if ('responseSummary' in r) row.response_summary = r.responseSummary ?? null;
+  if ('locationRef' in r) row.location_ref = r.locationRef || null;
+  if ('productRef' in r) row.product_ref = r.productRef || null;
   return row;
 }
 
