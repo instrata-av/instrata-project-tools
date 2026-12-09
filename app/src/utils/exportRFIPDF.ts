@@ -227,7 +227,7 @@ function renderRFI(
   const col2X = MARGIN + CONTENT_W / 2 + 8;
   const metaRows: [string, string, string, string][] = [
     ['SPEC SECTION / DRAWING REF', sanitize(rfi.specSection) || '—', 'RESPONSE DUE', sanitize(rfi.responseDue) || '—'],
-    ['CREATED', sanitize(rfi.createdAt) || '—', 'CLIENT', sanitize(project.client) || '—'],
+    ['REQUESTED', sanitize(rfi.createdAt) || '—', 'CLIENT', sanitize(project.client) || '—'],
   ];
   for (const [lLabel, lValue, rLabel, rValue] of metaRows) {
     y = ensure(y, 35);
