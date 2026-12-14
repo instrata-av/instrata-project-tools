@@ -1,6 +1,8 @@
 name: Deploy MCP server to Fly.io
 
 on:
+  # Run workflow button (Actions tab) for redeploys and token checks.
+  workflow_dispatch:
   push:
     branches:
       - main
