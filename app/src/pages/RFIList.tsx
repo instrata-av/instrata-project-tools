@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { Plus, MessageSquareWarning, Download, Search, FileText, Pencil, RotateCcw } from 'lucide-react';
 import { useStore } from '../store';
@@ -9,8 +9,16 @@ import { Modal } from '../components/Modal';
 import { LocationProductPicker } from '../components/LocationProductPicker';
 import { ProjectHeader } from '../components/ProjectHeader';
 import { PhaseRibbon } from '../components/PhaseRibbon';
+import { RichTextEditor, RichTextView } from '../components/RichTextEditor';
+import { RFIImageGrid } from '../components/RFIImageAttachments';
+import { useRfiImageUrls } from '../lib/useRfiImageUrls';
 import { exportRFIPDF, exportRFILogPDF } from '../utils/exportRFIPDF';
+import { isRichEmpty, richToPlainText } from '../lib/richText';
+import { MAX_RFI_IMAGES, prepareImage, uploadRfiImage, deleteRfiImages, type PreparedImage } from '../lib/rfiAttachments';
 import type { RFI, RFIStatus } from '../types';
+
+/** An image picked on the New RFI form, uploaded when the RFI is created. */
+interface StagedImage { key: string; img: PreparedImage; previewUrl: string }
 
 const RFI_STATUSES: RFIStatus[] = ['Open', 'Answered', 'Closed', 'Void'];
 const today = () => new Date().toISOString().split('T')[0];
@@ -48,6 +56,10 @@ export function RFIList() {
   const [search, setSearch] = useState('');
   // Snapshot of "now" for the Days Open column (render must stay pure).
   const [nowMs] = useState(() => Date.now());
+  const [staged, setStaged] = useState<StagedImage[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [descError, setDescError] = useState(false);
   const [form, setForm] = useState({
     subject: '', specSection: '', description: '', status: 'Open' as RFIStatus,
     responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(),
@@ -62,23 +74,122 @@ export function RFIList() {
 
   const isOverdue = (r: typeof rfis[0]) => r.status === 'Open' && new Date(r.responseDue) < new Date();
 
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    addRFI({ ...form, projectId: projectId! });
+  // Staged previews are object URLs: free them when they leave the form.
+  const stagedRef = useRef(staged);
+  useEffect(() => { stagedRef.current = staged; }, [staged]);
+  useEffect(() => () => stagedRef.current.forEach((s) => URL.revokeObjectURL(s.previewUrl)), []);
+
+  const clearStaged = () => {
+    staged.forEach((s) => URL.revokeObjectURL(s.previewUrl));
+    setStaged([]);
+  };
+
+  const closeNew = () => {
+    if (creating) return;
     setShowNew(false);
+    clearStaged();
+    setDescError(false);
+  };
+
+  // Normalize picked images now, so problems show up before Create.
+  const stageImages = async (files: File[]) => {
+    const room = MAX_RFI_IMAGES - staged.length;
+    if (room <= 0) return;
+    setUploading(true);
+    const added: StagedImage[] = [];
+    const failed: string[] = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        const img = await prepareImage(f);
+        added.push({ key: crypto.randomUUID(), img, previewUrl: URL.createObjectURL(img.blob) });
+      } catch {
+        failed.push(f.name);
+      }
+    }
+    setStaged((cur) => [...cur, ...added]);
+    setUploading(false);
+    if (failed.length) alert(`These files couldn't be read as images: ${failed.join(', ')}`);
+  };
+
+  const unstageImage = (key: string) => {
+    setStaged((cur) => {
+      const gone = cur.find((s) => s.key === key);
+      if (gone) URL.revokeObjectURL(gone.previewUrl);
+      return cur.filter((s) => s.key !== key);
+    });
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isRichEmpty(form.description)) {
+      setDescError(true);
+      return;
+    }
+    setCreating(true);
+    try {
+      const attachments = [];
+      for (const s of staged) attachments.push(await uploadRfiImage(projectId!, s.img));
+      addRFI({ ...form, projectId: projectId!, attachments });
+    } catch (err) {
+      setCreating(false);
+      alert(`Couldn't create the RFI: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
+    setCreating(false);
+    setShowNew(false);
+    clearStaged();
+    setDescError(false);
     setForm({ subject: '', specSection: '', description: '', status: 'Open', responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(), locationRef: undefined, productRef: undefined });
   };
 
   const projects = useStore((s) => s.projects);
   const project = projects.find((p) => p.id === projectId);
   const selectedRFI = rfis.find((r) => r.id === showDetail);
+  const selectedImageUrls = useRfiImageUrls(selectedRFI?.attachments);
+
+  // Images on an existing RFI save immediately (no Save button needed).
+  const addImagesToSelected = async (files: File[]) => {
+    if (!selectedRFI) return;
+    const rfiId = selectedRFI.id;
+    const room = MAX_RFI_IMAGES - selectedRFI.attachments.length;
+    if (room <= 0) return;
+    setUploading(true);
+    const added = [];
+    const failed: string[] = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        const att = await uploadRfiImage(projectId!, await prepareImage(f));
+        added.push({ ...att, rfiId });
+      } catch (err) {
+        failed.push(`${f.name} (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
+    setUploading(false);
+    if (added.length) {
+      const latest = useStore.getState().rfis.find((r) => r.id === rfiId);
+      updateRFI(rfiId, { attachments: [...(latest?.attachments ?? []), ...added] });
+    }
+    if (failed.length) alert(`Some images weren't added:\n${failed.join('\n')}`);
+  };
+
+  const removeImageFromSelected = (attId: string) => {
+    if (!selectedRFI) return;
+    const att = selectedRFI.attachments.find((a) => a.id === attId);
+    if (!att || !confirm(`Remove ${att.fileName} from this RFI?`)) return;
+    updateRFI(selectedRFI.id, { attachments: selectedRFI.attachments.filter((a) => a.id !== attId) });
+    void deleteRfiImages([att.filePath]);
+  };
+
+  const selectedImageTiles = (selectedRFI?.attachments ?? []).map((a) => ({
+    key: a.id, src: selectedImageUrls[a.id], name: a.fileName,
+  }));
 
   // ── CSV Export ──
   const handleExportCSV = () => {
     const headers = ['RFI #', 'Subject', 'Spec Section', 'Status', 'Date Requested', 'Response Due', 'Answered By', 'Answered At', 'Description', 'Response Summary'];
     const rows = rfis.map((r) => [
       r.number, r.subject, r.specSection, r.status, r.createdAt, r.responseDue,
-      r.answeredBy || '', r.answeredAt || '', r.description, r.responseSummary || '',
+      r.answeredBy || '', r.answeredAt || '', richToPlainText(r.description), r.responseSummary || '',
     ]);
     const csv = [headers, ...rows]
       .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
@@ -119,6 +230,7 @@ export function RFIList() {
 
   const openDetail = (id: string | null) => {
     setEditForm(null);
+    setDescError(false);
     setShowDetail(id);
   };
 
@@ -135,6 +247,11 @@ export function RFIList() {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRFI || !editForm) return;
+    if (isRichEmpty(editForm.description)) {
+      setDescError(true);
+      return;
+    }
+    setDescError(false);
     updateRFI(selectedRFI.id, {
       subject: editForm.subject.trim(),
       specSection: editForm.specSection,
@@ -264,7 +381,7 @@ export function RFIList() {
       )}
 
       {/* New RFI Modal */}
-      <Modal open={showNew} onClose={() => setShowNew(false)} title="New RFI" wide>
+      <Modal open={showNew} onClose={closeNew} title="New RFI" wide>
         <form onSubmit={handleCreate} className="space-y-4">
           <LocationProductPicker
             projectId={projectId!}
@@ -291,13 +408,32 @@ export function RFIList() {
               <input type="date" value={form.responseDue} onChange={(e) => setForm({ ...form, responseDue: e.target.value })} required className="input mt-1.5" />
             </label>
           </div>
-          <label className="block">
+          <div className="block">
             <span className="text-sm font-medium text-text-primary">Question / Description <span className="text-red-500">*</span></span>
-            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required rows={4} className="input mt-1.5" />
-          </label>
+            <RichTextEditor
+              value={form.description}
+              onChange={(html) => { setForm((f) => ({ ...f, description: html })); if (descError) setDescError(false); }}
+              onPasteFiles={stageImages}
+              invalid={descError}
+            />
+            {descError && <p className="text-xs text-red-600 mt-1 mb-0">Enter the question or description.</p>}
+          </div>
+          <div className="block">
+            <span className="text-sm font-medium text-text-primary">Images</span>
+            <div className="mt-1.5">
+              <RFIImageGrid
+                items={staged.map((s) => ({ key: s.key, src: s.previewUrl, name: s.img.fileName }))}
+                onAdd={stageImages}
+                onRemove={unstageImage}
+                busy={uploading}
+              />
+            </div>
+          </div>
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
-            <button type="button" onClick={() => setShowNew(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Create RFI</button>
+            <button type="button" onClick={closeNew} disabled={creating} className="btn-secondary">Cancel</button>
+            <button type="submit" disabled={creating || uploading} className="btn-primary disabled:opacity-60">
+              {creating ? (staged.length ? 'Uploading images…' : 'Creating…') : 'Create RFI'}
+            </button>
           </div>
         </form>
       </Modal>
@@ -344,10 +480,23 @@ export function RFIList() {
                 <input type="date" value={editForm.responseDue} onChange={(e) => setEditForm({ ...editForm, responseDue: e.target.value })} required className="input mt-1.5" />
               </label>
             </div>
-            <label className="block">
+            <div className="block">
               <span className="text-sm font-medium text-text-primary">Question / Description <span className="text-red-500">*</span></span>
-              <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} required rows={4} className="input mt-1.5" />
-            </label>
+              <RichTextEditor
+                value={editForm.description}
+                onChange={(html) => { setEditForm((f) => (f ? { ...f, description: html } : f)); if (descError) setDescError(false); }}
+                onPasteFiles={addImagesToSelected}
+                invalid={descError}
+              />
+              {descError && <p className="text-xs text-red-600 mt-1 mb-0">Enter the question or description.</p>}
+            </div>
+            <div className="block">
+              <span className="text-sm font-medium text-text-primary">Images</span>
+              <span className="text-xs text-fg-3 ml-2">Changes to images save right away.</span>
+              <div className="mt-1.5">
+                <RFIImageGrid items={selectedImageTiles} onAdd={addImagesToSelected} onRemove={removeImageFromSelected} busy={uploading} />
+              </div>
+            </div>
             <div className="border-t border-border pt-4 space-y-4">
               <div className="text-sm font-semibold text-navy">Response</div>
               <label className="block">
@@ -399,15 +548,29 @@ export function RFIList() {
 
             <div>
               <div className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-1">Question</div>
-              <p className="text-sm text-text-primary leading-relaxed bg-surface rounded-lg p-4">{selectedRFI.description}</p>
+              <RichTextView value={selectedRFI.description} className="text-sm text-text-primary bg-surface rounded-lg p-4" />
             </div>
+
+            {(selectedRFI.attachments.length > 0 || canEdit) && (
+              <div>
+                <div className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">
+                  Images{selectedRFI.attachments.length ? ` (${selectedRFI.attachments.length})` : ''}
+                </div>
+                <RFIImageGrid
+                  items={selectedImageTiles}
+                  onAdd={canEdit ? addImagesToSelected : undefined}
+                  onRemove={canEdit ? removeImageFromSelected : undefined}
+                  busy={uploading}
+                />
+              </div>
+            )}
 
             <div className="text-sm text-text-secondary">Response due: <span className={`font-medium ${isOverdue(selectedRFI) ? 'text-red-600' : 'text-text-primary'}`}>{selectedRFI.responseDue}</span></div>
 
             {selectedRFI.status !== 'Open' && (selectedRFI.status === 'Answered' || selectedRFI.responseSummary || selectedRFI.answeredAt) && (
               <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                 <div className="text-xs font-semibold text-green-700 uppercase tracking-wider mb-1">Response</div>
-                <p className="text-sm text-text-primary">{selectedRFI.responseSummary || '—'}</p>
+                <p className="text-sm text-text-primary whitespace-pre-wrap">{selectedRFI.responseSummary || '—'}</p>
                 {(selectedRFI.answeredBy || selectedRFI.answeredAt) && (
                   <div className="text-xs text-text-secondary mt-2">
                     Answered{selectedRFI.answeredBy ? ` by ${selectedRFI.answeredBy}` : ''}{selectedRFI.answeredAt ? ` on ${selectedRFI.answeredAt}` : ''}

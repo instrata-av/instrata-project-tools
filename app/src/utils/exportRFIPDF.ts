@@ -1,6 +1,8 @@
 import { PDFDocument, PDFPage, PDFFont, PDFImage, StandardFonts, rgb, PageSizes } from 'pdf-lib';
-import { sanitizePdfText as sanitize } from './pdfText';
+import { sanitizePdfText as sanitize, sanitizePdfRun } from './pdfText';
 import type { RFI, Project } from '../types';
+import { parseRichBlocks, type RichBlock } from '../lib/richText';
+import { downloadRfiImage } from '../lib/rfiAttachments';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
 import { fileGeneratedPdf } from '../lib/projectFiles';
 
@@ -22,6 +24,114 @@ interface Fonts {
   regular: PDFFont;
   bold: PDFFont;
   italic: PDFFont;
+  boldItalic: PDFFont;
+}
+
+async function embedFonts(pdfDoc: PDFDocument): Promise<Fonts> {
+  return {
+    regular: await pdfDoc.embedFont(StandardFonts.Helvetica),
+    bold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    italic: await pdfDoc.embedFont(StandardFonts.HelveticaOblique),
+    boldItalic: await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique),
+  };
+}
+
+/** An RFI image ready to draw (null when it couldn't be fetched/decoded). */
+interface RFIImage {
+  name: string;
+  image: PDFImage | null;
+}
+
+/** Fetch and embed an RFI's attached images, in order. Never throws. */
+async function loadRFIImages(pdfDoc: PDFDocument, rfi: RFI): Promise<RFIImage[]> {
+  const out: RFIImage[] = [];
+  for (const att of rfi.attachments ?? []) {
+    try {
+      const bytes = await downloadRfiImage(att.filePath);
+      // Sniff the bytes rather than trusting the extension.
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+      const image = isPng ? await pdfDoc.embedPng(bytes) : isJpg ? await pdfDoc.embedJpg(bytes) : null;
+      out.push({ name: att.fileName, image });
+    } catch (err) {
+      console.error(`RFI image ${att.fileName} skipped:`, err);
+      out.push({ name: att.fileName, image: null });
+    }
+  }
+  return out;
+}
+
+// ── Rich text layout ──
+
+interface Word {
+  text: string;
+  font: PDFFont;
+  size: number;
+  underline: boolean;
+  /** A space separates this word from the previous one. */
+  spaceBefore: boolean;
+}
+
+function pickFont(fonts: Fonts, bold: boolean, italic: boolean): PDFFont {
+  if (bold && italic) return fonts.boldItalic;
+  if (bold) return fonts.bold;
+  if (italic) return fonts.italic;
+  return fonts.regular;
+}
+
+/** Split a block's styled runs into words, keeping where the spaces were. */
+function blockWords(block: RichBlock, fonts: Fonts): Word[] {
+  const words: Word[] = [];
+  let pendingSpace = false;
+  for (const run of block.runs) {
+    const font = pickFont(fonts, run.bold, run.italic);
+    for (const piece of sanitizePdfRun(run.text).split(/( )/)) {
+      if (piece === ' ') { pendingSpace = words.length > 0; continue; }
+      if (!piece) continue;
+      words.push({ text: piece, font, size: run.size, underline: run.underline, spaceBefore: pendingSpace });
+      pendingSpace = false;
+    }
+  }
+  return words;
+}
+
+/** Break a word that is wider than a whole line into pieces that fit. */
+function splitLongWord(w: Word, maxWidth: number): Word[] {
+  const parts: Word[] = [];
+  let cur = '';
+  for (const ch of w.text) {
+    if (cur && w.font.widthOfTextAtSize(cur + ch, w.size) > maxWidth) {
+      parts.push({ ...w, text: cur, spaceBefore: parts.length === 0 ? w.spaceBefore : false });
+      cur = ch;
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) parts.push({ ...w, text: cur, spaceBefore: parts.length === 0 ? w.spaceBefore : false });
+  return parts;
+}
+
+function wrapWords(words: Word[], maxWidth: number): Word[][] {
+  const lines: Word[][] = [];
+  let line: Word[] = [];
+  let width = 0;
+  for (const raw of words) {
+    const pieces = raw.font.widthOfTextAtSize(raw.text, raw.size) > maxWidth ? splitLongWord(raw, maxWidth) : [raw];
+    for (const w of pieces) {
+      const ww = w.font.widthOfTextAtSize(w.text, w.size);
+      const gap = line.length && w.spaceBefore ? w.font.widthOfTextAtSize(' ', w.size) : 0;
+      if (line.length && width + gap + ww > maxWidth) {
+        lines.push(line);
+        line = [{ ...w, spaceBefore: false }];
+        width = ww;
+      } else {
+        line.push(w);
+        width += gap + ww;
+      }
+    }
+  }
+  if (line.length) lines.push(line);
+  return lines;
 }
 
 async function fetchImageBytes(url: string): Promise<Uint8Array> {
@@ -113,6 +223,7 @@ function renderRFI(
   fonts: Fonts,
   logoImage: PDFImage | undefined,
   startPageNum: number,
+  images: RFIImage[] = [],
 ): number {
   const { regular, bold, italic } = fonts;
   const rfiNumber = sanitize(rfi.number);
@@ -156,6 +267,118 @@ function renderRFI(
       page.drawText(line, { x, y, size, font, color });
       y -= lineHeight;
     }
+    return y;
+  };
+
+  /**
+   * Draw stored RFI text with its formatting: line breaks, bold / italic /
+   * underline, font sizes, bulleted and numbered lists. Legacy plain-text
+   * values come through parseRichBlocks with their line breaks intact.
+   */
+  const BASE = 10;
+  const LIST_INDENT = 18;
+  const drawRich = (value: string, y: number, color: typeof BLACK): number => {
+    for (const block of parseRichBlocks(value)) {
+      const indentX = MARGIN + block.indent * LIST_INDENT;
+      const maxWidth = CONTENT_W - block.indent * LIST_INDENT;
+      const lines = wrapWords(blockWords(block, fonts), maxWidth);
+      if (lines.length === 0) {
+        // Blank line, or a list item with no text.
+        if (block.marker) lines.push([]);
+        else { y -= BASE + 4; continue; }
+      }
+      lines.forEach((line, li) => {
+        const maxSize = line.reduce((m, w) => Math.max(m, w.size), block.runs[0]?.size ?? BASE);
+        const gap = maxSize < BASE ? maxSize + 4 : BASE + 4;
+        y -= Math.max(0, maxSize - BASE); // room for taller text above the baseline
+        y = ensure(y, gap);
+
+        if (li === 0 && block.marker) {
+          const markerSize = Math.min(maxSize, 12);
+          if (block.marker === '•') {
+            page.drawCircle({
+              x: indentX - 9, y: y + markerSize * 0.32,
+              size: block.indent > 1 ? 1.5 : 1.9,
+              color, borderColor: color, borderWidth: block.indent > 1 ? 0.6 : 0,
+              opacity: block.indent > 1 ? 0 : 1, borderOpacity: 1,
+            });
+          } else {
+            const mw = regular.widthOfTextAtSize(block.marker, markerSize);
+            page.drawText(block.marker, { x: indentX - 4 - mw, y, size: markerSize, font: regular, color });
+          }
+        }
+
+        let x = indentX;
+        line.forEach((w, wi) => {
+          const space = wi > 0 && w.spaceBefore ? w.font.widthOfTextAtSize(' ', w.size) : 0;
+          const ww = w.font.widthOfTextAtSize(w.text, w.size);
+          if (w.underline) {
+            const prevUnderlined = wi > 0 && line[wi - 1].underline;
+            const startX = prevUnderlined ? x : x + space;
+            page.drawLine({
+              start: { x: startX, y: y - 1.6 }, end: { x: x + space + ww, y: y - 1.6 },
+              thickness: Math.max(0.5, w.size / 18), color,
+            });
+          }
+          x += space;
+          page.drawText(w.text, { x, y, size: w.size, font: w.font, color });
+          x += ww;
+        });
+        y -= gap;
+      });
+    }
+    return y;
+  };
+
+  /** Attached images, each scaled to fit the column, with a figure caption. */
+  const MAX_IMG_H = 380;
+  const CAPTION_H = 32; // gap + caption + spacing below an image
+  const MIN_SHRUNK_H = 180;
+  /** Image size at full column fit (never upscaled past ~1 px per point). */
+  const fitSize = (img: PDFImage) => {
+    const scale = Math.min(1, CONTENT_W / img.width, MAX_IMG_H / img.height);
+    return { w: img.width * scale, h: img.height * scale };
+  };
+  /** Smallest height an image may shrink to so it stays on the current page. */
+  const minFitH = (h: number) => Math.min(h, Math.max(MIN_SHRUNK_H, h * 0.6));
+  const drawImages = (y: number): number => {
+    if (images.length === 0) return y;
+    // Keep the heading with the first image instead of stranding it.
+    const first = images[0].image;
+    const firstH = first ? minFitH(fitSize(first).h) : 0;
+    y = ensure(y, 28 + firstH + CAPTION_H);
+    page.drawRectangle({ x: MARGIN, y, width: CONTENT_W, height: 0.75, color: LIGHT_GRAY });
+    y -= 16;
+    page.drawText(images.length === 1 ? 'ATTACHED IMAGE' : 'ATTACHED IMAGES', { x: MARGIN, y, size: 7, font: bold, color: MID_GRAY });
+    y -= 12;
+
+    images.forEach((img, i) => {
+      const caption = sanitize(`Figure ${i + 1}: ${img.name}`);
+      if (!img.image) {
+        y = ensure(y, 16);
+        page.drawText(`${caption} (image unavailable)`, { x: MARGIN, y: y - 10, size: 8, font: italic, color: MID_GRAY });
+        y -= 22;
+        return;
+      }
+      let { w, h } = fitSize(img.image);
+      // Not enough room left: shrink to fit if it stays readable, else new page.
+      const avail = y - BOTTOM_LIMIT - CAPTION_H;
+      if (h > avail) {
+        if (avail >= minFitH(h)) {
+          w *= avail / h;
+          h = avail;
+        } else {
+          y = newPage();
+        }
+      }
+      const x = MARGIN + (CONTENT_W - w) / 2;
+      page.drawImage(img.image, { x, y: y - h, width: w, height: h });
+      page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: LIGHT_GRAY, borderWidth: 0.75 });
+      y -= h + 12;
+      const cw = italic.widthOfTextAtSize(caption, 8);
+      page.drawText(caption, { x: MARGIN + (CONTENT_W - Math.min(cw, CONTENT_W)) / 2, y, size: 8, font: italic, color: MID_GRAY });
+      y -= 20;
+    });
     return y;
   };
 
@@ -245,8 +468,10 @@ function renderRFI(
   y -= 16;
   page.drawText('QUESTION / DESCRIPTION', { x: MARGIN, y, size: 7, font: bold, color: MID_GRAY });
   y -= 13;
-  y = drawParagraph(rfi.description || '', y, 10, regular, BLACK);
-  y -= 14;
+  y = drawRich(rfi.description || '', y, BLACK);
+  y -= 8;
+  y = drawImages(y);
+  y -= 6;
 
   // ── Response (if answered) ──
   if (rfi.status === 'Answered' && rfi.responseSummary) {
@@ -255,7 +480,7 @@ function renderRFI(
     y -= 16;
     page.drawText('RESPONSE', { x: MARGIN, y, size: 7, font: bold, color: NAVY });
     y -= 13;
-    y = drawParagraph(rfi.responseSummary, y, 10, regular, BLACK);
+    y = drawRich(rfi.responseSummary, y, BLACK);
     y -= 8;
 
     y = ensure(y, 14);
@@ -282,14 +507,11 @@ function downloadPdf(pdfBytes: Uint8Array, filename: string) {
 /** Export a single RFI as a client-facing PDF (no internal status shown). */
 export async function exportRFIPDF(rfi: RFI, project: Project): Promise<void> {
   const pdfDoc = await PDFDocument.create();
-  const fonts: Fonts = {
-    regular: await pdfDoc.embedFont(StandardFonts.Helvetica),
-    bold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
-    italic: await pdfDoc.embedFont(StandardFonts.HelveticaOblique),
-  };
+  const fonts = await embedFonts(pdfDoc);
   const logoImage = await loadLogo(pdfDoc);
+  const images = await loadRFIImages(pdfDoc, rfi);
 
-  renderRFI(pdfDoc, rfi, project, fonts, logoImage, 0);
+  renderRFI(pdfDoc, rfi, project, fonts, logoImage, 0, images);
 
   const pdfBytes = await pdfDoc.save();
   downloadPdf(pdfBytes, `RFI-${rfi.number} - ${rfi.subject}.pdf`);
@@ -313,11 +535,7 @@ export async function exportRFILogPDF(rfis: RFI[], project: Project): Promise<vo
   if (openRFIs.length === 0) return;
 
   const pdfDoc = await PDFDocument.create();
-  const fonts: Fonts = {
-    regular: await pdfDoc.embedFont(StandardFonts.Helvetica),
-    bold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
-    italic: await pdfDoc.embedFont(StandardFonts.HelveticaOblique),
-  };
+  const fonts = await embedFonts(pdfDoc);
   const logoImage = await loadLogo(pdfDoc);
   const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -458,7 +676,8 @@ export async function exportRFILogPDF(rfis: RFI[], project: Project): Promise<vo
 
   // ===================== RFI DETAIL PAGES =====================
   for (const rfi of openRFIs) {
-    currentPageNum = renderRFI(pdfDoc, rfi, project, fonts, logoImage, currentPageNum);
+    const images = await loadRFIImages(pdfDoc, rfi);
+    currentPageNum = renderRFI(pdfDoc, rfi, project, fonts, logoImage, currentPageNum, images);
   }
 
   const pdfBytes = await pdfDoc.save();

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type {
-  Project, Submittal, SubmittalItem, RFI, CloseoutPackage,
+  Project, Submittal, SubmittalItem, RFI, RFIAttachment, CloseoutPackage,
   Warranty, PunchItem, SignOffSheet, OwnerManual, ManualSection, ManualDevice,
   ProjectBoMItem, BomItemType, AsBuiltDrawing, LaborBreakdownEntry,
   QuickStartRoom, QuickStartStep,
@@ -226,7 +226,8 @@ function rowToRFI(r: any): RFI {
     responseDue: r.response_due ?? '', answeredAt: r.answered_at ?? undefined,
     answeredBy: r.answered_by ?? undefined, responseSummary: r.response_summary ?? undefined,
     // created_at is a timestamptz; the app treats it as the date requested.
-    createdAt: String(r.created_at ?? '').slice(0, 10), attachments: [],
+    createdAt: String(r.created_at ?? '').slice(0, 10),
+    attachments: Array.isArray(r.attachments) ? r.attachments : [],
     locationRef: r.location_ref ?? undefined, productRef: r.product_ref ?? undefined,
   };
 }
@@ -248,6 +249,7 @@ function rfiToRow(r: Partial<RFI>): Record<string, any> {
   if ('responseSummary' in r) row.response_summary = r.responseSummary ?? null;
   if ('locationRef' in r) row.location_ref = r.locationRef || null;
   if ('productRef' in r) row.product_ref = r.productRef || null;
+  if (r.attachments !== undefined) row.attachments = r.attachments;
   return row;
 }
 
@@ -1001,7 +1003,9 @@ interface AppState {
 
   // RFI actions
   /** createdAt is the date requested (YYYY-MM-DD); defaults to today. */
-  addRFI: (r: Omit<RFI, 'id' | 'number' | 'createdAt' | 'attachments'> & { createdAt?: string }) => string;
+  addRFI: (r: Omit<RFI, 'id' | 'number' | 'createdAt' | 'attachments'> & {
+    createdAt?: string; attachments?: Omit<RFIAttachment, 'rfiId'>[];
+  }) => string;
   updateRFI: (id: string, r: Partial<RFI>) => void;
   deleteRFI: (id: string) => void;
 
@@ -1895,7 +1899,8 @@ export const useStore = create<AppState>((set, get) => ({
     const projectRFIs = get().rfis.filter((x) => x.projectId === r.projectId);
     const num = projectRFIs.length + 1;
     const number = `RFI-${String(num).padStart(3, '0')}`;
-    const rfi: RFI = { ...r, id, number, createdAt: r.createdAt || now(), attachments: [] };
+    const attachments = (r.attachments ?? []).map((a) => ({ ...a, rfiId: id }));
+    const rfi: RFI = { ...r, id, number, createdAt: r.createdAt || now(), attachments };
     set((s) => ({ rfis: [...s.rfis, rfi] }));
     dbExec(() => supabase.from('rfis').insert(rfiToRow(rfi)));
     return id;
@@ -1905,9 +1910,8 @@ export const useStore = create<AppState>((set, get) => ({
     set((s) => ({
       rfis: s.rfis.map((x) => x.id === id ? { ...x, ...r } : x),
     }));
-    const { attachments, ...rest } = r;
-    if (Object.keys(rest).length > 0) {
-      dbExec(() => supabase.from('rfis').update(rfiToRow(rest)).eq('id', id));
+    if (Object.keys(r).length > 0) {
+      dbExec(() => supabase.from('rfis').update(rfiToRow(r)).eq('id', id));
     }
   },
 
