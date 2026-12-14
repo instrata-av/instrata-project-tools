@@ -515,11 +515,16 @@ export interface RFI {
   productRef?: string;
 }
 
+/** An image attached to an RFI (rfi-attachments bucket; rfis.attachments jsonb). */
 export interface RFIAttachment {
   id: string;
   rfiId: string;
+  /** Path inside the rfi-attachments bucket: {projectId}/{uuid}.{ext} */
   filePath: string;
   fileName: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
 }
 
 // ===================== CLOSEOUT =====================

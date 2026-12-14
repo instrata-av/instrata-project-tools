@@ -21,6 +21,20 @@ const WINANSI_REPLACEMENTS: [RegExp, string][] = [
   [/[​-‍﻿]/g, ''],                        // zero-width spaces / BOM
 ];
 
+/**
+ * Like sanitizePdfText, but for one styled fragment of a line: keeps leading
+ * and trailing spaces (they separate it from the next fragment) and expects
+ * the caller to have already split text on line breaks.
+ */
+export function sanitizePdfRun(s: string | null | undefined): string {
+  if (!s) return '';
+  let out = String(s);
+  for (const [re, rep] of WINANSI_REPLACEMENTS) out = out.replace(re, rep);
+  // eslint-disable-next-line no-control-regex -- stripping control chars is the point
+  out = out.replace(/[\x00-\x1F\x7F-\x9F]+/g, ' ').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+  return out.replace(/[\s\xA0]+/g, ' ');
+}
+
 export function sanitizePdfText(s: string | null | undefined): string {
   if (!s) return '';
   let out = String(s);
