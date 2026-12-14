@@ -29,6 +29,7 @@ import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middlew
 import { config } from './config.js';
 import { clientForUser } from './supabase.js';
 import { registerTools } from './tools.js';
+import { registerCatalogSummaryTools } from './catalogSummaryTools.js';
 import { registerSubmittalTools } from './submittalTools.js';
 import { registerWikiTools } from './wikiTools.js';
 import { isWorklistUser, registerWorklistTools } from './worklistTools.js';
@@ -47,6 +48,7 @@ const SERVER_INFO = { name: 'instrata-project-tools', version: '2.0.0' };
   const collector = collectingRegistrar(names);
   const noClient = null as unknown as SupabaseClient; // handlers are never invoked here
   registerTools(collector, noClient, '');
+  registerCatalogSummaryTools(collector, noClient);
   registerSubmittalTools(collector, noClient, '');
   registerWikiTools(collector, noClient, '');
   registerWorklistTools(collector, noClient, '');
@@ -201,6 +203,7 @@ async function handleMcp(req: Request, res: Response): Promise<void> {
     const server = new McpServer(SERVER_INFO);
     const registrar = scopedRegistrar(server, auth.scopes);
     registerTools(registrar, supa, userId);
+    registerCatalogSummaryTools(registrar, supa);
     registerSubmittalTools(registrar, supa, userId);
     registerWikiTools(registrar, supa, userId);
     // Personal My Day worklist: admins only, so nobody else's Claude sees these tools.
