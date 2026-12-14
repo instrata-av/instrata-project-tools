@@ -8,16 +8,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sdpowel2/instrata-project-tools.git"
+    "url": "git+https://github.com/instrata-av/instrata-project-tools.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/sdpowel2/instrata-project-tools/issues"
+    "url": "https://github.com/instrata-av/instrata-project-tools/issues"
   },
-  "homepage": "https://github.com/sdpowel2/instrata-project-tools#readme",
+  "homepage": "https://github.com/instrata-av/instrata-project-tools#readme",
   "devDependencies": {
     "supabase": "^2.85.0"
   }
