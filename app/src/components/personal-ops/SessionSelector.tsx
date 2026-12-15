@@ -54,7 +54,7 @@ export function SessionSelector({ activeSession, onSessionChange, emailCounts }:
             className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 transition-all text-left ${
               isActive
                 ? s.activeColor
-                : 'border-border bg-white text-secondary hover:border-gray-300'
+                : 'border-border bg-surface-2 text-secondary hover:border-gray-300'
             }`}
           >
             <Icon size={20} />

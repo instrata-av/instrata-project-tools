@@ -245,15 +245,15 @@ export function SubmittalDetail() {
 
   return (
     <div className="p-8 max-w-[1200px]">
-      <button onClick={() => navigate(`/projects/${projectId}/submittals`)} className="flex items-center gap-1 text-sm text-text-secondary hover:text-navy mb-4 transition-colors">
+      <button onClick={() => navigate(`/projects/${projectId}/submittals`)} className="flex items-center gap-1 text-sm text-text-secondary hover:text-accent mb-4 transition-colors">
         <ArrowLeft size={14} /> Back to Submittals
       </button>
 
       {/* Header */}
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold text-navy">{submittal.title}</h2>
+            <h2 className="text-xl font-bold text-accent">{submittal.title}</h2>
             <div className="flex items-center gap-3 mt-1 text-sm text-text-secondary">
               <span className="font-mono">{submittal.revision}</span>
               <span>&middot;</span>
@@ -318,14 +318,14 @@ export function SubmittalDetail() {
 
       {/* Excluded-from-import banner */}
       {excludedRows.length > 0 && (
-        <div className="bg-white rounded-xl border border-border shadow-sm mb-6 overflow-hidden">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm mb-6 overflow-hidden">
           <button
             onClick={() => setExcludedExpanded((v) => !v)}
             className="w-full flex items-center gap-3 px-5 py-3 hover:bg-surface/50 transition-colors text-left"
           >
             <Filter size={16} className="text-orange flex-shrink-0" />
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-navy">
+              <div className="text-sm font-semibold text-accent">
                 {excludedRows.length} item{excludedRows.length === 1 ? '' : 's'} excluded from import
               </div>
               <div className="text-xs text-fg-2 mt-0.5">
@@ -358,7 +358,7 @@ export function SubmittalDetail() {
                       <td className="px-5 py-2.5">
                         <button
                           onClick={() => handleAddExcluded(row)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-navy hover:bg-surface transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
                           title="Add this item to the submittal anyway"
                         >
                           <Plus size={12} /> Add to submittal
@@ -375,7 +375,7 @@ export function SubmittalDetail() {
 
       {/* Line items table */}
       {sortedItems.length === 0 ? (
-        <div className="bg-white rounded-xl border border-border shadow-sm p-12 text-center">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-12 text-center">
           <p className="text-text-secondary mb-4">No line items yet. Add equipment to this submittal.</p>
           <div className="flex items-center justify-center gap-3">
             <button onClick={() => setShowAddItem(true)} className="btn-primary"><Plus size={16} /> Add First Item</button>
@@ -390,7 +390,7 @@ export function SubmittalDetail() {
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="bg-navy text-white text-left">
@@ -485,7 +485,7 @@ export function SubmittalDetail() {
                         </button>
                       </div>
                     ) : (
-                      <label className="text-xs text-navy hover:text-orange cursor-pointer font-medium transition-colors flex items-center gap-1">
+                      <label className="text-xs text-accent hover:text-orange cursor-pointer font-medium transition-colors flex items-center gap-1">
                         <FileText size={12} />
                         Upload PDF
                         <input
@@ -602,7 +602,7 @@ function InlineNotesField({ value, onSave }: { value: string; onSave: (next: str
         else if (e.key === 'Escape') { setDraft(value); setEditing(false); (e.currentTarget as HTMLInputElement).blur(); }
       }}
       placeholder="—"
-      className="w-full bg-transparent text-sm text-text-secondary placeholder:text-text-secondary/50 px-2 py-1 -mx-2 -my-1 rounded border border-transparent hover:border-border focus:border-navy focus:bg-white focus:text-text-primary focus:outline-none focus:ring-2 focus:ring-navy/20 transition-colors"
+      className="w-full bg-transparent text-sm text-text-secondary placeholder:text-text-secondary/50 px-2 py-1 -mx-2 -my-1 rounded border border-transparent hover:border-border focus:border-accent focus:bg-surface-2 focus:text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/20 transition-colors"
     />
   );
 }
@@ -620,9 +620,9 @@ function ItemApprovalCell({
   onChange: (next: SubmittalItemApprovalState) => void;
 }) {
   const STATE_BADGE: Record<SubmittalItemApprovalState, { bg: string; fg: string; label: string }> = {
-    pending:  { bg: '#F3F4F6', fg: '#4B5563', label: 'Pending'  },
-    approved: { bg: '#DCFCE7', fg: '#15803D', label: 'Approved' },
-    revise:   { bg: '#FEF3C7', fg: '#A16207', label: 'Revise'   },
+    pending:  { bg: 'var(--color-status-neutral-bg)', fg: 'var(--color-status-neutral-fg)', label: 'Pending'  },
+    approved: { bg: 'var(--color-status-success-bg)', fg: 'var(--color-status-success-fg)', label: 'Approved' },
+    revise:   { bg: 'var(--color-status-warn-bg)', fg: 'var(--color-status-warn-fg)', label: 'Revise'   },
   };
   const s = STATE_BADGE[state];
 

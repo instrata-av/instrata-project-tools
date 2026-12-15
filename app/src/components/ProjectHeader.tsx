@@ -23,13 +23,13 @@ export function ProjectHeader({ project, rightSlot }: ProjectHeaderProps) {
   return (
     <div>
       <div className="text-[13px] text-fg-2 mb-2 flex items-center gap-1.5">
-        <Link to="/projects" className="text-fg-2 hover:text-navy no-underline">Projects</Link>
+        <Link to="/projects" className="text-fg-2 hover:text-accent no-underline">Projects</Link>
         <ChevronRight size={12} className="text-fg-2" />
-        <span className="text-navy font-medium truncate">{project.name}</span>
+        <span className="text-accent font-medium truncate">{project.name}</span>
       </div>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-bold text-navy tracking-[-0.01em] m-0 leading-tight">
+          <h1 className="text-[26px] font-bold text-accent tracking-[-0.01em] m-0 leading-tight">
             {project.name}
           </h1>
           <div className="text-[13px] text-fg-2 mt-1.5 flex items-center gap-2.5 flex-wrap">

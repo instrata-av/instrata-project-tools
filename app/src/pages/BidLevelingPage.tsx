@@ -228,7 +228,7 @@ export function BidLevelingPage() {
         <div>
           {/* Breadcrumb / step indicator */}
           <div className="flex items-center gap-2 mb-6">
-            <button onClick={handleBackToList} className="text-sm text-text-secondary hover:text-navy flex items-center gap-1">
+            <button onClick={handleBackToList} className="text-sm text-text-secondary hover:text-accent flex items-center gap-1">
               <ArrowLeft size={14} /> Sessions
             </button>
             <ChevronRight size={14} className="text-text-secondary" />
@@ -311,7 +311,7 @@ function SessionList({
     <div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-xl font-bold text-navy">Bid Leveling</h2>
+          <h2 className="text-xl font-bold text-accent">Bid Leveling</h2>
           <p className="text-sm text-text-secondary mt-1">
             Generate submission-ready GC bid leveling sheets from D-Tools BoM exports.
           </p>
@@ -325,7 +325,7 @@ function SessionList({
       {sessions.length === 0 ? (
         <div className="text-center py-16 bg-surface rounded-xl border border-border">
           <FileSpreadsheet size={40} className="mx-auto text-text-secondary/40 mb-3" />
-          <h3 className="text-lg font-semibold text-navy mb-1">No sessions yet</h3>
+          <h3 className="text-lg font-semibold text-accent mb-1">No sessions yet</h3>
           <p className="text-sm text-text-secondary mb-4">
             Create a new session to start generating bid leveling sheets.
           </p>
@@ -338,13 +338,13 @@ function SessionList({
           {sessions.map((s) => (
             <div
               key={s.id}
-              className="flex items-center justify-between bg-white rounded-lg border border-border px-5 py-4 hover:border-navy/20 transition-colors cursor-pointer"
+              className="flex items-center justify-between bg-surface-2 rounded-lg border border-border px-5 py-4 hover:border-accent/20 transition-colors cursor-pointer"
               onClick={() => onOpen(s)}
             >
               <div className="flex items-center gap-4">
-                <FileSpreadsheet size={20} className="text-navy/40" />
+                <FileSpreadsheet size={20} className="text-accent/40" />
                 <div>
-                  <div className="text-sm font-medium text-navy">
+                  <div className="text-sm font-medium text-accent">
                     Session — {new Date(s.createdAt).toLocaleDateString()}
                   </div>
                   <div className="text-xs text-text-secondary mt-0.5">
@@ -395,7 +395,7 @@ function StepIndicator({ current }: { current: WizardStep }) {
     <div className="flex items-center gap-1">
       {steps.map((s, i) => (
         <span key={s.key} className="flex items-center gap-1">
-          <span className={`text-sm font-medium ${i === currentIdx ? 'text-navy' : i < currentIdx ? 'text-orange' : 'text-text-secondary/50'}`}>
+          <span className={`text-sm font-medium ${i === currentIdx ? 'text-accent' : i < currentIdx ? 'text-orange' : 'text-text-secondary/50'}`}>
             {s.label}
           </span>
           {i < steps.length - 1 && <ChevronRight size={12} className="text-text-secondary/40" />}
@@ -418,15 +418,15 @@ function BomUploadStep({
 }) {
   return (
     <div>
-      <h3 className="text-lg font-semibold text-navy mb-1">Step 1: Upload D-Tools BoM CSV</h3>
+      <h3 className="text-lg font-semibold text-accent mb-1">Step 1: Upload D-Tools BoM CSV</h3>
       <p className="text-sm text-text-secondary mb-6">
         Upload the D-Tools SI Bill of Materials export. The CSV will be parsed and costs aggregated by location.
       </p>
 
       {!bomResult ? (
-        <label className="flex flex-col items-center justify-center w-full h-48 bg-surface border-2 border-dashed border-border rounded-xl cursor-pointer hover:border-navy/30 transition-colors">
+        <label className="flex flex-col items-center justify-center w-full h-48 bg-surface border-2 border-dashed border-border rounded-xl cursor-pointer hover:border-accent/30 transition-colors">
           <Upload size={32} className="text-text-secondary/40 mb-2" />
-          <span className="text-sm font-medium text-navy">Click to upload BoM CSV</span>
+          <span className="text-sm font-medium text-accent">Click to upload BoM CSV</span>
           <span className="text-xs text-text-secondary mt-1">D-Tools SI export (.csv)</span>
           <input type="file" accept=".csv" onChange={onUpload} className="hidden" />
         </label>
@@ -475,7 +475,7 @@ function BomUploadStep({
           </div>
 
           {/* Location breakdown */}
-          <h4 className="text-sm font-semibold text-navy mb-3">Cost Breakdown by Location</h4>
+          <h4 className="text-sm font-semibold text-accent mb-3">Cost Breakdown by Location</h4>
           <div className="border border-border rounded-lg overflow-hidden mb-6">
             <table className="w-full text-sm">
               <thead>
@@ -492,7 +492,7 @@ function BomUploadStep({
                   const agg = bomResult.aggregations.byLocation.get(loc)!;
                   return (
                     <tr key={loc} className="border-t border-border">
-                      <td className="px-4 py-2.5 font-medium text-navy">{loc}</td>
+                      <td className="px-4 py-2.5 font-medium text-accent">{loc}</td>
                       <td className="px-4 py-2.5 text-right font-mono text-sm">{formatCurrency(agg.equipmentTotal)}</td>
                       <td className="px-4 py-2.5 text-right font-mono text-sm">{formatCurrency(agg.laborTotal)}</td>
                       <td className="px-4 py-2.5 text-right font-mono text-sm">{agg.laborHours.toFixed(1)}</td>
@@ -500,8 +500,8 @@ function BomUploadStep({
                     </tr>
                   );
                 })}
-                <tr className="border-t-2 border-navy/20 bg-surface font-semibold">
-                  <td className="px-4 py-2.5 text-navy">ALL LOCATIONS</td>
+                <tr className="border-t-2 border-accent/20 bg-surface font-semibold">
+                  <td className="px-4 py-2.5 text-accent">ALL LOCATIONS</td>
                   <td className="px-4 py-2.5 text-right font-mono">{formatCurrency(bomResult.aggregations.all.equipmentTotal)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{formatCurrency(bomResult.aggregations.all.laborTotal)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{bomResult.aggregations.all.laborHours.toFixed(1)}</td>
@@ -513,7 +513,7 @@ function BomUploadStep({
 
           {/* Upload new CSV */}
           <div className="flex items-center justify-between">
-            <label className="text-sm text-text-secondary hover:text-navy cursor-pointer flex items-center gap-1.5">
+            <label className="text-sm text-text-secondary hover:text-accent cursor-pointer flex items-center gap-1.5">
               <RefreshCw size={14} />
               Upload different CSV
               <input type="file" accept=".csv" onChange={onUpload} className="hidden" />
@@ -551,15 +551,15 @@ function TemplateUploadStep({
 
   return (
     <div>
-      <h3 className="text-lg font-semibold text-navy mb-1">Step 2: Upload GC/Consultant Template</h3>
+      <h3 className="text-lg font-semibold text-accent mb-1">Step 2: Upload GC/Consultant Template</h3>
       <p className="text-sm text-text-secondary mb-6">
         Upload the XLSX file provided by the GC or consultant. All formatting, formulas, and branding will be preserved.
       </p>
 
       {!parsedTemplate ? (
-        <label className="flex flex-col items-center justify-center w-full h-48 bg-surface border-2 border-dashed border-border rounded-xl cursor-pointer hover:border-navy/30 transition-colors">
+        <label className="flex flex-col items-center justify-center w-full h-48 bg-surface border-2 border-dashed border-border rounded-xl cursor-pointer hover:border-accent/30 transition-colors">
           <FileSpreadsheet size={32} className="text-text-secondary/40 mb-2" />
-          <span className="text-sm font-medium text-navy">Click to upload XLSX template</span>
+          <span className="text-sm font-medium text-accent">Click to upload XLSX template</span>
           <span className="text-xs text-text-secondary mt-1">GC/consultant bid leveling template (.xlsx, .xls)</span>
           <input type="file" accept=".xlsx,.xls" onChange={onUpload} className="hidden" />
         </label>
@@ -567,9 +567,9 @@ function TemplateUploadStep({
         <div>
           {/* File info */}
           <div className="bg-surface rounded-lg border border-border px-4 py-3 mb-4 flex items-center gap-3">
-            <FileSpreadsheet size={20} className="text-navy" />
+            <FileSpreadsheet size={20} className="text-accent" />
             <div>
-              <div className="text-sm font-medium text-navy">{templateFileName}</div>
+              <div className="text-sm font-medium text-accent">{templateFileName}</div>
               <div className="text-xs text-text-secondary">{parsedTemplate.sheetNames.length} sheet(s)</div>
             </div>
           </div>
@@ -583,7 +583,7 @@ function TemplateUploadStep({
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
                   activeSheet === name
                     ? 'bg-navy text-white'
-                    : 'bg-surface text-text-secondary hover:text-navy'
+                    : 'bg-surface text-text-secondary hover:text-accent'
                 }`}
               >
                 {name}
@@ -609,7 +609,7 @@ function TemplateUploadStep({
           </div>
 
           <div className="flex items-center justify-between">
-            <label className="text-sm text-text-secondary hover:text-navy cursor-pointer flex items-center gap-1.5">
+            <label className="text-sm text-text-secondary hover:text-accent cursor-pointer flex items-center gap-1.5">
               <RefreshCw size={14} />
               Upload different template
               <input type="file" accept=".xlsx,.xls" onChange={onUpload} className="hidden" />
@@ -644,7 +644,7 @@ function MapperStep({
 }) {
   return (
     <div>
-      <h3 className="text-lg font-semibold text-navy mb-1">Step 3: Map Cells</h3>
+      <h3 className="text-lg font-semibold text-accent mb-1">Step 3: Map Cells</h3>
       <p className="text-sm text-text-secondary mb-6">
         Define which cells in the template correspond to which BoM cost aggregations. Apply a saved template or create a new mapping.
       </p>
@@ -652,15 +652,15 @@ function MapperStep({
       {/* Saved templates */}
       {templates.length > 0 && (
         <div className="mb-6">
-          <h4 className="text-sm font-semibold text-navy mb-2">Saved Templates</h4>
+          <h4 className="text-sm font-semibold text-accent mb-2">Saved Templates</h4>
           <div className="grid grid-cols-2 gap-2">
             {templates.map((t) => (
               <button
                 key={t.id}
                 onClick={() => onApplyTemplate(t.id)}
-                className="text-left bg-white border border-border rounded-lg px-4 py-3 hover:border-navy/30 transition-colors"
+                className="text-left bg-surface-2 border border-border rounded-lg px-4 py-3 hover:border-accent/30 transition-colors"
               >
-                <div className="text-sm font-medium text-navy">{t.name}</div>
+                <div className="text-sm font-medium text-accent">{t.name}</div>
                 {t.gcConsultantName && (
                   <div className="text-xs text-text-secondary">{t.gcConsultantName}</div>
                 )}
@@ -674,7 +674,7 @@ function MapperStep({
       {/* Open mapper button */}
       <button
         onClick={onOpenMapper}
-        className="w-full flex items-center justify-center gap-2 bg-surface border-2 border-dashed border-border rounded-xl py-8 text-sm font-medium text-navy hover:border-navy/30 transition-colors mb-6"
+        className="w-full flex items-center justify-center gap-2 bg-surface border-2 border-dashed border-border rounded-xl py-8 text-sm font-medium text-accent hover:border-accent/30 transition-colors mb-6"
       >
         <FileSpreadsheet size={20} />
         {mappings.length > 0 ? 'Edit Cell Mappings' : 'Open Cell Mapper'}
@@ -683,7 +683,7 @@ function MapperStep({
       {/* Current mappings summary */}
       {mappings.length > 0 && (
         <div className="mb-6">
-          <h4 className="text-sm font-semibold text-navy mb-3">
+          <h4 className="text-sm font-semibold text-accent mb-3">
             Mapped Cells ({mappings.length})
           </h4>
           <div className="border border-border rounded-lg overflow-hidden">
@@ -763,14 +763,14 @@ function GenerateStep({
 
   return (
     <div>
-      <h3 className="text-lg font-semibold text-navy mb-1">Step 4: Generate & Download</h3>
+      <h3 className="text-lg font-semibold text-accent mb-1">Step 4: Generate & Download</h3>
       <p className="text-sm text-text-secondary mb-6">
         Generate the bid leveling XLSX with your BoM data written into the template. The output file is submission-ready.
       </p>
 
       {!generationReport ? (
         <div className="text-center py-12 bg-surface rounded-xl border border-border">
-          <FileSpreadsheet size={40} className="mx-auto text-navy/30 mb-3" />
+          <FileSpreadsheet size={40} className="mx-auto text-accent/30 mb-3" />
           <p className="text-sm text-text-secondary mb-4">{mappings.length} cells will be written into the template.</p>
           <button
             onClick={onGenerate}
@@ -796,7 +796,7 @@ function GenerateStep({
             </div>
             <div className="bg-orange/5 border border-orange/20 rounded-lg px-4 py-3 text-center">
               <AlertTriangle size={20} className="mx-auto text-orange mb-1" />
-              <div className="text-2xl font-bold text-navy">{formulaOverwritten}</div>
+              <div className="text-2xl font-bold text-accent">{formulaOverwritten}</div>
               <div className="text-xs text-text-secondary">Formulas Overwritten</div>
             </div>
           </div>
@@ -804,19 +804,19 @@ function GenerateStep({
           {/* Sanity check totals */}
           {bomResult && (
             <div className="bg-surface rounded-lg border border-border px-5 py-4 mb-6">
-              <h4 className="text-sm font-semibold text-navy mb-2">Sanity Check — BoM Totals</h4>
+              <h4 className="text-sm font-semibold text-accent mb-2">Sanity Check — BoM Totals</h4>
               <div className="grid grid-cols-3 gap-4 text-sm">
                 <div>
                   <div className="text-xs text-text-secondary">Equipment Total</div>
-                  <div className="font-mono font-semibold text-navy">{formatCurrency(bomResult.aggregations.all.equipmentTotal)}</div>
+                  <div className="font-mono font-semibold text-accent">{formatCurrency(bomResult.aggregations.all.equipmentTotal)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-text-secondary">Labor Total</div>
-                  <div className="font-mono font-semibold text-navy">{formatCurrency(bomResult.aggregations.all.laborTotal)}</div>
+                  <div className="font-mono font-semibold text-accent">{formatCurrency(bomResult.aggregations.all.laborTotal)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-text-secondary">Grand Total</div>
-                  <div className="font-mono font-semibold text-navy">{formatCurrency(bomResult.aggregations.all.grandTotal)}</div>
+                  <div className="font-mono font-semibold text-accent">{formatCurrency(bomResult.aggregations.all.grandTotal)}</div>
                 </div>
               </div>
             </div>
@@ -824,7 +824,7 @@ function GenerateStep({
 
           {/* Detailed report */}
           <details className="mb-6">
-            <summary className="text-sm font-medium text-navy cursor-pointer hover:text-orange">
+            <summary className="text-sm font-medium text-accent cursor-pointer hover:text-orange">
               Detailed Generation Report ({generationReport.length} entries)
             </summary>
             <div className="mt-2 border border-border rounded-lg overflow-auto max-h-64">
@@ -885,12 +885,12 @@ function GenerateStep({
 
 function SummaryCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="bg-white border border-border rounded-lg px-4 py-3">
+    <div className="bg-surface-2 border border-border rounded-lg px-4 py-3">
       <div className="flex items-center gap-2 text-text-secondary mb-1">
         {icon}
         <span className="text-xs font-medium">{label}</span>
       </div>
-      <div className="text-lg font-bold text-navy">{value}</div>
+      <div className="text-lg font-bold text-accent">{value}</div>
     </div>
   );
 }

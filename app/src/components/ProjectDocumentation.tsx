@@ -38,14 +38,14 @@ export function ProjectDocumentationSection({ project }: { project: Project }) {
   }, [synced, project.id, documentsLoadedFor, fetchProjectDocuments]);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5.5 py-4 border-b border-border flex items-center gap-3.5" style={{ paddingLeft: 22, paddingRight: 22 }}>
-        <div className="w-11 h-11 rounded-[10px] bg-navy/[0.06] text-navy flex items-center justify-center">
+        <div className="w-11 h-11 rounded-[10px] bg-accent/[0.06] text-accent flex items-center justify-center">
           <FileText size={22} />
         </div>
         <div>
           <Eyebrow>Documentation</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">Project Documentation</h2>
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">Project Documentation</h2>
           <div className="text-xs text-fg-2 mt-0.5">
             Reports generated from the synced bill of materials.
           </div>
@@ -57,7 +57,7 @@ export function ProjectDocumentationSection({ project }: { project: Project }) {
           <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
             <AlertTriangle size={22} />
           </div>
-          <div className="text-sm font-semibold text-navy">Sync with DTools first</div>
+          <div className="text-sm font-semibold text-accent">Sync with DTools first</div>
           <div className="text-[13px] text-fg-2 max-w-[460px] mx-auto mt-1.5">
             This project must be synced with DTools before project documentation can be generated.
             Sync the bill of materials from the Project Quote above, then come back here.
@@ -90,9 +90,9 @@ function DocumentRow({ icon, title, description, onOpen }: {
 }) {
   return (
     <div className="flex items-center gap-4 px-5.5 py-4 hover:bg-surface/60 transition-colors" style={{ paddingLeft: 22, paddingRight: 22 }}>
-      <div className="w-9 h-9 rounded-lg bg-navy/[0.06] text-navy flex items-center justify-center shrink-0">{icon}</div>
+      <div className="w-9 h-9 rounded-lg bg-accent/[0.06] text-accent flex items-center justify-center shrink-0">{icon}</div>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold text-navy">{title}</div>
+        <div className="text-sm font-semibold text-accent">{title}</div>
         <div className="text-xs text-fg-2 mt-0.5">{description}</div>
       </div>
       <button onClick={onOpen} className="btn-secondary text-sm shrink-0">Open</button>
@@ -301,7 +301,7 @@ interface FieldProps {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-5">
-      <div className="text-xs font-bold text-navy uppercase tracking-wider bg-surface/70 rounded px-3 py-1.5 mb-3">{title}</div>
+      <div className="text-xs font-bold text-accent uppercase tracking-wider bg-surface/70 rounded px-3 py-1.5 mb-3">{title}</div>
       {children}
     </section>
   );
@@ -318,7 +318,7 @@ function TextField({ label, path, form, base, editing, isOverridden, setField, r
   return (
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold text-navy">{label}<OverrideDot on={overridden} /></div>
+        <div className="text-[11px] font-semibold text-accent">{label}<OverrideDot on={overridden} /></div>
         {editing ? (
           <input className="input text-sm mt-0.5 w-full" value={val} onChange={(e) => setField(path, e.target.value)} />
         ) : (
@@ -326,7 +326,7 @@ function TextField({ label, path, form, base, editing, isOverridden, setField, r
         )}
       </div>
       {editing && overridden && (
-        <button onClick={() => resetField(path)} className="text-fg-2 hover:text-navy mt-4" title={`Reset to synced: ${String(getFormValue(base, path) || '—')}`}><RotateCcw size={13} /></button>
+        <button onClick={() => resetField(path)} className="text-fg-2 hover:text-accent mt-4" title={`Reset to synced: ${String(getFormValue(base, path) || '—')}`}><RotateCcw size={13} /></button>
       )}
     </div>
   );
@@ -360,7 +360,7 @@ function NumericField({ label, path, form, base, editing, isOverridden, setField
   return (
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold text-navy">{label}<OverrideDot on={overridden} /></div>
+        <div className="text-[11px] font-semibold text-accent">{label}<OverrideDot on={overridden} /></div>
         {editing ? (
           <NumberInput value={num} scale={scale} className="mt-0.5 w-full" onChange={(n) => setField(path, n)} />
         ) : (
@@ -368,7 +368,7 @@ function NumericField({ label, path, form, base, editing, isOverridden, setField
         )}
       </div>
       {editing && overridden && (
-        <button onClick={() => resetField(path)} className="text-fg-2 hover:text-navy mt-4" title={`Reset to synced: ${render(Number(getFormValue(base, path) ?? 0))}`}><RotateCcw size={13} /></button>
+        <button onClick={() => resetField(path)} className="text-fg-2 hover:text-accent mt-4" title={`Reset to synced: ${render(Number(getFormValue(base, path) ?? 0))}`}><RotateCcw size={13} /></button>
       )}
     </div>
   );
@@ -402,7 +402,7 @@ function AmountRow({ label, form, editing, isOverridden, setField, resetField, h
         {label}<OverrideDot on={anyOver} />
         {editing && anyOver && (
           <button onClick={() => { if (hoursPath) resetField(hoursPath); resetField(costPath); resetField(pricePath); }}
-            className="text-fg-2 hover:text-navy ml-2 align-middle" title="Reset row to synced"><RotateCcw size={12} /></button>
+            className="text-fg-2 hover:text-accent ml-2 align-middle" title="Reset row to synced"><RotateCcw size={12} /></button>
         )}
       </td>
       <td className="py-1.5 text-right font-mono text-fg-2">
@@ -416,11 +416,11 @@ function AmountRow({ label, form, editing, isOverridden, setField, resetField, h
 
 function DerivedRow({ label, hours, cost, price, strong }: { label: string; hours?: number; cost: number; price: number; strong?: boolean }) {
   return (
-    <tr className={`border-t ${strong ? 'border-navy/30' : 'border-border'}`}>
-      <td className={`py-1.5 ${strong ? 'font-bold text-navy' : 'font-semibold text-navy'}`}>{label}</td>
+    <tr className={`border-t ${strong ? 'border-accent/30' : 'border-border'}`}>
+      <td className={`py-1.5 ${strong ? 'font-bold text-accent' : 'font-semibold text-accent'}`}>{label}</td>
       <td className="py-1.5 text-right font-mono text-fg-2">{hours != null ? hrsFmt(hours) : ''}</td>
-      <td className={`py-1.5 text-right font-mono ${strong ? 'font-bold text-navy' : 'font-semibold'}`}>{usd(cost)}</td>
-      <td className={`py-1.5 text-right font-mono ${strong ? 'font-bold text-navy' : 'font-semibold'}`}>{usd(price)}</td>
+      <td className={`py-1.5 text-right font-mono ${strong ? 'font-bold text-accent' : 'font-semibold'}`}>{usd(cost)}</td>
+      <td className={`py-1.5 text-right font-mono ${strong ? 'font-bold text-accent' : 'font-semibold'}`}>{usd(price)}</td>
     </tr>
   );
 }

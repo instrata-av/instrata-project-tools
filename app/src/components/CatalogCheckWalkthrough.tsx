@@ -180,14 +180,14 @@ export function CatalogCheckWalkthrough({
                   onKeyDown={onEnter(save)}
                   placeholder="0.00"
                   inputMode="decimal"
-                  className="text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-navy/20"
+                  className="text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
                 <input
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
                   onKeyDown={onEnter(save)}
                   placeholder="Source (vendor or quote #)"
-                  className="text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-navy/20"
+                  className="text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
               </div>
               <div className="flex items-center gap-2 mb-1">
@@ -196,7 +196,7 @@ export function CatalogCheckWalkthrough({
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy/20"
+                  className="text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
               </div>
               <button
@@ -217,7 +217,7 @@ export function CatalogCheckWalkthrough({
                 onChange={(e) => setReason(e.target.value)}
                 onKeyDown={onEnter(requestConfirm)}
                 placeholder="Reason (optional), e.g. custom DVLED wall, send the quote"
-                className="w-full text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-navy/20"
+                className="w-full text-sm border border-border rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent/20"
               />
               <button onClick={() => setAsking(false)} className="mt-2 text-xs text-blue-700 hover:underline">
                 Enter a price instead

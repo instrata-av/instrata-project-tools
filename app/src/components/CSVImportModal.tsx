@@ -208,7 +208,7 @@ export function CSVImportModal({ open, onClose, onImport }: CSVImportModalProps)
               onDrop={handleDrop}
               onClick={() => fileRef.current?.click()}
               className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-colors ${
-                dragOver ? 'border-navy bg-navy/5' : 'border-border hover:border-navy/40 hover:bg-surface/50'
+                dragOver ? 'border-accent bg-accent/5' : 'border-border hover:border-accent/40 hover:bg-surface/50'
               }`}
             >
               <input
@@ -218,7 +218,7 @@ export function CSVImportModal({ open, onClose, onImport }: CSVImportModalProps)
                 className="hidden"
                 onChange={e => { const file = e.target.files?.[0]; if (file) handleFile(file); }}
               />
-              <Upload size={40} className={`mx-auto mb-3 ${dragOver ? 'text-navy' : 'text-text-secondary/40'}`} />
+              <Upload size={40} className={`mx-auto mb-3 ${dragOver ? 'text-accent' : 'text-text-secondary/40'}`} />
               <p className="text-sm font-medium text-text-primary mb-1">
                 {dragOver ? 'Drop your D-Tools CSV here' : 'Drag & drop your D-Tools CSV here'}
               </p>
@@ -237,7 +237,7 @@ export function CSVImportModal({ open, onClose, onImport }: CSVImportModalProps)
           <div>
             {/* File summary */}
             <div className="flex items-center gap-3 mb-4 p-3 bg-surface rounded-lg">
-              <FileSpreadsheet size={16} className="text-navy shrink-0" />
+              <FileSpreadsheet size={16} className="text-accent shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-text-primary truncate">{fileName}</p>
                 <p className="text-xs text-text-secondary">
@@ -278,12 +278,12 @@ export function CSVImportModal({ open, onClose, onImport }: CSVImportModalProps)
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-center font-semibold text-navy">{item.qty}</td>
+                      <td className="px-3 py-2 text-center font-semibold text-accent">{item.qty}</td>
                       <td className="px-3 py-2">
                         <select
                           value={item.category}
                           onChange={e => handleCategoryChange(idx, e.target.value as ItemCategory)}
-                          className="text-xs border border-border rounded px-1.5 py-0.5 bg-white"
+                          className="text-xs border border-border rounded px-1.5 py-0.5 bg-surface-2"
                         >
                           {CATEGORIES.map(c => <option key={c}>{c}</option>)}
                         </select>
@@ -300,7 +300,7 @@ export function CSVImportModal({ open, onClose, onImport }: CSVImportModalProps)
                             </button>
                           </div>
                         ) : (
-                          <label className="text-xs text-navy hover:text-orange cursor-pointer font-medium transition-colors">
+                          <label className="text-xs text-accent hover:text-orange cursor-pointer font-medium transition-colors">
                             + PDF
                             <input type="file" accept=".pdf" className="hidden"
                               onChange={e => { const file = e.target.files?.[0]; if (file) handleCutSheetUpload(idx, file); }}

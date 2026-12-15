@@ -78,7 +78,7 @@ export function PasteImportModal({ open, profiles, onClose, onImport }: {
                   <AlertTriangle size={12} /> {flagged} with notes below
                 </span>
               )}
-              <button className="text-xs text-navy font-semibold ml-auto" onClick={reset}>Paste something else</button>
+              <button className="text-xs text-accent font-semibold ml-auto" onClick={reset}>Paste something else</button>
             </div>
 
             <div className="flex flex-wrap gap-3 text-xs text-fg-2 items-center">

@@ -70,7 +70,7 @@ export function OwnerManualPage() {
     return (
       <div className="p-8">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-semibold text-navy">Owner Manual</h2>
+          <h2 className="text-lg font-semibold text-accent">Owner Manual</h2>
         </div>
         <EmptyState
           icon={<BookOpen size={48} />}
@@ -103,7 +103,7 @@ export function OwnerManualPage() {
       </div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-[22px] font-bold text-navy m-0">Owner Manual</h2>
+          <h2 className="text-[22px] font-bold text-accent m-0">Owner Manual</h2>
           <p className="text-[13px] text-fg-2 mt-1 m-0">Generated handoff documentation.</p>
         </div>
         <div className="flex gap-3">
@@ -112,8 +112,8 @@ export function OwnerManualPage() {
       </div>
 
       {/* Manual header */}
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
-        <h3 className="text-lg font-bold text-navy">{manual.title}</h3>
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
+        <h3 className="text-lg font-bold text-accent">{manual.title}</h3>
         <div className="flex items-center gap-3 mt-1 text-sm text-text-secondary">
           <span className="font-mono">{manual.revision}</span>
           <span>&middot;</span>
@@ -129,12 +129,12 @@ export function OwnerManualPage() {
 
       {/* Sections */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-navy">Manual Sections</h3>
+        <h3 className="text-sm font-semibold text-accent">Manual Sections</h3>
         <button onClick={() => setShowAddSection(true)} className="btn-secondary text-sm"><Plus size={14} /> Add Section</button>
       </div>
 
       {sortedSections.length === 0 ? (
-        <div className="bg-white rounded-xl border border-border shadow-sm p-8 text-center">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-8 text-center">
           <p className="text-text-secondary mb-4">No sections yet. Add a section to start building the manual.</p>
           <button onClick={() => setShowAddSection(true)} className="btn-primary text-sm"><Plus size={16} /> Add Section</button>
         </div>
@@ -143,20 +143,20 @@ export function OwnerManualPage() {
           {sortedSections.map((section) => {
             const expanded = expandedSections.has(section.id);
             return (
-              <div key={section.id} className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+              <div key={section.id} className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
                 <button
                   onClick={() => toggleSection(section.id)}
                   className="w-full flex items-center justify-between px-6 py-4 hover:bg-surface/50 transition-colors text-left"
                 >
                   <div className="flex items-center gap-3">
-                    {expanded ? <ChevronDown size={16} className="text-navy" /> : <ChevronRight size={16} className="text-text-secondary" />}
+                    {expanded ? <ChevronDown size={16} className="text-accent" /> : <ChevronRight size={16} className="text-text-secondary" />}
                     <div>
                       <div className="text-sm font-semibold text-text-primary">{section.title}</div>
                       <div className="text-xs text-text-secondary">{section.type} &middot; {section.devices.length} devices</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={(e) => { e.stopPropagation(); setShowAddDevice(section.id); }} className="p-1.5 rounded-lg hover:bg-surface text-text-secondary hover:text-navy"><Plus size={14} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); setShowAddDevice(section.id); }} className="p-1.5 rounded-lg hover:bg-surface text-text-secondary hover:text-accent"><Plus size={14} /></button>
                     <button onClick={(e) => { e.stopPropagation(); deleteSection(manual.id, section.id); }} className="p-1.5 rounded-lg hover:bg-red-50 text-text-secondary hover:text-red-500"><Trash2 size={14} /></button>
                   </div>
                 </button>
@@ -173,8 +173,8 @@ export function OwnerManualPage() {
                           <div key={device.id} className="px-6 py-4 hover:bg-surface/30">
                             <div className="flex items-start justify-between">
                               <div className="flex items-start gap-3">
-                                <div className="w-8 h-8 bg-navy/5 rounded-lg flex items-center justify-center mt-0.5">
-                                  <Cpu size={14} className="text-navy" />
+                                <div className="w-8 h-8 bg-accent/5 rounded-lg flex items-center justify-center mt-0.5">
+                                  <Cpu size={14} className="text-accent" />
                                 </div>
                                 <div>
                                   <div className="text-sm font-medium text-text-primary">{device.manufacturer} {device.model}</div>

@@ -12,7 +12,7 @@ import { projectCode, searchProjects, shortName } from './projects';
 export function ProjectChip({ project, onUnlink }: { project: Project | undefined; onUnlink?: () => void }) {
   const label = project ? `${projectCode(project)} · ${shortName(project.name)}` : 'Linked project';
   return (
-    <span className="inline-flex items-center rounded border border-navy/25 bg-navy/[0.04] text-[10px] font-semibold text-navy max-w-[300px]">
+    <span className="inline-flex items-center rounded border border-accent/25 bg-accent/[0.04] text-[10px] font-semibold text-accent max-w-[300px]">
       {project ? (
         <Link
           to={`/projects/${project.id}`}
@@ -29,7 +29,7 @@ export function ProjectChip({ project, onUnlink }: { project: Project | undefine
         <button
           type="button"
           onClick={onUnlink}
-          className="px-1 py-px border-l border-navy/15 text-fg-3 hover:text-status-danger-fg"
+          className="px-1 py-px border-l border-accent/15 text-fg-3 hover:text-status-danger-fg"
           title="Unlink from this project"
           aria-label="Unlink from this project"
         >
@@ -49,13 +49,13 @@ export function SuggestionLine({
       <span className="flex items-center gap-1 text-fg-2 min-w-0">
         <FolderOpen size={12} className="text-fg-3 flex-shrink-0" />
         <span className="truncate">
-          Link to <span className="font-semibold text-navy">{projectCode(project)} · {shortName(project.name, 40)}</span>?
+          Link to <span className="font-semibold text-accent">{projectCode(project)} · {shortName(project.name, 40)}</span>?
         </span>
       </span>
       <button
         type="button"
         onClick={onConfirm}
-        className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-navy/25 text-navy font-medium hover:bg-surface"
+        className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-accent/25 text-accent font-medium hover:bg-surface"
       >
         <Check size={11} /> Link
       </button>
@@ -106,10 +106,10 @@ export function ConnectProjectModal({ title, heading = 'Connect project', hint, 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={heading} className="relative bg-white rounded-xl shadow-2xl w-full max-w-lg">
+      <div role="dialog" aria-modal="true" aria-label={heading} className="relative bg-surface-2 rounded-xl shadow-2xl w-full max-w-lg">
         <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-border">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-navy">{heading}</h2>
+            <h2 className="text-base font-semibold text-accent">{heading}</h2>
             <p className="text-xs text-fg-2 truncate" title={title}>{title}</p>
             {hint && <p className="text-[11px] text-fg-3 mt-0.5">{hint}</p>}
           </div>
@@ -117,7 +117,7 @@ export function ConnectProjectModal({ title, heading = 'Connect project', hint, 
         </div>
 
         <div className="px-5 pt-3">
-          <label className="flex items-center gap-2 border border-border rounded-lg px-3 py-2 focus-within:border-navy">
+          <label className="flex items-center gap-2 border border-border rounded-lg px-3 py-2 focus-within:border-accent">
             <Search size={14} className="text-fg-3" />
             <input
               ref={inputRef}
@@ -150,7 +150,7 @@ export function ConnectProjectModal({ title, heading = 'Connect project', hint, 
                 idx === active ? 'bg-surface' : '',
               ].join(' ')}
             >
-              <span className="text-[11px] font-semibold text-navy tabular-nums w-[104px] flex-shrink-0 truncate">{projectCode(p)}</span>
+              <span className="text-[11px] font-semibold text-accent tabular-nums w-[104px] flex-shrink-0 truncate">{projectCode(p)}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-sm text-fg truncate">{p.name}</span>
                 <span className="block text-xs text-fg-3 truncate">{[p.client, p.status].filter(Boolean).join(' · ')}</span>

@@ -66,7 +66,7 @@ export function PurchasingListPage() {
 
       <div className="flex items-end justify-between mb-5">
         <div>
-          <h2 className="text-2xl font-bold text-navy m-0">Purchasing</h2>
+          <h2 className="text-2xl font-bold text-accent m-0">Purchasing</h2>
           <p className="text-sm text-fg-2 mt-1 m-0">
             Convert approved submittal items into purchase orders, tracked through receipt at the warehouse.
           </p>
@@ -82,11 +82,11 @@ export function PurchasingListPage() {
       </div>
 
       {modules.length === 0 ? (
-        <div className="bg-white border border-border rounded-xl px-6 py-14 text-center shadow-sm">
+        <div className="bg-surface-2 border border-border rounded-xl px-6 py-14 text-center shadow-sm">
           <div className="text-border mb-3.5 flex justify-center">
             <Truck size={44} />
           </div>
-          <div className="text-base font-semibold text-navy">No purchasing modules yet</div>
+          <div className="text-base font-semibold text-accent">No purchasing modules yet</div>
           <div className="text-[13px] text-fg-2 mt-1.5 max-w-[460px] mx-auto">
             {submittals.length === 0
               ? 'Create a submittal first — purchasing modules link to one or more submittals to pull in their items.'
@@ -99,7 +99,7 @@ export function PurchasingListPage() {
           )}
         </div>
       ) : (
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
           {modules.map((m, i) => {
             const linkedSubs = m.submittalIds
               .map((sid) => allSubmittals.find((s) => s.id === sid))
@@ -124,7 +124,7 @@ export function PurchasingListPage() {
                 </div>
                 <div className="flex items-center gap-5 text-[12px] text-fg-2">
                   <span>{summary.totalItems} items</span>
-                  <span><strong className="text-navy">{summary.notOrdered}</strong> to order</span>
+                  <span><strong className="text-accent">{summary.notOrdered}</strong> to order</span>
                   <span><strong className="text-blue-700">{summary.ordered}</strong> ordered</span>
                   <span><strong className="text-green-700">{summary.received}</strong> received</span>
                   {summary.warningCount > 0 && (

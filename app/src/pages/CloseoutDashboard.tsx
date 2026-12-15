@@ -358,7 +358,7 @@ export function CloseoutDashboard() {
       </div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-[22px] font-bold text-navy m-0">Closeout Package</h2>
+          <h2 className="text-[22px] font-bold text-accent m-0">Closeout Package</h2>
           <p className="text-[13px] text-fg-2 mt-1 m-0">Punch list, warranties, sign-off sheets, and as-built drawings.</p>
         </div>
         <button
@@ -381,7 +381,7 @@ export function CloseoutDashboard() {
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-              activeTab === tab.key ? 'bg-navy text-white' : 'bg-white text-fg-2 border border-border hover:bg-surface'
+              activeTab === tab.key ? 'bg-navy text-white' : 'bg-surface-2 text-fg-2 border border-border hover:bg-surface'
             }`}
           >
             <tab.icon size={16} />
@@ -432,7 +432,7 @@ export function CloseoutDashboard() {
               }
             />
           ) : (
-            <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
               <table className="w-full">
                 <thead>
                   <tr className="bg-navy text-white text-left">
@@ -457,7 +457,7 @@ export function CloseoutDashboard() {
                           value={w.system}
                           onChange={(e) => handleInlineWarrantyChange(w.id, 'system', e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full text-sm font-medium text-fg bg-transparent border-b border-transparent hover:border-border focus:border-navy focus:outline-none px-0 py-1"
+                          className="w-full text-sm font-medium text-fg bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none px-0 py-1"
                         />
                       </td>
                       <td className="px-5 py-3 text-sm text-fg-2">
@@ -468,7 +468,7 @@ export function CloseoutDashboard() {
                           value={w.vendor}
                           onChange={(e) => handleInlineWarrantyChange(w.id, 'vendor', e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-navy focus:outline-none px-0 py-1"
+                          className="w-full text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none px-0 py-1"
                           placeholder="Enter vendor"
                         />
                       </td>
@@ -478,7 +478,7 @@ export function CloseoutDashboard() {
                           value={w.startDate}
                           onChange={(e) => handleInlineWarrantyChange(w.id, 'startDate', e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          className="text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-navy focus:outline-none px-0 py-1"
+                          className="text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none px-0 py-1"
                         />
                       </td>
                       <td className="px-5 py-2">
@@ -488,7 +488,7 @@ export function CloseoutDashboard() {
                           value={w.durationMonths}
                           onChange={(e) => handleInlineWarrantyChange(w.id, 'durationMonths', Number(e.target.value))}
                           onClick={(e) => e.stopPropagation()}
-                          className="w-20 text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-navy focus:outline-none px-0 py-1"
+                          className="w-20 text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none px-0 py-1"
                         />
                         <span className="text-xs text-fg-2 ml-1">mo</span>
                       </td>
@@ -497,7 +497,7 @@ export function CloseoutDashboard() {
                           value={w.contactName}
                           onChange={(e) => handleInlineWarrantyChange(w.id, 'contactName', e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-navy focus:outline-none px-0 py-1"
+                          className="w-full text-sm text-fg-2 bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none px-0 py-1"
                           placeholder="Contact name"
                         />
                       </td>
@@ -539,7 +539,7 @@ export function CloseoutDashboard() {
           {closeout.punchItems.length === 0 ? (
             <EmptyState icon={<AlertTriangle size={48} />} title="No punch items" description="Track outstanding items to resolution." action={<button onClick={() => setShowAddPunch(true)} className="btn-primary"><Plus size={16} /> Add Punch Item</button>} />
           ) : (
-            <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
               <table className="w-full">
                 <thead>
                   <tr className="bg-navy text-white text-left">
@@ -572,7 +572,7 @@ export function CloseoutDashboard() {
                               resolvedAt: newStatus === 'Complete' ? new Date().toISOString().split('T')[0] : undefined,
                             });
                           }}
-                          className="text-xs border border-border rounded-lg px-2 py-1 bg-white"
+                          className="text-xs border border-border rounded-lg px-2 py-1 bg-surface-2"
                         >
                           <option>Open</option>
                           <option>In Progress</option>
@@ -633,15 +633,15 @@ export function CloseoutDashboard() {
                 const isExpanded = expandedRooms.has(room);
                 const sheet = getSheetForRoom(room);
                 return (
-                  <div key={room} className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+                  <div key={room} className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
                     {/* Room header */}
                     <button
                       onClick={() => toggleRoom(room)}
                       className="w-full flex items-center justify-between px-5 py-4 hover:bg-surface/50 transition-colors"
                     >
                       <div className="flex items-center gap-3">
-                        {isExpanded ? <ChevronDown size={18} className="text-navy" /> : <ChevronRight size={18} className="text-fg-2" />}
-                        <span className="text-sm font-semibold text-navy">{room}</span>
+                        {isExpanded ? <ChevronDown size={18} className="text-accent" /> : <ChevronRight size={18} className="text-fg-2" />}
+                        <span className="text-sm font-semibold text-accent">{room}</span>
                         <span className="text-xs text-fg-2 bg-surface px-2 py-0.5 rounded-full">
                           {items.length} product{items.length !== 1 ? 's' : ''}
                         </span>
@@ -782,7 +782,7 @@ export function CloseoutDashboard() {
               }
             />
           ) : (
-            <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
               <table className="w-full">
                 <thead>
                   <tr className="bg-navy text-white text-left">
@@ -803,7 +803,7 @@ export function CloseoutDashboard() {
                       <td className="px-3 py-3 flex gap-1">
                         <button
                           onClick={() => handleViewDrawing(d)}
-                          className="p-1 rounded hover:bg-blue-50 text-fg-2 hover:text-navy"
+                          className="p-1 rounded hover:bg-blue-50 text-fg-2 hover:text-accent"
                           title="Download / View"
                         >
                           <Eye size={14} />
@@ -871,10 +871,10 @@ export function CloseoutDashboard() {
           ) : (
             <div className="space-y-4">
               {/* File info card */}
-              <div className="bg-white rounded-xl border border-border shadow-sm p-5 flex items-center justify-between gap-4">
+              <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-navy/10 flex items-center justify-center">
-                    <BookOpen size={20} className="text-navy" />
+                  <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
+                    <BookOpen size={20} className="text-accent" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-fg">{closeout.productManualName}</p>
@@ -918,7 +918,7 @@ export function CloseoutDashboard() {
 
               {/* Bookmark preview */}
               {manualBookmarks.length > 0 && (
-                <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+                <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
                   <div className="px-5 py-3 bg-navy">
                     <p className="text-sm font-semibold text-white">Detected Table of Contents</p>
                     <p className="text-xs text-white/60 mt-0.5">Parsed from PDF bookmarks — will appear in exported document</p>
@@ -926,7 +926,7 @@ export function CloseoutDashboard() {
                   <div className="divide-y divide-border">
                     {manualBookmarks.map((bm, i) => (
                       <div key={i} className="flex items-center justify-between px-5 py-2.5" style={{ paddingLeft: `${20 + bm.depth * 16}px` }}>
-                        <span className={`text-sm ${bm.depth === 0 ? 'font-semibold text-navy' : 'text-fg-2'}`}>{bm.title}</span>
+                        <span className={`text-sm ${bm.depth === 0 ? 'font-semibold text-accent' : 'text-fg-2'}`}>{bm.title}</span>
                         {bm.page > 0 && <span className="text-xs font-mono text-fg-2 ml-4 shrink-0">p. {bm.page}</span>}
                       </div>
                     ))}
@@ -1127,11 +1127,11 @@ function QuickStartRoomCard({
   onDeleteStep: (stepId: string) => void;
 }) {
   return (
-    <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
-      <div className="px-5 py-3.5 bg-navy/5 border-b border-border flex items-center justify-between">
+    <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
+      <div className="px-5 py-3.5 bg-accent/5 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-2 h-7 rounded" style={{ background: '#F68D2E' }} />
-          <h3 className="text-base font-semibold text-navy m-0 truncate">{room.name}</h3>
+          <div className="w-2 h-7 rounded" style={{ background: 'var(--color-orange)' }} />
+          <h3 className="text-base font-semibold text-accent m-0 truncate">{room.name}</h3>
           <span className="text-xs text-fg-2 whitespace-nowrap">
             {room.steps.length} step{room.steps.length === 1 ? '' : 's'}
           </span>
@@ -1277,7 +1277,7 @@ function AddQuickStartRoomModal({
               />
             )}
 
-            <div className="border border-border rounded-lg overflow-hidden bg-white" style={{ maxHeight: 320, overflowY: 'auto' }}>
+            <div className="border border-border rounded-lg overflow-hidden bg-surface-2" style={{ maxHeight: 320, overflowY: 'auto' }}>
               {filtered.length === 0 ? (
                 <div className="py-8 text-center text-sm text-fg-2">
                   No matching locations.

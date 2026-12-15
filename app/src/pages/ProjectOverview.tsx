@@ -293,11 +293,11 @@ export function ProjectOverview() {
           with Operations. Without col-span-2, a 2fr/1fr grid leaves the
           right edge of Timeline G/3 short of Post-Sales. */}
       <div className="mt-5.5 grid grid-cols-3 gap-5" style={{ marginTop: 22 }}>
-        <div className="col-span-2 bg-white border border-border rounded-xl shadow-sm">
+        <div className="col-span-2 bg-surface-2 border border-border rounded-xl shadow-sm">
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
             <div>
               <Eyebrow>Monday.com</Eyebrow>
-              <h2 className="text-base font-semibold text-navy m-0 mt-0.5">Project Timeline</h2>
+              <h2 className="text-base font-semibold text-accent m-0 mt-0.5">Project Timeline</h2>
             </div>
             <span className="text-xs text-fg-2">
               Currently <strong style={{ color: phaseAccent(project.phase) }}>{project.phase}</strong>
@@ -484,23 +484,23 @@ function PhaseTimeline({ status, phase }: { status: ProjectStatus; phase: Projec
       {phases.map((p, i) => {
         const done = i < idx;
         const here = i === idx;
-        const color = done ? '#15803D' : here ? '#F68D2E' : '#CBD5E1';
+        const color = done ? 'var(--color-status-success-fg)' : here ? 'var(--color-orange)' : 'var(--color-slate-300, #CBD5E1)';
         return (
           <Fragment key={p}>
             <div className="flex-none text-center min-w-[100px]">
               <div
                 className="w-[30px] h-[30px] rounded-full mx-auto flex items-center justify-center"
                 style={{
-                  background: here ? '#F68D2E' : done ? '#15803D' : '#fff',
+                  background: here ? 'var(--color-orange)' : done ? 'var(--color-status-success-fg)' : 'var(--color-surface-2)',
                   border: `2px solid ${color}`,
-                  color: here || done ? '#fff' : '#CBD5E1',
+                  color: here || done ? '#fff' : 'var(--color-slate-300, #CBD5E1)',
                 }}
               >
                 {done ? <Check size={14} /> : <span className="text-xs font-bold">{i + 1}</span>}
               </div>
               <div
                 className="text-[11px] mt-1.5"
-                style={{ fontWeight: here ? 700 : 500, color: here ? 'var(--color-navy)' : 'var(--color-fg-2)' }}
+                style={{ fontWeight: here ? 700 : 500, color: here ? 'var(--color-accent)' : 'var(--color-fg-2)' }}
               >
                 {p}
               </div>
@@ -508,7 +508,7 @@ function PhaseTimeline({ status, phase }: { status: ProjectStatus; phase: Projec
             {i < phases.length - 1 && (
               <div
                 className="flex-1 h-0.5"
-                style={{ background: i < idx ? '#15803D' : '#E2E4E9', margin: '0 -4px 22px' }}
+                style={{ background: i < idx ? 'var(--color-status-success-fg)' : 'var(--color-border)', margin: '0 -4px 22px' }}
               />
             )}
           </Fragment>
@@ -527,11 +527,11 @@ import { Fragment } from 'react';
 
 function TeamCard({ ownerId }: { ownerId?: string }) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
         <div>
           <Eyebrow>Assigned</Eyebrow>
-          <h2 className="text-base font-semibold text-navy m-0 mt-0.5">Team</h2>
+          <h2 className="text-base font-semibold text-accent m-0 mt-0.5">Team</h2>
         </div>
         <Users size={16} className="text-fg-2" />
       </div>
@@ -584,13 +584,13 @@ function ToolGroupCard({ phase, description, items, onOpen }: {
   const accent = sectionAccent(phase);
   const disabled = !onOpen;
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       {/* Header — items-start + a 2-line min-height on the description keeps
           the eyebrow at the same y across all three cards even when the
           description is short enough to fit on one line. */}
       <div
         className="px-5 py-3.5 border-b border-border flex items-start gap-3"
-        style={{ background: `${accent}08` }}
+        style={{ background: `color-mix(in srgb, ${accent} 3%, transparent)` }}
       >
         <div className="w-2 h-[30px] rounded flex-shrink-0" style={{ background: accent }} />
         <div className="flex-1">
@@ -617,7 +617,7 @@ function ToolGroupCard({ phase, description, items, onOpen }: {
             <>
               <div
                 className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ background: `${accent}14`, color: accent }}
+                style={{ background: `color-mix(in srgb, ${accent} 8%, transparent)`, color: accent }}
               >
                 <Icon size={18} />
               </div>
@@ -625,7 +625,7 @@ function ToolGroupCard({ phase, description, items, onOpen }: {
                 <div className="text-sm font-semibold text-fg">{it.label}</div>
                 <div className="text-xs text-fg-2 mt-0.5">{it.sub}</div>
               </div>
-              <div className="text-lg font-bold text-navy font-mono">{it.value}</div>
+              <div className="text-lg font-bold text-accent font-mono">{it.value}</div>
               <ChevronRight size={14} className="text-fg-2" />
             </>
           );
@@ -856,15 +856,15 @@ function ProjectQuoteSection({ project, bomItems, changeOrders, onSync, onCsvImp
   const totalDisplay = project.value && project.value.trim() ? project.value : null;
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5.5 py-4 border-b border-border flex items-center justify-between gap-4 flex-wrap" style={{ paddingLeft: 22, paddingRight: 22 }}>
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[10px] bg-navy/[0.06] text-navy flex items-center justify-center">
+          <div className="w-11 h-11 rounded-[10px] bg-accent/[0.06] text-accent flex items-center justify-center">
             <Package size={22} />
           </div>
           <div>
             <Eyebrow>Bill of Materials</Eyebrow>
-            <h2 className="text-lg font-bold text-navy m-0 mt-0.5">Project Quote</h2>
+            <h2 className="text-lg font-bold text-accent m-0 mt-0.5">Project Quote</h2>
             <div className="text-xs text-fg-2 mt-0.5">
               {synced ? (
                 <>Synced from <strong className="text-fg">DTools</strong>
@@ -878,7 +878,7 @@ function ProjectQuoteSection({ project, bomItems, changeOrders, onSync, onCsvImp
           {bomItems.length > 0 && totalDisplay && (
             <div className="text-left pl-4 ml-1 border-l border-border">
               <div className="text-[10px] font-bold text-fg-2 tracking-[0.1em] uppercase">DTools Project Total</div>
-              <div className="text-2xl font-bold text-navy font-mono">{totalDisplay}</div>
+              <div className="text-2xl font-bold text-accent font-mono">{totalDisplay}</div>
             </div>
           )}
         </div>
@@ -908,10 +908,10 @@ function ProjectQuoteSection({ project, bomItems, changeOrders, onSync, onCsvImp
 
       {bomItems.length === 0 ? (
         <div className="px-6 py-14 text-center">
-          <div className="w-14 h-14 rounded-xl bg-navy/[0.06] text-navy flex items-center justify-center mx-auto mb-3.5">
+          <div className="w-14 h-14 rounded-xl bg-accent/[0.06] text-accent flex items-center justify-center mx-auto mb-3.5">
             <Package size={26} />
           </div>
-          <div className="text-base font-semibold text-navy">No bill of materials yet</div>
+          <div className="text-base font-semibold text-accent">No bill of materials yet</div>
           <div className="text-[13px] text-fg-2 max-w-[440px] mx-auto mt-1.5 mb-4">
             Pull line items directly from this project's DTools quote, or import a CSV. You can re-sync at any time to pick up changes.
           </div>
@@ -993,7 +993,7 @@ function QuoteTotalsFooter({ project, bomItems }: {
   const hasCost = equipCost > 0 || laborCost > 0;
 
   return (
-    <div className="border-t-2 border-border bg-navy/[0.03]" style={{ paddingLeft: 22, paddingRight: 22 }}>
+    <div className="border-t-2 border-border bg-accent/[0.03]" style={{ paddingLeft: 22, paddingRight: 22 }}>
       <table className="border-collapse ml-auto my-3" style={{ minWidth: 420 }}>
         <thead>
           <tr className="text-fg-2 text-[10px] font-semibold uppercase tracking-[0.05em]">
@@ -1025,10 +1025,10 @@ function QuoteTotalsFooter({ project, bomItems }: {
             </tr>
           )}
           <tr className="border-t border-border">
-            <td className="py-1.5 pr-6 font-bold text-navy">DTools Project Total</td>
-            {hasCost && <td className="py-1.5 pr-6 text-right font-mono font-bold text-navy">{fmtMoney(subtotalCost)}</td>}
-            <td className="py-1.5 pr-6 text-right font-mono font-bold text-navy text-base">{fmtMoney(grandTotal)}</td>
-            {hasCost && <td className="py-1.5 text-right font-mono font-bold text-navy">{gp(subtotalCost, subtotalPrice)}</td>}
+            <td className="py-1.5 pr-6 font-bold text-accent">DTools Project Total</td>
+            {hasCost && <td className="py-1.5 pr-6 text-right font-mono font-bold text-accent">{fmtMoney(subtotalCost)}</td>}
+            <td className="py-1.5 pr-6 text-right font-mono font-bold text-accent text-base">{fmtMoney(grandTotal)}</td>
+            {hasCost && <td className="py-1.5 text-right font-mono font-bold text-accent">{gp(subtotalCost, subtotalPrice)}</td>}
           </tr>
         </tbody>
       </table>
@@ -1090,9 +1090,9 @@ function ChangeOrderGroups({ changeOrders }: ChangeOrderGroupsProps) {
 
   return (
     <div>
-      <COGroup label="Approved" status="Approved" accent="#15803D" items={approved} />
+      <COGroup label="Approved" status="Approved" accent="var(--color-status-success-fg)" items={approved} />
       <COGroup label="Pending"  status="Pending"  accent="var(--color-orange)" items={pending} />
-      <COGroup label="Rejected" status="Rejected" accent="#9CA3AF" items={rejected} isLast />
+      <COGroup label="Rejected" status="Rejected" accent="var(--color-gray-400, #9CA3AF)" items={rejected} isLast />
     </div>
   );
 }
@@ -1162,15 +1162,15 @@ function CORow({ co, status }: CORowProps) {
   const muted = status === 'Rejected';
   const [showItems, setShowItems] = useState(false);
   const amountColor =
-    status === 'Approved' ? '#15803D' : status === 'Pending' ? 'var(--color-orange)' : 'var(--color-fg-2)';
+    status === 'Approved' ? 'var(--color-status-success-fg)' : status === 'Pending' ? 'var(--color-orange)' : 'var(--color-fg-2)';
 
   // Internal vs External chip — both sides modify the bottom line, so we
   // colour by category just for at-a-glance attribution: navy = Internal
   // (Instrata absorbed), orange = External (client/contract-facing).
   const isInternal = co.category === 'Internal';
-  const chipBg = isInternal ? 'rgba(34,50,110,0.08)' : 'rgba(246,141,46,0.10)';
-  const chipBorder = isInternal ? 'rgba(34,50,110,0.25)' : 'rgba(246,141,46,0.30)';
-  const chipColor = isInternal ? 'var(--color-navy)' : 'var(--color-orange-dark)';
+  const chipBg = isInternal ? 'color-mix(in srgb, var(--color-accent) 8%, transparent)' : 'color-mix(in srgb, var(--color-orange) 10%, transparent)';
+  const chipBorder = isInternal ? 'color-mix(in srgb, var(--color-accent) 25%, transparent)' : 'color-mix(in srgb, var(--color-orange) 30%, transparent)';
+  const chipColor = isInternal ? 'var(--color-accent)' : 'var(--color-orange-dark)';
 
   return (
     <div
@@ -1204,9 +1204,9 @@ function CORow({ co, status }: CORowProps) {
               style={{
                 padding: '2px 7px',
                 borderRadius: 4,
-                background: 'rgba(246,141,46,0.12)',
+                background: 'color-mix(in srgb, var(--color-orange) 12%, transparent)',
                 color: 'var(--color-orange)',
-                border: '1px solid rgba(246,141,46,0.3)',
+                border: '1px solid color-mix(in srgb, var(--color-orange) 30%, transparent)',
               }}
             >
               Not in contract
@@ -1225,7 +1225,7 @@ function CORow({ co, status }: CORowProps) {
           {co.items && co.items.length > 0 && (
             <button
               onClick={() => setShowItems((v) => !v)}
-              className="text-navy font-semibold hover:underline"
+              className="text-accent font-semibold hover:underline"
             >
               {showItems ? 'Hide' : 'Show'} {co.items.length} line item{co.items.length === 1 ? '' : 's'}
             </button>
@@ -1255,9 +1255,9 @@ function CORow({ co, status }: CORowProps) {
 // so the table visibly sums to the CO amount.
 function COItemsTable({ items, tax, amount }: { items: ChangeOrderItem[]; tax?: number; amount?: number }) {
   const typeStyle = (t: ChangeOrderItem['changeType']) => {
-    if (t === 'Added') return { color: '#15803D', bg: 'rgba(21,128,61,0.08)', label: 'Added' };
-    if (t === 'Removed') return { color: '#B91C1C', bg: 'rgba(185,28,28,0.08)', label: 'Removed' };
-    if (t === 'Adjusted') return { color: '#B45309', bg: 'rgba(180,83,9,0.08)', label: 'Adjusted' };
+    if (t === 'Added') return { color: 'var(--color-status-success-fg)', bg: 'rgba(21,128,61,0.08)', label: 'Added' };
+    if (t === 'Removed') return { color: 'var(--color-status-danger-fg)', bg: 'color-mix(in srgb, var(--color-status-danger-fg) 8%, transparent)', label: 'Removed' };
+    if (t === 'Adjusted') return { color: 'var(--color-amber-700, #B45309)', bg: 'rgba(180,83,9,0.08)', label: 'Adjusted' };
     return { color: 'var(--color-fg-2)', bg: 'rgba(0,0,0,0.04)', label: t };
   };
 
@@ -1265,7 +1265,7 @@ function COItemsTable({ items, tax, amount }: { items: ChangeOrderItem[]; tax?: 
     <div className="mt-2.5 border border-border rounded-lg overflow-hidden">
       <table className="w-full border-collapse text-[12.5px]">
         <thead>
-          <tr className="bg-navy/[0.04] text-fg-2 text-left">
+          <tr className="bg-accent/[0.04] text-fg-2 text-left">
             <th className="py-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ width: 80 }}></th>
             <th className="py-1.5 pr-3 text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ width: 40 }}>Qty</th>
             <th className="py-1.5 pr-3 text-[10px] font-semibold uppercase tracking-[0.05em]">Item</th>
@@ -1303,8 +1303,8 @@ function COItemsTable({ items, tax, amount }: { items: ChangeOrderItem[]; tax?: 
                   {it.description && <span className="text-fg-2"> — {it.description}</span>}
                   {it.location && (
                     <span
-                      className="ml-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-navy align-middle"
-                      style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(34,50,110,0.06)', border: '1px solid rgba(34,50,110,0.15)', whiteSpace: 'nowrap' }}
+                      className="ml-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-accent align-middle"
+                      style={{ padding: '1px 6px', borderRadius: 4, background: 'color-mix(in srgb, var(--color-accent) 6%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 15%, transparent)', whiteSpace: 'nowrap' }}
                     >
                       <MapPin size={9} /> {it.location}
                     </span>
@@ -1344,7 +1344,7 @@ function COItemsFooter({ items, tax, amount }: { items: ChangeOrderItem[]; tax?:
 
   return (
     <>
-      <tr className="border-t border-border bg-navy/[0.03]">
+      <tr className="border-t border-border bg-accent/[0.03]">
         <td className="py-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.05em] text-fg-2" colSpan={3}>
           {hasTax ? 'Subtotal (pre-tax)' : 'Subtotal'}
         </td>
@@ -1354,13 +1354,13 @@ function COItemsFooter({ items, tax, amount }: { items: ChangeOrderItem[]; tax?:
       </tr>
       {hasTax && (
         <>
-          <tr className="bg-navy/[0.03]">
+          <tr className="bg-accent/[0.03]">
             <td className="py-1 px-3 text-[10px] font-semibold uppercase tracking-[0.05em] text-fg-2" colSpan={5}>Tax</td>
             <td className="py-1 pr-3 text-right font-mono">{fmtSignedCents(tax)}</td>
           </tr>
-          <tr className="bg-navy/[0.03]">
-            <td className="py-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.05em] text-navy" colSpan={5}>CO Total</td>
-            <td className="py-1.5 pr-3 text-right font-mono font-bold text-navy">
+          <tr className="bg-accent/[0.03]">
+            <td className="py-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.05em] text-accent" colSpan={5}>CO Total</td>
+            <td className="py-1.5 pr-3 text-right font-mono font-bold text-accent">
               {fmtSignedCents(amount ?? r2(subtotal + tax))}
             </td>
           </tr>
@@ -1402,7 +1402,7 @@ function ContractValueSummary({ projectValue, changeOrders, publishedOn }: Contr
   return (
     <div
       className="border-t border-border"
-      style={{ padding: '22px 22px 24px', background: 'rgba(34,50,110,0.03)' }}
+      style={{ padding: '22px 22px 24px', background: 'color-mix(in srgb, var(--color-accent) 3%, transparent)' }}
     >
       <div className="text-[10px] font-bold text-fg-2 tracking-[0.15em] uppercase mb-4">
         Contract Value
@@ -1428,13 +1428,13 @@ function ContractValueSummary({ projectValue, changeOrders, publishedOn }: Contr
           style={{
             padding: '10px 14px',
             borderRadius: 8,
-            background: 'rgba(185,28,28,0.06)',
-            border: '1px solid rgba(185,28,28,0.25)',
+            background: 'color-mix(in srgb, var(--color-status-danger-fg) 6%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--color-status-danger-fg) 25%, transparent)',
           }}
         >
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: '#B91C1C' }}>
-              <span className="inline-block w-[7px] h-[7px] rounded-full" style={{ background: '#B91C1C' }} />
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: 'var(--color-status-danger-fg)' }}>
+              <span className="inline-block w-[7px] h-[7px] rounded-full" style={{ background: 'var(--color-status-danger-fg)' }} />
               Awaiting DTools Republish
             </span>
             <span className="text-[13px] text-fg">
@@ -1454,8 +1454,8 @@ function ContractValueSummary({ projectValue, changeOrders, publishedOn }: Contr
           style={{
             padding: '10px 14px',
             borderRadius: 8,
-            background: 'rgba(246,141,46,0.08)',
-            border: '1px solid rgba(246,141,46,0.28)',
+            background: 'color-mix(in srgb, var(--color-orange) 8%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--color-orange) 28%, transparent)',
           }}
         >
           <div className="flex items-center gap-2.5">
@@ -1486,7 +1486,7 @@ interface SummaryColProps {
 function SummaryCol({ eyebrow, value, tone }: SummaryColProps) {
   const isHero = tone === 'hero';
   const isApproved = tone === 'approved';
-  const color = isHero ? 'var(--color-navy)' : isApproved ? '#15803D' : 'var(--color-fg)';
+  const color = isHero ? 'var(--color-accent)' : isApproved ? 'var(--color-status-success-fg)' : 'var(--color-fg)';
   return (
     <div>
       <div className="text-[10px] font-bold text-fg-2 tracking-[0.12em] uppercase">{eyebrow}</div>
@@ -1563,7 +1563,7 @@ function BoMLocationTree({ bomItems, ghosts = [] }: { bomItems: BoMRow[]; ghosts
           <button
             onClick={() => setExpanded(new Set(allPaths))}
             disabled={allExpanded}
-            className="text-navy font-medium hover:underline disabled:opacity-40 disabled:no-underline"
+            className="text-accent font-medium hover:underline disabled:opacity-40 disabled:no-underline"
           >
             Expand all
           </button>
@@ -1571,7 +1571,7 @@ function BoMLocationTree({ bomItems, ghosts = [] }: { bomItems: BoMRow[]; ghosts
           <button
             onClick={() => setExpanded(new Set())}
             disabled={expanded.size === 0}
-            className="text-navy font-medium hover:underline disabled:opacity-40 disabled:no-underline"
+            className="text-accent font-medium hover:underline disabled:opacity-40 disabled:no-underline"
           >
             Collapse all
           </button>
@@ -1621,7 +1621,7 @@ function LocationBranch({ node, depth, expanded, onToggle }: LocationBranchProps
         <span className="text-fg-2 flex-shrink-0">
           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </span>
-        <span className="text-[13px] font-semibold text-navy flex-1 min-w-0 truncate">
+        <span className="text-[13px] font-semibold text-accent flex-1 min-w-0 truncate">
           {node.name}
         </span>
         <span className="text-[11px] text-fg-2 flex items-center gap-3 flex-shrink-0">
@@ -1633,7 +1633,7 @@ function LocationBranch({ node, depth, expanded, onToggle }: LocationBranchProps
             </span>
           )}
           {hasMoney && (
-            <span className="font-mono font-semibold text-navy">
+            <span className="font-mono font-semibold text-accent">
               {fmtMoney(subtotal.equip + subtotal.labor)}
             </span>
           )}
@@ -1644,10 +1644,10 @@ function LocationBranch({ node, depth, expanded, onToggle }: LocationBranchProps
         <>
           {/* Items physically present at THIS node (not in deeper sub-locations) */}
           {(node.items.length > 0 || node.ghosts.length > 0) && (
-            <div className="bg-white">
+            <div className="bg-surface-2">
               <table className="w-full border-collapse">
                 <thead>
-                  <tr className="bg-navy/[0.04] text-fg-2 text-left">
+                  <tr className="bg-accent/[0.04] text-fg-2 text-left">
                     <th className="py-1.5 text-[10px] font-semibold uppercase tracking-[0.05em]" style={{ paddingLeft: indent + 24, paddingRight: 22, width: 50 }}>Qty</th>
                     <th className="py-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] pr-5" style={{ width: 170 }}>Part #</th>
                     <th className="py-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] pr-5" style={{ width: 140 }}>Manufacturer</th>
@@ -1719,8 +1719,8 @@ function GhostItemRow({ ghost, indent }: { ghost: GhostEntry; indent: number }) 
   const equip = r2(it.qty * it.unitPrice);
   const laborDollars = isLabor ? r2(equip + it.laborPrice) : it.laborPrice;
 
-  const accent = awaitingRepublish ? '#15803D' : 'var(--color-orange)';
-  const tint = awaitingRepublish ? 'rgba(21,128,61,0.05)' : 'rgba(246,141,46,0.06)';
+  const accent = awaitingRepublish ? 'var(--color-status-success-fg)' : 'var(--color-orange)';
+  const tint = awaitingRepublish ? 'rgba(21,128,61,0.05)' : 'color-mix(in srgb, var(--color-orange) 6%, transparent)';
   const chipLabel = awaitingRepublish ? `${coNumber} · approved` : `${coNumber} · pending`;
   const strike = removed ? 'line-through' : 'none';
 
@@ -1736,9 +1736,9 @@ function GhostItemRow({ ghost, indent }: { ghost: GhostEntry; indent: number }) 
           style={{
             padding: '1px 6px',
             borderRadius: 4,
-            color: removed ? '#B91C1C' : accent,
-            background: removed ? 'rgba(185,28,28,0.08)' : tint,
-            border: `1px solid ${removed ? 'rgba(185,28,28,0.3)' : accent}33`,
+            color: removed ? 'var(--color-status-danger-fg)' : accent,
+            background: removed ? 'color-mix(in srgb, var(--color-status-danger-fg) 8%, transparent)' : tint,
+            border: `1px solid ${removed ? 'color-mix(in srgb, var(--color-status-danger-fg) 30%, transparent)' : `color-mix(in srgb, ${accent} 20%, transparent)`}`,
             whiteSpace: 'nowrap',
           }}
         >
@@ -1765,7 +1765,7 @@ function GhostItemRow({ ghost, indent }: { ghost: GhostEntry; indent: number }) 
 // =============================================================================
 
 function phaseAccent(phase: ProjectPhase): string {
-  return phase === 'Pre-Sales' ? '#0072CE' : '#F68D2E';
+  return phase === 'Pre-Sales' ? 'var(--color-blue)' : 'var(--color-orange)';
 }
 
 // Section accent extends phase accent to include the Operations section,
@@ -1813,7 +1813,7 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
     .slice(0, 3);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div
         className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3"
         style={{ background: '#22C55E08' }}
@@ -1824,8 +1824,8 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
             <div className="text-[10px] font-bold tracking-[0.15em] uppercase" style={{ color: '#22C55E' }}>
               Milestones
             </div>
-            <div className="text-sm font-semibold text-navy mt-0.5">
-              <strong style={{ color: '#15803D' }}>{complete}</strong> of {total} complete
+            <div className="text-sm font-semibold text-accent mt-0.5">
+              <strong style={{ color: 'var(--color-status-success-fg)' }}>{complete}</strong> of {total} complete
               {overdue > 0 && (
                 <span className="ml-2.5 inline-flex items-center gap-1 text-red-700 text-xs font-bold align-middle">
                   <Calendar size={11} /> {overdue} overdue
@@ -1835,7 +1835,7 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <div className="text-xl font-bold text-navy font-mono">{pct}%</div>
+          <div className="text-xl font-bold text-accent font-mono">{pct}%</div>
           <button onClick={onOpen} className="btn-secondary text-xs">Open Schedule</button>
         </div>
       </div>
@@ -1847,7 +1847,7 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
         <div>
           {upcoming.map((m, i) => {
             const status = computeMilestoneStatus(m);
-            const color = status === 'overdue' ? '#B91C1C' : status === 'at_risk' ? '#A16207' : '#4B5563';
+            const color = status === 'overdue' ? 'var(--color-status-danger-fg)' : status === 'at_risk' ? 'var(--color-status-warn-fg)' : 'var(--color-status-neutral-fg)';
             return (
               <div
                 key={m.id}
@@ -1855,7 +1855,7 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
               >
                 <div
                   className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ background: `${color}14`, color }}
+                  style={{ background: `color-mix(in srgb, ${color} 8%, transparent)`, color }}
                 >
                   <Calendar size={16} />
                 </div>

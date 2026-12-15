@@ -11,24 +11,24 @@ export interface PipelineTileSpec {
 // states (On Hold / Declined to Bid / Rebid) deliberately omitted so the bar
 // stays scannable — those projects are still visible in the table below.
 export const PRE_SALES_TILES: PipelineTileSpec[] = [
-  { key: 'Not Started', color: '#9CA3AF', bg: '#F3F4F6' },
-  { key: 'In Progress', color: '#E07A1A', bg: 'rgba(246,141,46,0.12)' },
-  { key: 'Review',      color: '#1D4ED8', bg: '#DBEAFE' },
-  { key: 'Follow Up',   color: '#A16207', bg: '#FEF9C3' },
-  { key: 'Won',         color: '#15803D', bg: '#DCFCE7' },
-  { key: 'Lost',        color: '#B91C1C', bg: '#FEE2E2' },
+  { key: 'Not Started', color: 'var(--color-gray-400, #9CA3AF)', bg: 'var(--color-status-neutral-bg)' },
+  { key: 'In Progress', color: 'var(--color-orange-dark)', bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
+  { key: 'Review',      color: 'var(--color-status-info-fg)', bg: 'var(--color-status-info-bg)' },
+  { key: 'Follow Up',   color: 'var(--color-status-warn-fg)', bg: 'var(--color-status-warn-bg)' },
+  { key: 'Won',         color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
+  { key: 'Lost',        color: 'var(--color-status-danger-fg)', bg: 'var(--color-status-danger-bg)' },
 ];
 
 // Post-sales bar: delivery pipeline. "Won" appears first because it's the
 // landing state from Monday's pre-sales → post-sales duplication automation
 // (≈ "just arrived, not yet started").
 export const POST_SALES_TILES: PipelineTileSpec[] = [
-  { key: 'Won',         color: '#15803D', bg: '#DCFCE7' },
-  { key: 'Not Started', color: '#9CA3AF', bg: '#F3F4F6' },
-  { key: 'In Progress', color: '#E07A1A', bg: 'rgba(246,141,46,0.12)' },
-  { key: 'Install',     color: '#0072CE', bg: 'rgba(0,114,206,0.12)' },
-  { key: 'Close Out',   color: '#22326E', bg: 'rgba(34,50,110,0.12)' },
-  { key: 'Completed',   color: '#15803D', bg: '#DCFCE7' },
+  { key: 'Won',         color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
+  { key: 'Not Started', color: 'var(--color-gray-400, #9CA3AF)', bg: 'var(--color-status-neutral-bg)' },
+  { key: 'In Progress', color: 'var(--color-orange-dark)', bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
+  { key: 'Install',     color: 'var(--color-blue)', bg: 'color-mix(in srgb, var(--color-blue) 12%, transparent)' },
+  { key: 'Close Out',   color: 'var(--color-accent)', bg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)' },
+  { key: 'Completed',   color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
 ];
 
 export function tilesForPhase(phase: ProjectPhase): PipelineTileSpec[] {
@@ -53,7 +53,7 @@ export function PipelineBar({
   tiles, counts, total, selected, onSelect, phaseView, onPhaseChange, eyebrow, footer,
 }: PipelineBarProps) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm p-1">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-1">
       <div className="flex items-center justify-between px-3 pt-2 pb-1.5">
         <div className="text-[11px] font-bold tracking-[0.08em] uppercase text-fg-2">
           {eyebrow ?? `${phaseView} pipeline`}
@@ -67,7 +67,7 @@ export function PipelineBar({
                 onClick={() => onPhaseChange(p)}
                 className={[
                   'px-2.5 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap',
-                  active ? 'bg-white shadow-sm text-navy' : 'text-fg-2 hover:text-navy',
+                  active ? 'bg-surface-2 shadow-sm text-accent' : 'text-fg-2 hover:text-accent',
                 ].join(' ')}
               >
                 {p}
@@ -83,12 +83,12 @@ export function PipelineBar({
         <PipelineTile
           active={selected === 'All'}
           onClick={() => onSelect('All')}
-          accent="var(--color-navy)"
-          accentBg="rgba(34,50,110,0.06)"
+          accent="var(--color-accent)"
+          accentBg="color-mix(in srgb, var(--color-accent) 6%, transparent)"
           label="All"
           value={total}
           tagline={`${phaseView.toLowerCase()} projects`}
-          dotColor="var(--color-navy)"
+          dotColor="var(--color-accent)"
         />
         {tiles.map((s) => {
           const count = counts.get(s.key) ?? 0;
@@ -164,7 +164,7 @@ function PipelineTile({
       </div>
       <div
         className="text-[26px] font-bold leading-none font-mono"
-        style={{ color: active && label !== 'All' ? 'var(--color-fg)' : (label === 'All' ? 'var(--color-navy)' : 'var(--color-fg)') }}
+        style={{ color: active && label !== 'All' ? 'var(--color-fg)' : (label === 'All' ? 'var(--color-accent)' : 'var(--color-fg)') }}
       >
         {value}
       </div>

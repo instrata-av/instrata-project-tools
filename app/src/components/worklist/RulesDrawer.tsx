@@ -44,13 +44,13 @@ export function RulesDrawer({ open, onClose, rules, loading, error, today, onNew
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Triage rules">
-      <button className="absolute inset-0 bg-navy/20 cursor-default" aria-label="Close" onClick={onClose} />
-      <div className="relative w-full max-w-[540px] h-full bg-white shadow-2xl flex flex-col">
+      <button className="absolute inset-0 bg-accent/20 cursor-default" aria-label="Close" onClick={onClose} />
+      <div className="relative w-full max-w-[540px] h-full bg-surface-2 shadow-2xl flex flex-col">
         <div className="px-5 pt-4 pb-3 border-b border-border">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-orange">Tune the morning run</div>
-              <div className="text-lg font-bold text-navy mt-0.5">
+              <div className="text-lg font-bold text-accent mt-0.5">
                 {loading ? 'Loading…' : `${all.length} rule${all.length === 1 ? '' : 's'}`}
               </div>
               <div className="text-xs text-fg-3 mt-0.5">
@@ -64,7 +64,7 @@ export function RulesDrawer({ open, onClose, rules, loading, error, today, onNew
               >
                 <Plus size={13} /> New rule
               </button>
-              <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-surface" aria-label="Close">
+              <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface" aria-label="Close">
                 <X size={18} />
               </button>
             </div>
@@ -131,12 +131,12 @@ function RuleLine({ rule, today, onEdit, onActive, onDelete }: {
               type="checkbox"
               checked={rule.active}
               onChange={() => onActive(rule.id, !rule.active)}
-              className="accent-navy"
+              className="accent-accent"
               aria-label={rule.active ? 'Rule is on' : 'Rule is off'}
             />
             On
           </label>
-          <button onClick={() => onEdit(rule)} className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-surface" aria-label="Edit rule">
+          <button onClick={() => onEdit(rule)} className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface" aria-label="Edit rule">
             <Pencil size={13} />
           </button>
           <button onClick={() => setConfirming(true)} className="p-1.5 rounded-md text-fg-3 hover:text-status-danger-fg hover:bg-surface" aria-label="Delete rule">

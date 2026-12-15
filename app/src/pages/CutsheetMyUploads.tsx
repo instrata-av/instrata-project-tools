@@ -27,10 +27,10 @@ interface MyUploadRow {
 }
 
 const STATUS_STYLES: Record<MyUploadRow['status'], { bg: string; fg: string; label: string; Icon: typeof Clock }> = {
-  pending:   { bg: 'rgba(246,141,46,0.12)', fg: '#E07A1A', label: 'Awaiting review', Icon: Clock },
-  approved:  { bg: '#DCFCE7',               fg: '#15803D', label: 'Approved',        Icon: Check },
-  rejected:  { bg: '#FEE2E2',               fg: '#B91C1C', label: 'Rejected',        Icon: XIcon },
-  duplicate: { bg: '#F3F4F6',               fg: '#4B5563', label: 'Duplicate',       Icon: Copy },
+  pending:   { bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)', fg: 'var(--color-orange-dark)', label: 'Awaiting review', Icon: Clock },
+  approved:  { bg: 'var(--color-status-success-bg)',               fg: 'var(--color-status-success-fg)', label: 'Approved',        Icon: Check },
+  rejected:  { bg: 'var(--color-status-danger-bg)',               fg: 'var(--color-status-danger-fg)', label: 'Rejected',        Icon: XIcon },
+  duplicate: { bg: 'var(--color-status-neutral-bg)',               fg: 'var(--color-status-neutral-fg)', label: 'Duplicate',       Icon: Copy },
 };
 
 export function CutsheetMyUploadsPage() {
@@ -126,7 +126,7 @@ export function CutsheetMyUploadsSection({ showPageHeader = false }: CutsheetMyU
         </div>
       )}
 
-      <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
         {loading && items.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-16 text-fg-2 text-sm">
             <Loader2 size={16} className="animate-spin" /> Loading…
@@ -165,8 +165,8 @@ export function CutsheetMyUploadsSection({ showPageHeader = false }: CutsheetMyU
                       <div
                         className="mt-2 text-[12px] rounded-md px-3 py-2"
                         style={{
-                          background: row.status === 'rejected' ? '#FEE2E2' : '#F3F4F6',
-                          color: row.status === 'rejected' ? '#B91C1C' : '#4B5563',
+                          background: row.status === 'rejected' ? 'var(--color-status-danger-bg)' : 'var(--color-status-neutral-bg)',
+                          color: row.status === 'rejected' ? 'var(--color-status-danger-fg)' : 'var(--color-status-neutral-fg)',
                         }}
                       >
                         <strong className="font-semibold">Reviewer note:</strong> {row.review_notes}

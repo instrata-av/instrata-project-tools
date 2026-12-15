@@ -100,7 +100,7 @@ export function SettingsTab({ sources, defaultRadius, worker, bc, flash, onChang
           <div className="space-y-2 mb-2">
             {sources.map((s) => (
               <label key={s.id} className="flex items-center gap-2.5 text-[13px] cursor-pointer">
-                <input type="checkbox" className="accent-navy" checked={!!enabled[s.id]} onChange={(e) => setEnabled({ ...enabled, [s.id]: e.target.checked })} />
+                <input type="checkbox" className="accent-accent" checked={!!enabled[s.id]} onChange={(e) => setEnabled({ ...enabled, [s.id]: e.target.checked })} />
                 <span className="font-semibold text-fg">{SOURCE_LABEL[s.id] ?? s.name}</span>
                 <span className="text-fg-3 text-xs">({s.kind})</span>
               </label>

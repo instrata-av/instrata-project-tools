@@ -288,7 +288,7 @@ export function CutsheetReviewPage() {
 
       <div className="grid grid-cols-[360px_1fr] gap-5 min-h-[600px]">
         {/* Left rail — pending list */}
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <Eyebrow>Pending Queue</Eyebrow>
             <span className="text-xs text-fg-2">{items.length}</span>
@@ -311,7 +311,7 @@ export function CutsheetReviewPage() {
                     key={item.id}
                     onClick={() => { setSelectedId(item.id); setActionError(null); }}
                     className={`w-full text-left px-4 py-3 border-b border-border-soft transition-colors ${
-                      active ? 'bg-navy/[0.06]' : 'hover:bg-surface/60'
+                      active ? 'bg-accent/[0.06]' : 'hover:bg-surface/60'
                     }`}
                   >
                     <div className="text-sm font-semibold text-fg truncate">
@@ -334,7 +334,7 @@ export function CutsheetReviewPage() {
         </div>
 
         {/* Right pane — preview + actions */}
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
           {!selected ? (
             <div className="flex-1 flex items-center justify-center text-fg-2 text-sm">
               Select a pending cutsheet to review.
@@ -344,7 +344,7 @@ export function CutsheetReviewPage() {
               <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <Eyebrow>Reviewing</Eyebrow>
-                  <div className="text-base font-semibold text-navy mt-0.5 truncate">
+                  <div className="text-base font-semibold text-accent mt-0.5 truncate">
                     {selected.original_filename ?? selected.sharepoint_path.split('/').pop()}
                   </div>
                   <div className="text-xs text-fg-2 mt-1">

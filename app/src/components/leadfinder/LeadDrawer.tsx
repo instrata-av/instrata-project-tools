@@ -33,22 +33,22 @@ export function LeadDrawer({ id, onClose, onChanged, worker }: {
         <div>
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
             {detail?.score && <LanePill lane={detail.score.lane} />}
-            {detail?.score && <span className="text-[13px] font-semibold text-navy">Score {detail.score.score}</span>}
+            {detail?.score && <span className="text-[13px] font-semibold text-accent">Score {detail.score.score}</span>}
             <Chip>{SOURCE_LABEL[opp.source_id] ?? opp.source_id}</Chip>
             {opp.source_status && <Chip tone="navy">{BB_LABEL[opp.source_status] ?? opp.source_status}</Chip>}
           </div>
-          <h2 className="text-lg font-bold text-navy leading-snug m-0">{opp.title}</h2>
+          <h2 className="text-lg font-bold text-accent leading-snug m-0">{opp.title}</h2>
           <div className="text-[13px] text-fg-2 mt-1">
             {opp.agency_name || '—'} · due <span className="font-semibold text-fg">{fmtDateTime(opp.response_due_at)}</span>
           </div>
           <div className="flex gap-3 mt-2 text-[13px]">
             {opp.url && (
-              <a href={opp.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-navy hover:text-orange-dark">
+              <a href={opp.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:text-orange-dark">
                 <ExternalLink size={13} /> {opp.source_id === 'buildingconnected' ? 'Open in Bid Board' : 'Open listing'}
               </a>
             )}
             {opp.documents_url && (
-              <a href={opp.documents_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-navy hover:text-orange-dark">
+              <a href={opp.documents_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:text-orange-dark">
                 <FileText size={13} /> Source documents
               </a>
             )}
@@ -79,7 +79,7 @@ function DrawerBody({ detail, reload, onChanged, worker }: {
           <SectionTitle>Documents &amp; triage</SectionTitle>
           <p className="text-[13px] text-fg-2 m-0">
             Bid documents and triage are switched off for now; they come back when the Lead Finder worker moves to
-            the company server. Use {opp.url ? <a href={opp.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-navy hover:text-orange-dark">{opp.source_id === 'buildingconnected' ? 'Open in Bid Board' : 'Open listing'}</a> : 'the source listing'} for the package.
+            the company server. Use {opp.url ? <a href={opp.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-orange-dark">{opp.source_id === 'buildingconnected' ? 'Open in Bid Board' : 'Open listing'}</a> : 'the source listing'} for the package.
           </p>
         </>
       ) : (
@@ -144,7 +144,7 @@ function DrawerBody({ detail, reload, onChanged, worker }: {
         ['Contact', opp.contact_name || opp.contact_email || opp.contact_phone ? (
           <>
             {opp.contact_name || '—'}
-            {opp.contact_email && <div><a className="text-navy hover:text-orange-dark" href={`mailto:${opp.contact_email}`}>{opp.contact_email}</a></div>}
+            {opp.contact_email && <div><a className="text-accent hover:text-orange-dark" href={`mailto:${opp.contact_email}`}>{opp.contact_email}</a></div>}
             {opp.contact_phone && <div>{opp.contact_phone}</div>}
           </>
         ) : '—'],
@@ -182,7 +182,7 @@ function DrawerBody({ detail, reload, onChanged, worker }: {
       <MiniTable head={['Posted', 'Title', 'Due', 'Status']} rows={detail.history.map((h) => [
         fmtDate(h.posted_at),
         <>
-          {h.url ? <a href={h.url} target="_blank" rel="noopener noreferrer" className="text-navy hover:text-orange-dark">{h.title}</a> : h.title}
+          {h.url ? <a href={h.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-orange-dark">{h.title}</a> : h.title}
           {h.id === opp.id && <span className="ml-1.5"><Chip>this</Chip></span>}
           {h.source_id === 'buildingconnected' && (
             <div className="text-[11px] text-fg-3">{h.agency_name || '—'} · {h.extra?.trade || 'no trade'} · {BB_LABEL[h.source_status] ?? h.source_status ?? ''}</div>
@@ -197,7 +197,7 @@ function DrawerBody({ detail, reload, onChanged, worker }: {
           <SectionTitle>Same bid from other sources</SectionTitle>
           <ul className="m-0 pl-5 text-[13px] space-y-1">
             {detail.duplicates.map((d) => (
-              <li key={d.id}>{SOURCE_LABEL[d.source_id] ?? d.source_id}: <a className="text-navy hover:text-orange-dark" href={d.url} target="_blank" rel="noopener noreferrer">{d.title}</a></li>
+              <li key={d.id}>{SOURCE_LABEL[d.source_id] ?? d.source_id}: <a className="text-accent hover:text-orange-dark" href={d.url} target="_blank" rel="noopener noreferrer">{d.title}</a></li>
             ))}
           </ul>
         </>
@@ -267,7 +267,7 @@ function ReviewBox({ detail, onSaved, documentsOn }: { detail: LeadDetail; onSav
   return (
     <div className="mt-5 bg-surface/60 border border-border rounded-xl p-4">
       <div className="flex items-center gap-3 flex-wrap">
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-navy">Review</span>
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent">Review</span>
         <ReviewSelect value={status} onChange={setStatus} />
         {detail.review?.reviewed_at && <span className="text-xs text-fg-3">last saved {fmtDateTime(detail.review.reviewed_at)}</span>}
       </div>
@@ -383,7 +383,7 @@ function DocumentsSection({ detail, reload, workerUrl }: { detail: LeadDetail; r
       {opp.source_id === 'buildingconnected' && (
         <p className="text-[13px] text-fg-2 mb-3 mt-0">
           BuildingConnected has no API for invite files, so this step is by hand:{' '}
-          {opp.url ? <a href={opp.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-navy hover:text-orange-dark">Open in Bid Board</a> : 'open it in Bid Board'}
+          {opp.url ? <a href={opp.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-orange-dark">Open in Bid Board</a> : 'open it in Bid Board'}
           {' '}→ <strong>Files</strong> → <strong>Download all</strong>, then drop the zip below. It's unpacked automatically.
         </p>
       )}
@@ -393,18 +393,18 @@ function DocumentsSection({ detail, reload, workerUrl }: { detail: LeadDetail; r
         onDragLeave={() => setDrag(false)}
         onDrop={(e: DragEvent) => { e.preventDefault(); setDrag(false); void addFiles(e.dataTransfer.files); }}
         onClick={() => fileInput.current?.click()}
-        className={`flex flex-col items-center justify-center gap-1 border-2 border-dashed rounded-xl px-4 py-5 cursor-pointer transition-colors text-center ${drag ? 'border-orange bg-orange/[0.05]' : 'border-border hover:border-navy/40 bg-white'}`}
+        className={`flex flex-col items-center justify-center gap-1 border-2 border-dashed rounded-xl px-4 py-5 cursor-pointer transition-colors text-center ${drag ? 'border-orange bg-orange/[0.05]' : 'border-border hover:border-accent/40 bg-surface-2'}`}
       >
         <input ref={fileInput} type="file" multiple hidden aria-label="Add bid documents"
           onChange={(e: ChangeEvent<HTMLInputElement>) => e.target.files && void addFiles(e.target.files)} />
         {uploading ? (
-          <span className="inline-flex items-center gap-2 text-[13px] text-navy"><Spinner size={14} /> Uploading {uploading.total} file{uploading.total === 1 ? '' : 's'}… {uploading.pct}%</span>
+          <span className="inline-flex items-center gap-2 text-[13px] text-accent"><Spinner size={14} /> Uploading {uploading.total} file{uploading.total === 1 ? '' : 's'}… {uploading.pct}%</span>
         ) : fileJob ? (
           <JobLine job={fileJob} label={fileJob.kind === 'rescan' ? 'Rescanning' : 'Filing and unpacking the upload'} />
         ) : (
           <>
             <Upload size={18} className="text-fg-3" />
-            <span className="text-[13px]"><strong className="text-navy">Drop files or a zip here</strong> <span className="text-fg-3">or click to choose</span></span>
+            <span className="text-[13px]"><strong className="text-accent">Drop files or a zip here</strong> <span className="text-fg-3">or click to choose</span></span>
           </>
         )}
       </div>
@@ -417,7 +417,7 @@ function DocumentsSection({ detail, reload, workerUrl }: { detail: LeadDetail; r
             <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
             {visible.length} file{visible.length === 1 ? '' : 's'}
             {zips.length > 0 && ` (from ${zips.length} unpacked zip${zips.length === 1 ? '' : 's'})`}
-            <button onClick={(e) => { e.preventDefault(); void run('rescan'); }} className="ml-3 inline-flex items-center gap-1 text-xs font-semibold text-navy hover:text-orange-dark" title="Unpack any zips that weren't unpacked yet">
+            <button onClick={(e) => { e.preventDefault(); void run('rescan'); }} className="ml-3 inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-orange-dark" title="Unpack any zips that weren't unpacked yet">
               <FolderSync size={12} /> Rescan
             </button>
           </summary>
@@ -425,7 +425,7 @@ function DocumentsSection({ detail, reload, workerUrl }: { detail: LeadDetail; r
             {visible.map((d) => (
               <div key={d.id} className="flex items-center gap-2.5 px-3 py-1.5 text-[13px]">
                 {d.is_zip ? <FileArchive size={14} className="text-fg-3 flex-shrink-0" /> : <FileText size={14} className="text-fg-3 flex-shrink-0" />}
-                <button onClick={() => void open(d)} className="text-left text-navy hover:text-orange-dark truncate flex-1" title={d.path}>{d.path}</button>
+                <button onClick={() => void open(d)} className="text-left text-accent hover:text-orange-dark truncate flex-1" title={d.path}>{d.path}</button>
                 <span className="text-xs text-fg-3 font-mono flex-shrink-0">{fmtBytes(d.size)}</span>
               </div>
             ))}
@@ -467,7 +467,7 @@ function TriageSection({ detail, worker }: { detail: LeadDetail; worker: WorkerS
         <div className="text-[13px] text-fg-2">
           <JobLine job={job} label={`Triage running${job.progress?.stage ? `: ${job.progress.stage}` : ''}`} />
           <div className="text-xs text-fg-3 mt-1">Usually 5–20 minutes. You can close this panel.
-            {job.progress?.session_id && <> <a className="text-navy hover:text-orange-dark" href={`https://platform.claude.com/workspaces/default/sessions/${job.progress.session_id}`} target="_blank" rel="noopener noreferrer">Watch in the Claude Console</a></>}
+            {job.progress?.session_id && <> <a className="text-accent hover:text-orange-dark" href={`https://platform.claude.com/workspaces/default/sessions/${job.progress.session_id}`} target="_blank" rel="noopener noreferrer">Watch in the Claude Console</a></>}
           </div>
         </div>
       ) : worker && !worker.triage_configured ? (
@@ -480,7 +480,7 @@ function TriageSection({ detail, worker }: { detail: LeadDetail; worker: WorkerS
           <span className="text-xs text-fg-3">Runs the av-triage skill on these {count} files; capped at ${budget.toFixed(0)}.</span>
           {needsNda && (
             <label className="flex items-start gap-2 text-[13px] text-fg-2 w-full cursor-pointer">
-              <input type="checkbox" className="mt-0.5 accent-navy" checked={nda} onChange={(e) => setNda(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 accent-accent" checked={nda} onChange={(e) => setNda(e.target.checked)} />
               <span><ShieldAlert size={13} className="inline text-status-warn-fg mr-1" />This invite has an NDA. I've checked it allows sending the documents to Anthropic.</span>
             </label>
           )}
@@ -500,7 +500,7 @@ function TriageSection({ detail, worker }: { detail: LeadDetail; worker: WorkerS
                     <RatingChip rating={r.rating} />
                     {r.tier && <Chip tone="navy">{r.tier}</Chip>}
                     {r.estimate && <strong className="text-[13px] text-fg">{r.estimate}</strong>}
-                    {r.report_md && <button className="text-[13px] font-semibold text-navy hover:text-orange-dark ml-auto" onClick={() => setReport(r)}>Read report</button>}
+                    {r.report_md && <button className="text-[13px] font-semibold text-accent hover:text-orange-dark ml-auto" onClick={() => setReport(r)}>Read report</button>}
                   </>
                 ) : r.status === 'running' || r.status === 'uploading' ? (
                   <Chip tone="info">running</Chip>
@@ -512,7 +512,7 @@ function TriageSection({ detail, worker }: { detail: LeadDetail; worker: WorkerS
               {r.summary && <div className="text-[13px] text-fg-2 whitespace-pre-wrap mt-1.5">{r.summary}</div>}
               <div className="text-[11px] text-fg-3 mt-1.5">
                 {fmtDateTime(r.started_at)} · {r.files ?? '?'} files{r.cost_usd != null && ` · $${Number(r.cost_usd).toFixed(2)}`}
-                {r.session_id && <> · <a className="text-navy hover:text-orange-dark" href={`https://platform.claude.com/workspaces/default/sessions/${r.session_id}`} target="_blank" rel="noopener noreferrer">session</a></>}
+                {r.session_id && <> · <a className="text-accent hover:text-orange-dark" href={`https://platform.claude.com/workspaces/default/sessions/${r.session_id}`} target="_blank" rel="noopener noreferrer">session</a></>}
               </div>
             </div>
           ))}

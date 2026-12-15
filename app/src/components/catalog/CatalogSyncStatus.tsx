@@ -127,7 +127,7 @@ export function CatalogSyncStatus() {
       </div>
 
       {/* Import Action */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="rounded-lg border border-slate-200 bg-surface-2 p-4">
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-slate-700">Import D-Tools CSV Export</p>
@@ -216,7 +216,7 @@ function StatCard({
   small?: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 flex items-start gap-3">
+    <div className="rounded-lg border border-slate-200 bg-surface-2 px-4 py-3 flex items-start gap-3">
       <div className="mt-0.5 shrink-0">{icon}</div>
       <div className="min-w-0">
         <p className="text-xs text-slate-500">{label}</p>

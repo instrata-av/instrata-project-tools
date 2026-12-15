@@ -26,7 +26,7 @@ const SOURCE_LABEL: Record<WorkItemSource, string> = {
 
 const KIND_STYLE: Record<WorkItem['kind'], string> = {
   respond: 'text-blue border-blue/30',
-  do: 'text-navy border-navy/25',
+  do: 'text-accent border-accent/25',
   decide: 'text-orange-dark border-orange/40',
   question: 'text-violet-700 border-violet-300',
 };
@@ -68,7 +68,7 @@ export function WorkItemRow({
         onClick={() => onStatus(item.id, isDone ? 'open' : 'done')}
         className={[
           'mt-0.5 w-[18px] h-[18px] rounded-md border flex items-center justify-center flex-shrink-0 transition-colors',
-          isDone ? 'bg-status-success-fg border-status-success-fg text-white' : 'border-gray-300 hover:border-navy',
+          isDone ? 'bg-status-success-fg border-status-success-fg text-white' : 'border-gray-300 hover:border-accent',
         ].join(' ')}
         title={isDone ? 'Mark not done' : 'Mark done'}
         aria-label={isDone ? 'Mark not done' : 'Mark done'}
@@ -183,7 +183,7 @@ export function WorkItemRow({
               href={item.link}
               target="_blank"
               rel="noreferrer"
-              className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-white"
+              className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface-2"
               title={`Open in ${SOURCE_LABEL[item.source]}`}
               aria-label={`Open in ${SOURCE_LABEL[item.source]}`}
             >
@@ -200,7 +200,7 @@ function IconButton({ title, onClick, children }: { title: string; onClick: () =
   return (
     <button
       onClick={onClick}
-      className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-white"
+      className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface-2"
       title={title}
       aria-label={title}
     >

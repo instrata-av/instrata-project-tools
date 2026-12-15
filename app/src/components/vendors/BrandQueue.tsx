@@ -75,7 +75,7 @@ export function BrandQueue({ connection, list, onChanged }: {
     }
   };
 
-  if (!brands) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!brands) return <Loader2 size={16} className="animate-spin text-accent" />;
   const totalNew = brands.reduce((s, b) => s + b.new_count, 0);
 
   return (
@@ -115,7 +115,7 @@ export function BrandQueue({ connection, list, onChanged }: {
         {manufacturers.map((m) => <option key={m.manufacturer} value={m.manufacturer}>{m.products.toLocaleString()} products</option>)}
       </datalist>
 
-      <div className="overflow-x-auto bg-white border border-border rounded-lg">
+      <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg">
         <table className="w-full text-xs">
           <thead className="bg-gray-50"><tr>
             <th className={th} /><th className={th}>Brand</th><th className={`${th} text-right`}>New</th>
@@ -131,7 +131,7 @@ export function BrandQueue({ connection, list, onChanged }: {
                   <tr className="border-t border-border align-top">
                     <td className={td}>
                       {b.new_count > 0 && (
-                        <button onClick={() => setOpen(open === b.brand_key ? null : b.brand_key)} className="text-text-secondary hover:text-navy" title="Preview">
+                        <button onClick={() => setOpen(open === b.brand_key ? null : b.brand_key)} className="text-text-secondary hover:text-accent" title="Preview">
                           {open === b.brand_key ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>
                       )}
@@ -212,7 +212,7 @@ function BrandPreview({ list, brand, disabled, onAdd }: {
   const allCats = [...new Set((rows ?? []).map(catOf))].sort();
 
   if (error) return <p className="text-xs text-red-700">{error}</p>;
-  if (!rows) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!rows) return <Loader2 size={16} className="animate-spin text-accent" />;
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
@@ -226,7 +226,7 @@ function BrandPreview({ list, brand, disabled, onAdd }: {
                 if (next.has(cat)) next.delete(cat); else next.add(cat);
                 return next.size === allCats.length ? null : next;
               })}
-              className={`text-[11px] rounded-full px-2 py-0.5 border ${on ? 'bg-navy text-white border-navy' : 'bg-white border-border text-text-secondary'}`}>
+              className={`text-[11px] rounded-full px-2 py-0.5 border ${on ? 'bg-navy text-white border-accent' : 'bg-surface-2 border-border text-text-secondary'}`}>
               {cat} ({rows.filter((r) => catOf(r) === cat).length})
             </button>
           );
@@ -236,7 +236,7 @@ function BrandPreview({ list, brand, disabled, onAdd }: {
           Add selected ({chosen.length.toLocaleString()})
         </button>
       </div>
-      <div className="overflow-x-auto bg-white border border-border rounded-lg max-h-[420px]">
+      <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg max-h-[420px]">
         <table className="w-full text-xs">
           <thead className="bg-gray-50 sticky top-0"><tr>
             <th className={th}>

@@ -66,8 +66,8 @@ export function ProductsPage() {
               className={[
                 'flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors',
                 isActive
-                  ? 'border-orange text-navy'
-                  : 'border-transparent text-fg-2 hover:text-navy',
+                  ? 'border-orange text-accent'
+                  : 'border-transparent text-fg-2 hover:text-accent',
               ].join(' ')}
             >
               <Icon size={15} />
@@ -109,10 +109,10 @@ function ProductCatalogSection() {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-border rounded-xl shadow-sm p-6">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-6">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="min-w-0 flex-1">
-            <div className="text-base font-semibold text-navy">Product Catalog</div>
+            <div className="text-base font-semibold text-accent">Product Catalog</div>
             <p className="text-xs text-fg-2 mt-0.5">
               Reference list of products used for bid leveling, auto-review, and submittal lookups.
               Import from CSV or Excel; existing items (matched by manufacturer + model) are updated automatically.
@@ -120,7 +120,7 @@ function ProductCatalogSection() {
           </div>
           <div className="text-right flex-shrink-0">
             <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-fg-2">Catalog size</div>
-            <div className="text-lg font-bold text-navy mt-0.5">
+            <div className="text-lg font-bold text-accent mt-0.5">
               {catalogCount === null ? (
                 <Loader2 size={16} className="animate-spin inline text-fg-2" />
               ) : (
@@ -226,7 +226,7 @@ function VendorPricingTable({ productId }: { productId: string }) {
   }, [productId]);
 
   if (error) return <p className="text-xs text-red-600">Couldn't load vendor pricing: {error}</p>;
-  if (!rows) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!rows) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (rows.length === 0) return <p className="text-xs text-text-secondary">No per-vendor pricing on file for this product.</p>;
 
   const lowest = rows.find(r => r.effective_cost !== null)?.effective_cost ?? null;
@@ -255,7 +255,7 @@ function VendorPricingTable({ productId }: { productId: string }) {
               <td className="px-2 py-1 font-medium text-text-primary whitespace-nowrap">
                 {v.vendor}
                 {v.is_preferred && (
-                  <span className="ml-1.5 text-[10px] font-semibold text-navy bg-navy/10 rounded px-1 py-0.5">Preferred</span>
+                  <span className="ml-1.5 text-[10px] font-semibold text-accent bg-accent/10 rounded px-1 py-0.5">Preferred</span>
                 )}
                 {isLowest && (
                   <span className="ml-1.5 text-[10px] font-semibold text-green-700 bg-green-50 rounded px-1 py-0.5">Lowest</span>
@@ -361,7 +361,7 @@ function CatalogBrowser() {
   const showingTo = Math.min((page + 1) * CATALOG_PAGE_SIZE, total);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm p-5">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-5">
       <div className="relative mb-4">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary/50" />
         <input
@@ -369,13 +369,13 @@ function CatalogBrowser() {
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Search by manufacturer, model, or description…"
-          className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-lg bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+          className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-lg bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
         />
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
-          <Loader2 size={24} className="animate-spin text-navy" />
+          <Loader2 size={24} className="animate-spin text-accent" />
         </div>
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-text-secondary">
@@ -435,7 +435,7 @@ function CatalogBrowser() {
                       <td className="px-3 py-2 text-text-secondary whitespace-nowrap">
                         {row.preferred_vendor || '—'}
                         {(row.vendor_count ?? 0) > 1 && (
-                          <span className="ml-1 text-[10px] font-semibold text-navy bg-navy/10 rounded px-1 py-0.5">
+                          <span className="ml-1 text-[10px] font-semibold text-accent bg-accent/10 rounded px-1 py-0.5">
                             +{(row.vendor_count ?? 0) - 1}
                           </span>
                         )}

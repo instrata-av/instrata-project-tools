@@ -198,7 +198,7 @@ export function DtoolsReviewNotesPanel({
 
   if (!linked) {
     return (
-      <section className="bg-white rounded-xl border border-border shadow-sm p-5 mb-5">
+      <section className="bg-surface-2 rounded-xl border border-border shadow-sm p-5 mb-5">
         <h2 className="text-sm font-semibold text-text-primary">D-Tools Catalog Check</h2>
         <p className="text-sm text-text-secondary mt-1">
           This project isn't linked to a D-Tools project yet. Link it and run a D-Tools sync to check pricing.
@@ -208,7 +208,7 @@ export function DtoolsReviewNotesPanel({
   }
 
   return (
-    <section className="bg-white rounded-xl border border-border shadow-sm mb-5">
+    <section className="bg-surface-2 rounded-xl border border-border shadow-sm mb-5">
       {/* Header */}
       <div className="p-5 border-b border-border flex items-start justify-between gap-4 flex-wrap">
         <div>
@@ -264,7 +264,7 @@ export function DtoolsReviewNotesPanel({
         </div>
       )}
       {sendMsg && (
-        <div className="mx-5 mt-4 flex items-center gap-2 text-sm text-navy bg-navy/5 border border-navy/10 rounded-lg px-4 py-2">
+        <div className="mx-5 mt-4 flex items-center gap-2 text-sm text-accent bg-accent/5 border border-accent/10 rounded-lg px-4 py-2">
           <CheckCircle2 size={15} /> {sendMsg}
         </div>
       )}
@@ -410,14 +410,14 @@ function CheckProgress({
   const current = active ? progress[active.key]?.detail : doneCount === 0 ? 'Starting…' : null;
 
   return (
-    <div className={`mx-5 mt-4 rounded-lg border border-navy/10 bg-navy/[0.03] ${compact ? 'px-4 py-3' : 'px-5 py-5'}`}>
+    <div className={`mx-5 mt-4 rounded-lg border border-accent/10 bg-accent/[0.03] ${compact ? 'px-4 py-3' : 'px-5 py-5'}`}>
       <div className="flex items-center justify-between text-xs mb-2">
-        <span className="font-medium text-navy flex items-center gap-1.5">
+        <span className="font-medium text-accent flex items-center gap-1.5">
           <Loader2 size={13} className="animate-spin" /> {current ?? 'Finishing up…'}
         </span>
         <span className="text-text-secondary tabular-nums">{(elapsed / 1000).toFixed(1)}s</span>
       </div>
-      <div className="h-2 bg-white border border-border rounded-full overflow-hidden">
+      <div className="h-2 bg-surface-2 border border-border rounded-full overflow-hidden">
         <div className="h-full bg-orange transition-all duration-300 ease-out" style={{ width: `${pct}%` }} />
       </div>
       {!compact && (
@@ -427,7 +427,7 @@ function CheckProgress({
             return (
               <li key={s.key} className="flex items-center gap-2 text-sm">
                 {e?.status === 'done' ? <CheckCircle2 size={15} className="text-green-600 shrink-0" />
-                  : e?.status === 'start' ? <Loader2 size={15} className="animate-spin text-navy shrink-0" />
+                  : e?.status === 'start' ? <Loader2 size={15} className="animate-spin text-accent shrink-0" />
                     : <Circle size={15} className="text-border shrink-0" />}
                 <span className={e ? 'text-text-primary' : 'text-text-secondary'}>{s.label}</span>
                 {e?.status === 'done' && (
@@ -653,7 +653,7 @@ function LineCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason (optional), e.g. Extron ~5% under catalog, registered?"
-            className="flex-1 min-w-[220px] text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy/20"
+            className="flex-1 min-w-[220px] text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
           {reason.trim() !== (input?.confirm_reason ?? '') && (
             <button onClick={saveReason} disabled={busy} className="text-xs px-2.5 py-1 bg-navy text-white rounded hover:bg-navy/90 disabled:opacity-50">
@@ -676,19 +676,19 @@ function LineCard({
             onChange={(e) => setPrice(e.target.value)}
             placeholder="0.00"
             inputMode="decimal"
-            className="w-28 text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy/20"
+            className="w-28 text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
           <input
             value={source}
             onChange={(e) => setSource(e.target.value)}
             placeholder="Source (vendor or quote #)"
-            className="flex-1 min-w-[160px] text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy/20"
+            className="flex-1 min-w-[160px] text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-navy/20"
+            className="text-xs border border-border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
           <button onClick={savePrice} disabled={busy} className="text-xs px-2.5 py-1 bg-navy text-white rounded hover:bg-navy/90 disabled:opacity-50">
             {hasReviewedPrice ? 'Update' : 'Save'}

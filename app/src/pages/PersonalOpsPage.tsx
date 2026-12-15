@@ -68,7 +68,7 @@ export function PersonalOpsPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <div className="flex items-center gap-3">
-            <Mail size={22} className="text-navy" />
+            <Mail size={22} className="text-accent" />
             <h1 className="text-xl font-semibold text-primary">Personal Ops</h1>
           </div>
           <p className="text-sm text-secondary mt-1">
@@ -87,14 +87,14 @@ export function PersonalOpsPage() {
               <button
                 onClick={() => fetchEmails(activeSession)}
                 disabled={isLoadingEmails}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary bg-white border border-border rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary bg-surface-2 border border-border rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
               >
                 <RefreshCw size={13} className={isLoadingEmails ? 'animate-spin' : ''} />
                 Refresh
               </button>
               <button
                 onClick={disconnectEmail}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-500 bg-white border border-border rounded-lg hover:bg-red-50 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-500 bg-surface-2 border border-border rounded-lg hover:bg-red-50 transition-colors"
                 title="Disconnect email"
               >
                 <Unlink size={13} />

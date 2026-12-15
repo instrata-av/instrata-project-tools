@@ -14,13 +14,13 @@ export function RunLogTab({ runs, loading }: { runs: RunRow[]; loading: boolean 
   if (loading) return <div className="flex justify-center py-16"><Spinner size={22} className="text-orange" /></div>;
   if (!runs.length) {
     return (
-      <div className="bg-white border border-border rounded-xl shadow-sm">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
         <EmptyState icon={<History size={40} />} title="No runs yet" description="Start one on the Run tab, or wait for the daily run." />
       </div>
     );
   }
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-x-auto">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-x-auto">
       <table className="w-full min-w-[1000px] text-[13px]">
         <thead className="bg-navy text-white text-left text-[11px]">
           <tr>

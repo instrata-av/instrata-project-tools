@@ -10,7 +10,7 @@ export function DToolsSyncDot({ project, size = 8 }: { project: Pick<Project, 'd
       style={{
         width: size,
         height: size,
-        background: linked ? '#15803D' : '#DC2626',
+        background: linked ? 'var(--color-status-success-fg)' : '#DC2626',
         boxShadow: `0 0 0 2px ${linked ? 'rgba(21,128,61,0.15)' : 'rgba(220,38,38,0.15)'}`,
       }}
       title={linked ? 'Linked to DTools' : 'Not linked to DTools'}

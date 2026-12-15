@@ -49,11 +49,11 @@ export function CalendarView({ items, showStarts, onSelect }: {
   const monthItems = items.filter((i) => i.dueDate && parseISO(i.dueDate).getMonth() === month.getMonth() && parseISO(i.dueDate).getFullYear() === month.getFullYear());
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3 border-b border-border">
         <div className="flex items-center gap-2">
           <button className="p-1.5 rounded-md hover:bg-surface text-fg-2" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
-          <div className="text-base font-semibold text-navy w-[170px] text-center">
+          <div className="text-base font-semibold text-accent w-[170px] text-center">
             {month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </div>
           <button className="p-1.5 rounded-md hover:bg-surface text-fg-2" onClick={() => shift(1)} aria-label="Next month"><ChevronRight size={16} /></button>
@@ -123,7 +123,7 @@ function DayCell({ iso, inMonth, isToday, entries, lastCol, onSelect }: {
               title={`${kind === 'start' ? 'Starts: ' : ''}${item.title} · ${s.label}${overdue ? ' · overdue' : ''}`}
               className="text-left text-[11px] leading-tight px-1.5 py-1 rounded truncate font-medium hover:brightness-95"
               style={kind === 'start'
-                ? { border: `1px dashed ${s.bar}`, color: s.fg, background: 'white' }
+                ? { border: `1px dashed ${s.bar}`, color: s.fg, background: 'var(--color-surface-2)' }
                 : { background: s.bg, color: s.fg, boxShadow: overdue ? 'inset 3px 0 0 #EF4444' : `inset 3px 0 0 ${s.bar}` }}
             >
               {item.kind === 'milestone' && kind === 'due' ? '◆ ' : kind === 'start' ? '▸ ' : ''}{item.title}
@@ -131,7 +131,7 @@ function DayCell({ iso, inMonth, isToday, entries, lastCol, onSelect }: {
           );
         })}
         {hidden > 0 && (
-          <button className="text-[11px] text-navy font-semibold text-left px-1.5" onClick={() => setExpanded(true)}>
+          <button className="text-[11px] text-accent font-semibold text-left px-1.5" onClick={() => setExpanded(true)}>
             +{hidden} more
           </button>
         )}

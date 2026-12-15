@@ -10,40 +10,40 @@ import {
 
 // bg / fg pairs, inline so Tailwind purging can't drop dynamic classes.
 const ROOM_STATUS_COLORS: Record<RoomStatus, [string, string]> = {
-  pending:   ['#F3F4F6', '#4B5563'],
-  clean:     ['#DCFCE7', '#15803D'],
-  noted:     ['#FEF9C3', '#A16207'],
-  escalated: ['#FEE2E2', '#B91C1C'],
-  resolved:  ['rgba(34,50,110,0.1)', '#22326E'],
-  authored:  ['rgba(0,114,206,0.1)', '#0072CE'],
+  pending:   ['var(--color-status-neutral-bg)', 'var(--color-status-neutral-fg)'],
+  clean:     ['var(--color-status-success-bg)', 'var(--color-status-success-fg)'],
+  noted:     ['var(--color-status-warn-bg)', 'var(--color-status-warn-fg)'],
+  escalated: ['var(--color-status-danger-bg)', 'var(--color-status-danger-fg)'],
+  resolved:  ['color-mix(in srgb, var(--color-accent) 10%, transparent)', 'var(--color-accent)'],
+  authored:  ['color-mix(in srgb, var(--color-blue) 10%, transparent)', 'var(--color-blue)'],
 };
 
 const WIKI_STATUS_COLORS: Record<WikiStatus, [string, string]> = {
-  draft:           ['#F3F4F6', '#4B5563'],
-  in_progress:     ['rgba(246,141,46,0.1)', '#E07A1A'],
-  awaiting_review: ['#FEE2E2', '#B91C1C'],
-  reviewed:        ['#DBEAFE', '#1D4ED8'],
-  final:           ['#DCFCE7', '#15803D'],
+  draft:           ['var(--color-status-neutral-bg)', 'var(--color-status-neutral-fg)'],
+  in_progress:     ['color-mix(in srgb, var(--color-orange) 10%, transparent)', 'var(--color-orange-dark)'],
+  awaiting_review: ['var(--color-status-danger-bg)', 'var(--color-status-danger-fg)'],
+  reviewed:        ['var(--color-status-info-bg)', 'var(--color-status-info-fg)'],
+  final:           ['var(--color-status-success-bg)', 'var(--color-status-success-fg)'],
 };
 
 const SEVERITY_COLORS: Record<QuestionSeverity, [string, string]> = {
-  functional_conflict:   ['#FEE2E2', '#B91C1C'],
-  estimating_escalation: ['#FEF9C3', '#A16207'],
+  functional_conflict:   ['var(--color-status-danger-bg)', 'var(--color-status-danger-fg)'],
+  estimating_escalation: ['var(--color-status-warn-bg)', 'var(--color-status-warn-fg)'],
 };
 
 const QUESTION_STATUS_COLORS: Record<QuestionStatus, [string, string]> = {
-  open:      ['#DBEAFE', '#1D4ED8'],
-  answered:  ['rgba(34,50,110,0.1)', '#22326E'],
-  resolved:  ['#DCFCE7', '#15803D'],
-  withdrawn: ['#F9FAFB', '#9CA3AF'],
+  open:      ['var(--color-status-info-bg)', 'var(--color-status-info-fg)'],
+  answered:  ['color-mix(in srgb, var(--color-accent) 10%, transparent)', 'var(--color-accent)'],
+  resolved:  ['var(--color-status-success-bg)', 'var(--color-status-success-fg)'],
+  withdrawn: ['var(--color-gray-50, #F9FAFB)', 'var(--color-gray-400, #9CA3AF)'],
 };
 
 const DECISION_KIND_COLORS: Record<DecisionKind, [string, string]> = {
-  validated:          ['#DCFCE7', '#15803D'],
-  deviation_accepted: ['#FEF9C3', '#A16207'],
-  assumption:         ['#FEE2E2', '#B91C1C'],
-  rationale:          ['rgba(34,50,110,0.1)', '#22326E'],
-  escalation_outcome: ['#DBEAFE', '#1D4ED8'],
+  validated:          ['var(--color-status-success-bg)', 'var(--color-status-success-fg)'],
+  deviation_accepted: ['var(--color-status-warn-bg)', 'var(--color-status-warn-fg)'],
+  assumption:         ['var(--color-status-danger-bg)', 'var(--color-status-danger-fg)'],
+  rationale:          ['color-mix(in srgb, var(--color-accent) 10%, transparent)', 'var(--color-accent)'],
+  escalation_outcome: ['var(--color-status-info-bg)', 'var(--color-status-info-fg)'],
 };
 
 function Chip({ colors, children, title }: { colors: [string, string]; children: ReactNode; title?: string }) {
@@ -168,7 +168,7 @@ export function MarkdownText({ text, className = '' }: { text: string | null | u
     if (h) {
       flushPara(); flushList();
       const level = h[1].length;
-      const cls = level === 1 ? 'text-base font-bold text-navy' : level === 2 ? 'text-[15px] font-semibold text-navy' : 'text-sm font-semibold text-fg';
+      const cls = level === 1 ? 'text-base font-bold text-accent' : level === 2 ? 'text-[15px] font-semibold text-accent' : 'text-sm font-semibold text-fg';
       blocks.push(<div key={`h${blocks.length}`} className={`${cls} mt-1`}>{inline(h[2], `h${blocks.length}`)}</div>);
       continue;
     }

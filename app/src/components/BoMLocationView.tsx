@@ -189,7 +189,7 @@ function EquipmentTable({
               </td>
               <td className="px-3 py-2 font-mono text-text-secondary">{entry.item.model}</td>
               <td className="px-3 py-2 text-text-secondary hidden lg:table-cell">{entry.item.description || '\u2014'}</td>
-              <td className="px-3 py-2 text-center font-semibold text-navy">{entry.qty}</td>
+              <td className="px-3 py-2 text-center font-semibold text-accent">{entry.qty}</td>
               <td className="px-3 py-2 text-right text-text-secondary">{fmtUnit(entry.item.unitCost ?? 0)}</td>
               <td className="px-3 py-2 text-right font-medium">{fmt(extCost)}</td>
               <td className="px-3 py-2 text-right text-text-secondary">{fmtUnit(entry.item.unitPrice ?? 0)}</td>
@@ -322,18 +322,18 @@ function LocationNodeView({
         {/* Location header */}
         <div
           className={`px-4 py-2.5 cursor-pointer ${
-            hasChildren ? 'bg-navy/10' : 'bg-navy/5'
+            hasChildren ? 'bg-accent/10' : 'bg-accent/5'
           }`}
           onClick={hasContent ? () => setExpanded(!expanded) : undefined}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {hasContent ? (
-                expanded ? <ChevronDown size={14} className="text-navy" /> : <ChevronRight size={14} className="text-navy" />
+                expanded ? <ChevronDown size={14} className="text-accent" /> : <ChevronRight size={14} className="text-accent" />
               ) : (
-                <MapPin size={14} className="text-navy" />
+                <MapPin size={14} className="text-accent" />
               )}
-              <span className={`text-sm font-semibold text-navy ${hasChildren ? 'text-base' : ''}`}>
+              <span className={`text-sm font-semibold text-accent ${hasChildren ? 'text-base' : ''}`}>
                 {node.name}
               </span>
               <span className="text-xs text-text-secondary font-medium">
@@ -477,10 +477,10 @@ export function BoMLocationView({ items, onRemove, showCutsheet }: BoMLocationVi
       {/* Unassigned items */}
       {(unassigned.length > 0 || unassignedLabor.length > 0) && (
         <div className="border border-border rounded-lg overflow-hidden">
-          <div className="bg-navy/5 px-4 py-2.5 flex items-center justify-between">
+          <div className="bg-accent/5 px-4 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <MapPin size={14} className="text-navy" />
-              <span className="text-sm font-semibold text-navy">Unassigned</span>
+              <MapPin size={14} className="text-accent" />
+              <span className="text-sm font-semibold text-accent">Unassigned</span>
             </div>
             <span className="text-xs text-text-secondary font-medium">
               {unassigned.length + unassignedLabor.length} {(unassigned.length + unassignedLabor.length) === 1 ? 'item' : 'items'}
@@ -498,8 +498,8 @@ export function BoMLocationView({ items, onRemove, showCutsheet }: BoMLocationVi
       {/* Project totals footer */}
       {(totalCost > 0 || totalPrice > 0) ? (
         <div className="bg-surface rounded-lg border border-border overflow-hidden">
-          <div className="px-4 py-3 bg-navy/5 border-b border-border">
-            <span className="text-sm font-semibold text-navy">Project Totals</span>
+          <div className="px-4 py-3 bg-accent/5 border-b border-border">
+            <span className="text-sm font-semibold text-accent">Project Totals</span>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-4 text-sm">
             {/* Equipment */}
@@ -545,12 +545,12 @@ export function BoMLocationView({ items, onRemove, showCutsheet }: BoMLocationVi
             {/* Total Cost */}
             <div>
               <div className="text-xs text-text-secondary uppercase tracking-wider mb-1">Total Cost</div>
-              <div className="text-xl font-bold text-navy">{fmt(totalCost)}</div>
+              <div className="text-xl font-bold text-accent">{fmt(totalCost)}</div>
             </div>
             {/* Total Price */}
             <div>
               <div className="text-xs text-text-secondary uppercase tracking-wider mb-1">Total Price</div>
-              <div className="text-xl font-bold text-navy">{fmt(totalPrice)}</div>
+              <div className="text-xl font-bold text-accent">{fmt(totalPrice)}</div>
               <div className="flex items-baseline gap-1 mt-0.5">
                 <span className="text-xs text-text-secondary">Margin:</span>
                 <span className={`text-sm font-bold ${marginClass(totalPrice, totalCost)}`}>
@@ -567,7 +567,7 @@ export function BoMLocationView({ items, onRemove, showCutsheet }: BoMLocationVi
             {items.length === 1 ? 'item' : 'items'}
           </span>
           <span className="text-text-secondary">
-            Total quantity: <span className="font-semibold text-navy">{items.reduce((sum, i) => sum + i.qty, 0)}</span>
+            Total quantity: <span className="font-semibold text-accent">{items.reduce((sum, i) => sum + i.qty, 0)}</span>
           </span>
         </div>
       )}

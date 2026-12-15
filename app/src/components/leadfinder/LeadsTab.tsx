@@ -96,14 +96,14 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
       {/* Summary tiles */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
         <Tile label="Leads" value={stats.total} onClick={() => setFilters({ review: '' })} />
-        <Tile label="Direct AV" value={stats.direct} accent="#15803D" />
-        <Tile label="Pursue" value={stats.pursue} accent="#E07A1A" onClick={() => setFilters({ review: filters.review === 'pursue' ? '' : 'pursue' })} active={filters.review === 'pursue'} />
-        <Tile label="New since last run" value={stats.fresh} accent="#0072CE" onClick={() => setFilters({ changed: filters.changed === 'new' ? '' : 'new' })} active={filters.changed === 'new'} />
+        <Tile label="Direct AV" value={stats.direct} accent="var(--color-status-success-fg)" />
+        <Tile label="Pursue" value={stats.pursue} accent="var(--color-orange-dark)" onClick={() => setFilters({ review: filters.review === 'pursue' ? '' : 'pursue' })} active={filters.review === 'pursue'} />
+        <Tile label="New since last run" value={stats.fresh} accent="var(--color-blue)" onClick={() => setFilters({ changed: filters.changed === 'new' ? '' : 'new' })} active={filters.changed === 'new'} />
         <Tile label="Est. value" value={stats.valued ? fmtMoney(stats.value) : '—'} hint={stats.valued ? `${stats.valued} with a value` : undefined} />
       </div>
 
       {/* Filter bar */}
-      <div className="bg-white border border-border rounded-xl shadow-sm px-4 py-3 mb-4">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm px-4 py-3 mb-4">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
@@ -123,7 +123,7 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
               return (
                 <button key={l} type="button"
                   onClick={() => setFilters({ lanes: on ? filters.lanes.filter((x) => x !== l) : [...filters.lanes, l] })}
-                  className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors ${on ? 'bg-navy text-white border-navy' : 'bg-white text-fg-2 border-border hover:border-navy hover:text-navy'}`}>
+                  className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors ${on ? 'bg-navy text-white border-accent' : 'bg-surface-2 text-fg-2 border-border hover:border-accent hover:text-accent'}`}>
                   {LANE_LABEL[l]}
                 </button>
               );
@@ -140,11 +140,11 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
             {sources.map((s) => <option key={s.id} value={s.id}>{SOURCE_LABEL[s.id] ?? s.name}</option>)}
           </select>
           <button type="button" onClick={() => setMore((m) => !m)}
-            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg ${more ? 'bg-navy/[0.08] text-navy' : 'text-fg-2 hover:text-navy'}`}>
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg ${more ? 'bg-accent/[0.08] text-accent' : 'text-fg-2 hover:text-accent'}`}>
             <SlidersHorizontal size={13} /> More filters
           </button>
           {nonDefault && (
-            <button type="button" onClick={reset} className="inline-flex items-center gap-1 text-xs font-semibold text-navy bg-navy/[0.06] hover:bg-navy/10 px-2.5 py-1.5 rounded-md">
+            <button type="button" onClick={reset} className="inline-flex items-center gap-1 text-xs font-semibold text-accent bg-accent/[0.06] hover:bg-accent/10 px-2.5 py-1.5 rounded-md">
               <RotateCcw size={12} /> Reset
             </button>
           )}
@@ -185,11 +185,11 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
               </select>
             </Field>
             <label className="flex items-center gap-2 text-[13px] text-fg-2 self-end pb-2.5 cursor-pointer">
-              <input type="checkbox" checked={filters.in_range_only} onChange={(e) => setFilters({ in_range_only: e.target.checked })} className="accent-navy" />
+              <input type="checkbox" checked={filters.in_range_only} onChange={(e) => setFilters({ in_range_only: e.target.checked })} className="accent-accent" />
               In range only
             </label>
             <label className="flex items-center gap-2 text-[13px] text-fg-2 self-end pb-2.5 cursor-pointer">
-              <input type="checkbox" checked={filters.location_unknown} onChange={(e) => setFilters({ location_unknown: e.target.checked })} className="accent-navy" />
+              <input type="checkbox" checked={filters.location_unknown} onChange={(e) => setFilters({ location_unknown: e.target.checked })} className="accent-accent" />
               Include location unknown
             </label>
           </div>
@@ -198,16 +198,16 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
 
       {/* Toolbar */}
       <div className="flex items-center gap-3 mb-3 flex-wrap">
-        <div className="inline-flex bg-white border border-border rounded-lg p-0.5">
+        <div className="inline-flex bg-surface-2 border border-border rounded-lg p-0.5">
           {([['table', Table2, 'Table'], ['map', MapIcon, 'Map']] as const).map(([v, Icon, label]) => (
             <button key={v} onClick={() => setView(v)}
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md ${view === v ? 'bg-navy text-white' : 'text-fg-2 hover:text-navy'}`}>
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md ${view === v ? 'bg-navy text-white' : 'text-fg-2 hover:text-accent'}`}>
               <Icon size={13} /> {label}
             </button>
           ))}
         </div>
         <span className="text-[13px] text-fg-2">
-          <strong className="text-navy">{rows.length.toLocaleString()}</strong> lead{rows.length === 1 ? '' : 's'}
+          <strong className="text-accent">{rows.length.toLocaleString()}</strong> lead{rows.length === 1 ? '' : 's'}
           {data?.last_run && <> · New/Updated relative to the run of {fmtDateTime(data.last_run.started_at)}</>}
         </span>
         {loading && <Spinner size={14} className="text-orange" />}
@@ -224,12 +224,12 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
         <>
           <LeadsMap rows={rows} offices={offices} selectedOfficeId={filters.office_id} onOpen={onOpen} />
           <p className="text-xs text-fg-3 mt-2">
-            Pins by lane: <span style={{ color: '#15803D' }}>●</span> Direct AV <span style={{ color: '#E07A1A' }}>●</span> Likely AV scope <span style={{ color: '#8B8BA6' }}>●</span> None.
+            Pins by lane: <span style={{ color: 'var(--color-status-success-fg)' }}>●</span> Direct AV <span style={{ color: 'var(--color-orange-dark)' }}>●</span> Likely AV scope <span style={{ color: '#8B8BA6' }}>●</span> None.
             Circles show each office's radius. {rows.filter((r) => r.lat == null).length} unlocated lead(s) aren't on the map.
           </p>
         </>
       ) : (
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-x-auto">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-x-auto">
           {!loading && rows.length === 0 ? (
             <EmptyState
               icon={<Radar size={40} />}
@@ -260,7 +260,7 @@ export function LeadsTab({ offices, sources, onOpen, refreshKey = 0 }: {
           )}
           {rows.length > shown && (
             <div className="px-5 py-3 border-t border-border-soft text-center">
-              <button className="text-[13px] font-semibold text-navy hover:text-orange-dark" onClick={() => setShown((n) => n + PAGE)}>
+              <button className="text-[13px] font-semibold text-accent hover:text-orange-dark" onClick={() => setShown((n) => n + PAGE)}>
                 Show {Math.min(PAGE, rows.length - shown)} more of {rows.length - shown} remaining
               </button>
             </div>
@@ -285,14 +285,14 @@ function LeadTableRow({ r, zebra, onOpen, onReview }: {
     <tr onClick={() => onOpen(r.id)}
       className={`cursor-pointer transition-colors border-t border-border-soft align-top ${zebra ? 'bg-surface/30 hover:bg-surface/60' : 'hover:bg-surface/60'}`}>
       <td className="px-4 py-3 whitespace-nowrap"><LanePill lane={r.lane} /></td>
-      <td className="px-4 py-3 text-right font-mono text-[13px] text-navy font-semibold">{r.score}</td>
+      <td className="px-4 py-3 text-right font-mono text-[13px] text-accent font-semibold">{r.score}</td>
       <td className="px-4 py-3 max-w-[420px]">
         <div className="flex items-start gap-2">
           <span className="text-sm font-semibold text-fg leading-snug">{r.title}</span>
           {r.badge && <Chip tone={r.badge === 'New' ? 'info' : 'warn'}>{r.badge}</Chip>}
           {r.url && (
             <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-              className="text-fg-3 hover:text-navy mt-0.5 flex-shrink-0" title="Open listing">
+              className="text-fg-3 hover:text-accent mt-0.5 flex-shrink-0" title="Open listing">
               <ExternalLink size={13} />
             </a>
           )}
@@ -340,9 +340,9 @@ function Tile({ label, value, accent, hint, onClick, active }: {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag onClick={onClick}
-      className={`text-left bg-white border rounded-xl px-4 py-3 shadow-sm ${active ? 'border-navy ring-2 ring-navy/10' : 'border-border'} ${onClick ? 'hover:border-navy transition-colors cursor-pointer' : ''}`}>
+      className={`text-left bg-surface-2 border rounded-xl px-4 py-3 shadow-sm ${active ? 'border-accent ring-2 ring-accent/10' : 'border-border'} ${onClick ? 'hover:border-accent transition-colors cursor-pointer' : ''}`}>
       <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">{label}</div>
-      <div className="text-2xl font-bold tabular-nums mt-0.5" style={{ color: accent ?? 'var(--color-navy)' }}>
+      <div className="text-2xl font-bold tabular-nums mt-0.5" style={{ color: accent ?? 'var(--color-accent)' }}>
         {typeof value === 'number' ? value.toLocaleString() : value}
       </div>
       {hint && <div className="text-[11px] text-fg-3">{hint}</div>}

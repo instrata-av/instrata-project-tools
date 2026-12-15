@@ -35,7 +35,7 @@ export function SubmittalList() {
       </div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-[22px] font-bold text-navy m-0">Submittals</h2>
+          <h2 className="text-[22px] font-bold text-accent m-0">Submittals</h2>
           <p className="text-[13px] text-fg-2 mt-1 m-0">Equipment data review and approval packages.</p>
         </div>
         <button onClick={() => setShowNew(true)} className="btn-orange"><Plus size={16} /> New Submittal</button>
@@ -49,7 +49,7 @@ export function SubmittalList() {
           action={<button onClick={() => setShowNew(true)} className="btn-primary"><Plus size={16} /> Create Submittal</button>}
         />
       ) : (
-        <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="bg-navy text-white text-left">

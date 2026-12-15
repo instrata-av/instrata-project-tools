@@ -48,7 +48,7 @@ export function ProjectNew() {
   return (
     <div className="p-8 max-w-2xl">
       <div className="flex items-start justify-between mb-6 gap-4">
-        <h1 className="text-2xl font-bold text-navy">New Project</h1>
+        <h1 className="text-2xl font-bold text-accent">New Project</h1>
         {isSupabaseConfigured() && (
           <button
             type="button"
@@ -60,7 +60,7 @@ export function ProjectNew() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-border shadow-sm p-6 space-y-5">
+      <form onSubmit={handleSubmit} className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 space-y-5">
         <Field label="Project Name" required>
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required className="input" placeholder="e.g. One Vanderbilt - Level 60 AV Buildout" />
         </Field>

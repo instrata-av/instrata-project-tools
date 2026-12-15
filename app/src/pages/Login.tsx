@@ -55,7 +55,7 @@ export function Login() {
         </div>
 
         {/* Card */}
-        <div className="rounded-xl bg-white p-8 shadow-lg">
+        <div className="rounded-xl bg-surface-2 p-8 shadow-lg">
           <h1 className="mb-6 text-center text-xl font-semibold text-text-primary">
             Sign In
           </h1>

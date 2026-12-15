@@ -98,7 +98,7 @@ export function ProjectActivityPanel({ projectId }: { projectId: string }) {
         eyebrow="Only you see this"
         title="Your My Day"
         action={
-          <Link to="/my-day" className="flex items-center gap-1 text-xs font-medium text-navy hover:underline">
+          <Link to="/my-day" className="flex items-center gap-1 text-xs font-medium text-accent hover:underline">
             Open My Day <ArrowRight size={12} />
           </Link>
         }

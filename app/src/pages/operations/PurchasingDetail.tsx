@@ -24,12 +24,12 @@ import type {
 import { formatWarehouseAddress } from '../../types';
 
 const STATUS_BADGE: Record<PurchasingDisplayStatus, { bg: string; fg: string; label: string }> = {
-  draft:                { bg: '#F3F4F6', fg: '#4B5563', label: 'Draft' },
-  pending_approval:     { bg: '#FEF3C7', fg: '#A16207', label: 'Pending Approval' },
-  approved_to_order:    { bg: '#DBEAFE', fg: '#1D4ED8', label: 'Approved to Order' },
-  ordered:              { bg: 'rgba(0,114,206,0.12)', fg: '#0072CE', label: 'Ordered' },
-  received:             { bg: '#DCFCE7', fg: '#15803D', label: 'Received' },
-  reverted_after_order: { bg: '#FEE2E2', fg: '#B91C1C', label: '⚠ Approval Reverted' },
+  draft:                { bg: 'var(--color-status-neutral-bg)', fg: 'var(--color-status-neutral-fg)', label: 'Draft' },
+  pending_approval:     { bg: 'var(--color-status-warn-bg)', fg: 'var(--color-status-warn-fg)', label: 'Pending Approval' },
+  approved_to_order:    { bg: 'var(--color-status-info-bg)', fg: 'var(--color-status-info-fg)', label: 'Approved to Order' },
+  ordered:              { bg: 'color-mix(in srgb, var(--color-blue) 12%, transparent)', fg: 'var(--color-blue)', label: 'Ordered' },
+  received:             { bg: 'var(--color-status-success-bg)', fg: 'var(--color-status-success-fg)', label: 'Received' },
+  reverted_after_order: { bg: 'var(--color-status-danger-bg)', fg: 'var(--color-status-danger-fg)', label: '⚠ Approval Reverted' },
 };
 
 const PURCHASE_STATUS_OPTIONS: { value: PurchaseStatus; label: string }[] = [
@@ -120,14 +120,14 @@ export function PurchasingDetailPage() {
 
       <button
         onClick={() => navigate(`/projects/${projectId}/purchasing`)}
-        className="flex items-center gap-1 text-sm text-fg-2 hover:text-navy mb-4 transition-colors"
+        className="flex items-center gap-1 text-sm text-fg-2 hover:text-accent mb-4 transition-colors"
       >
         <ArrowLeft size={14} /> Back to Purchasing
       </button>
 
       <div className="flex items-end justify-between mb-5 gap-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-bold text-navy m-0 truncate">{module.title || 'Untitled Module'}</h2>
+          <h2 className="text-2xl font-bold text-accent m-0 truncate">{module.title || 'Untitled Module'}</h2>
           <p className="text-sm text-fg-2 mt-1 m-0">
             {linkedSubs.length === 0
               ? 'No submittals linked. Add at least one to populate items.'
@@ -145,9 +145,9 @@ export function PurchasingDetailPage() {
           {linkedSubs.map((s) => (
             <div
               key={s.id}
-              className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-border text-[12px]"
+              className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-surface-2 border border-border text-[12px]"
             >
-              <span className="font-semibold text-navy">{s.title}</span>
+              <span className="font-semibold text-accent">{s.title}</span>
               <span className="text-fg-2">·</span>
               <span className={`font-medium ${s.status === 'Approved' ? 'text-green-700' : s.status === 'Draft' ? 'text-fg-2' : s.status === 'Revise & Resubmit' ? 'text-amber-700' : 'text-blue-700'}`}>
                 {s.status}
@@ -192,11 +192,11 @@ export function PurchasingDetailPage() {
 
       {/* Body */}
       {groups.length === 0 ? (
-        <div className="bg-white border border-border rounded-xl px-6 py-14 text-center shadow-sm">
+        <div className="bg-surface-2 border border-border rounded-xl px-6 py-14 text-center shadow-sm">
           <div className="text-border mb-3.5 flex justify-center">
             <Package size={44} />
           </div>
-          <div className="text-base font-semibold text-navy">No items to purchase yet</div>
+          <div className="text-base font-semibold text-accent">No items to purchase yet</div>
           <div className="text-[13px] text-fg-2 mt-1.5 max-w-[460px] mx-auto">
             {linkedSubs.length === 0
               ? 'Add a submittal to bring items into this purchasing module.'
@@ -234,10 +234,10 @@ export function PurchasingDetailPage() {
               <button
                 key={s.id}
                 onClick={() => handleLink(s.id)}
-                className="w-full text-left flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-white hover:bg-surface/50"
+                className="w-full text-left flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-surface-2 hover:bg-surface/50"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-navy truncate">{s.title}</div>
+                  <div className="text-sm font-semibold text-accent truncate">{s.title}</div>
                   <div className="text-xs text-fg-2 mt-0.5">{s.revision} · {s.items.length} items · {s.status}</div>
                 </div>
                 <Plus size={14} className="text-fg-2" />
@@ -277,14 +277,14 @@ function ManufacturerSection({
   const itemBySubmittalItemId = new Map(itemsForModule.map((p) => [p.submittalItemId, p]));
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div
         className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-4 flex-wrap"
         style={{ background: '#22C55E08' }}
       >
         <div>
           <div className="text-[10px] font-bold tracking-[0.15em] uppercase text-fg-2">Manufacturer</div>
-          <div className="text-base font-semibold text-navy mt-0.5">{manufacturer}</div>
+          <div className="text-base font-semibold text-accent mt-0.5">{manufacturer}</div>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
           <DefaultShipToPicker
@@ -534,7 +534,7 @@ function PurchaseStatusCell({
       <select
         value={currentPurchaseStatus}
         onChange={(e) => onAdvance(e.target.value as PurchaseStatus)}
-        className="text-[11px] px-1 py-0.5 rounded border border-border bg-white text-fg-2 hover:border-navy"
+        className="text-[11px] px-1 py-0.5 rounded border border-border bg-surface-2 text-fg-2 hover:border-accent"
         title="Change purchase status"
       >
         {PURCHASE_STATUS_OPTIONS.map((o) => (

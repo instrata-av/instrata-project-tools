@@ -494,7 +494,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
               onDrop={handleDrop}
               onClick={() => fileRef.current?.click()}
               className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-colors ${
-                dragOver ? 'border-navy bg-navy/5' : 'border-border hover:border-navy/40 hover:bg-surface/50'
+                dragOver ? 'border-accent bg-accent/5' : 'border-border hover:border-accent/40 hover:bg-surface/50'
               }`}
             >
               <input
@@ -504,7 +504,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                 className="hidden"
                 onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }}
               />
-              <Upload size={40} className={`mx-auto mb-3 ${dragOver ? 'text-navy' : 'text-text-secondary/40'}`} />
+              <Upload size={40} className={`mx-auto mb-3 ${dragOver ? 'text-accent' : 'text-text-secondary/40'}`} />
               <p className="text-sm font-medium text-text-primary mb-1">
                 {dragOver ? 'Drop your file here' : 'Drag & drop your product catalog CSV or Excel file'}
               </p>
@@ -523,7 +523,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
           <div>
             {/* File info */}
             <div className="flex items-center gap-3 mb-5 p-3 bg-surface rounded-lg">
-              <FileSpreadsheet size={16} className="text-navy shrink-0" />
+              <FileSpreadsheet size={16} className="text-accent shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-text-primary truncate">{fileName}</p>
                 <p className="text-xs text-text-secondary">
@@ -548,7 +548,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                   <select
                     value={activeSheet}
                     onChange={e => handleSheetChange(e.target.value)}
-                    className="flex-1 text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+                    className="flex-1 text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
                   >
                     {sheetNames.map(name => (
                       <option key={name} value={name}>{name}</option>
@@ -571,7 +571,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                   <select
                     value={headerRowIdx}
                     onChange={e => handleHeaderRowChange(parseInt(e.target.value))}
-                    className="flex-1 text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+                    className="flex-1 text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
                   >
                     {headerRowCandidates.map(c => (
                       <option key={c.idx} value={c.idx}>
@@ -611,7 +611,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                       <select
                         value={selectedIdx !== undefined ? selectedIdx : -1}
                         onChange={e => setFieldMapping(field.key, parseInt(e.target.value))}
-                        className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+                        className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
                       >
                         <option value={-1}>— Skip (don't import) —</option>
                         {headers.map((h, i) => (
@@ -637,7 +637,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                             value={defaultMfg}
                             onChange={e => setDefaultMfg(e.target.value)}
                             placeholder="Type manufacturer name (e.g. Crestron)"
-                            className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+                            className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
                           />
                           <p className="text-[11px] text-text-secondary mt-1">
                             No manufacturer column? Enter a default value for all rows.
@@ -671,7 +671,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
                         value={vendor}
                         onChange={e => setVendor(e.target.value)}
                         placeholder="e.g. Extron, Crestron, Amazon"
-                        className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
+                        className="w-full text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-colors"
                       />
                       <p className="text-[11px] text-text-secondary mt-1">
                         Used to populate the <span className="font-medium">Priced From</span> field.
@@ -709,7 +709,7 @@ export function CatalogImportModal({ open, onClose, onComplete }: CatalogImportM
           <div>
             {/* Summary */}
             <div className="flex items-center gap-3 mb-4 p-3 bg-surface rounded-lg">
-              <Columns3 size={16} className="text-navy shrink-0" />
+              <Columns3 size={16} className="text-accent shrink-0" />
               <p className="text-sm text-text-primary">
                 <span className="font-semibold">{totalValid.toLocaleString()}</span> items will be imported
                 {totalValid < rawRows.length && (

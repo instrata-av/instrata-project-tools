@@ -46,7 +46,7 @@ export function VendorLogo({ domain, company, size = 44, className = '' }: Vendo
     <img
       src={src}
       alt={company}
-      className={`object-contain bg-white border border-border flex-shrink-0 ${className}`}
+      className={`object-contain bg-surface-2 border border-border flex-shrink-0 ${className}`}
       style={{ ...dims, borderRadius: radius, padding: Math.max(3, Math.round(size * 0.09)) }}
       onError={() => setStage((s) => (s === 'primary' && fallback ? 'fallback' : 'initials'))}
     />

@@ -106,14 +106,14 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-10 px-4" role="dialog" aria-modal="true" aria-label={title}>
-      <button className="fixed inset-0 bg-navy/30 cursor-default" aria-label="Close" onClick={onClose} />
-      <div className="relative w-full max-w-[580px] bg-white rounded-2xl shadow-2xl">
+      <button className="fixed inset-0 bg-accent/30 cursor-default" aria-label="Close" onClick={onClose} />
+      <div className="relative w-full max-w-[580px] bg-surface-2 rounded-2xl shadow-2xl">
         <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-3 border-b border-border">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-orange">Tune the morning run</div>
-            <div className="text-lg font-bold text-navy mt-0.5">{title}</div>
+            <div className="text-lg font-bold text-accent mt-0.5">{title}</div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-surface" aria-label="Close">
+          <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface" aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -142,7 +142,7 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
                   onChange={(e) => setField('source', e.target.value)}
                   disabled={!on.source}
                   aria-label="Source"
-                  className="text-sm border border-border rounded-md px-2 py-1 bg-white disabled:opacity-50"
+                  className="text-sm border border-border rounded-md px-2 py-1 bg-surface-2 disabled:opacity-50"
                 >
                   <option value="email">Email</option>
                   <option value="teams">Teams</option>
@@ -176,7 +176,7 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
                   aria-pressed={effect === e}
                   className={[
                     'text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors',
-                    effect === e ? 'bg-navy text-white border-navy' : 'border-border text-fg-2 hover:bg-surface',
+                    effect === e ? 'bg-navy text-white border-accent' : 'border-border text-fg-2 hover:bg-surface',
                   ].join(' ')}
                 >
                   {EFFECT_LABEL[e]}
@@ -214,7 +214,7 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
               maxLength={500}
               rows={2}
               placeholder={kind === 'lesson' ? 'In your words, e.g. "Schedule changes from a GC matter even when sent FYI"' : 'Why, so future you remembers'}
-              className="mt-1 w-full text-sm border border-border rounded-lg px-3 py-2 outline-none focus:border-navy resize-y"
+              className="mt-1 w-full text-sm border border-border rounded-lg px-3 py-2 outline-none focus:border-accent resize-y"
             />
           </label>
 
@@ -233,7 +233,7 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
                   type="button"
                   onClick={runPreview}
                   disabled={previewing || !anyChecked}
-                  className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border border-border text-navy hover:bg-surface disabled:opacity-40 flex-shrink-0"
+                  className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border border-border text-accent hover:bg-surface disabled:opacity-40 flex-shrink-0"
                 >
                   <Eye size={13} /> {previewing ? 'Checking…' : preview ? 'Refresh' : 'Preview'}
                 </button>
@@ -246,7 +246,7 @@ export function RuleModal({ target, onClose, onSave, onPreview }: Props) {
                       <li key={r.id} className="flex items-center gap-2 px-4 py-1.5 text-xs border-b border-border-soft last:border-b-0">
                         <Icon size={12} className="text-fg-3 flex-shrink-0" />
                         <span className="flex-1 min-w-0 truncate text-fg">{r.title}</span>
-                        <span className={`flex items-center gap-1 flex-shrink-0 ${r.changes ? 'text-navy font-semibold' : 'text-fg-3'}`}>
+                        <span className={`flex items-center gap-1 flex-shrink-0 ${r.changes ? 'text-accent font-semibold' : 'text-fg-3'}`}>
                           {OUTCOME_LABEL[r.outcome]}
                           {r.changes && <><ArrowRight size={11} /> {EFFECT_SHORT[effect]}</>}
                         </span>
@@ -305,8 +305,8 @@ function PreviewSummary({ preview, effect }: { preview: RulePreview; effect: Rul
   }
   return (
     <span>
-      Matches <b className="text-navy">{preview.matched}</b> in the latest run;{' '}
-      <b className="text-navy">{preview.wouldChange}</b> would move to “{EFFECT_SHORT[effect]}”.
+      Matches <b className="text-accent">{preview.matched}</b> in the latest run;{' '}
+      <b className="text-accent">{preview.wouldChange}</b> would move to “{EFFECT_SHORT[effect]}”.
       {preview.matched30d > preview.matched && <span className="text-fg-3"> {preview.matched30d} in the last 30 days.</span>}
     </span>
   );
@@ -316,7 +316,7 @@ function FieldRow({ label, checked, onToggle, children }: { label: string; check
   return (
     <div className="flex items-center gap-2.5">
       <label className="flex items-center gap-2 w-[118px] flex-shrink-0 text-sm text-fg-2 cursor-pointer">
-        <input type="checkbox" checked={checked} onChange={onToggle} className="accent-navy" />
+        <input type="checkbox" checked={checked} onChange={onToggle} className="accent-accent" />
         {label}
       </label>
       <div className="flex-1 min-w-0">{children}</div>
@@ -332,7 +332,7 @@ function TextInput({ value, onChange, disabled, placeholder, label }: { value: s
       disabled={disabled}
       placeholder={placeholder}
       aria-label={label}
-      className="w-full text-sm border border-border rounded-md px-2 py-1 outline-none focus:border-navy disabled:opacity-50 disabled:bg-surface"
+      className="w-full text-sm border border-border rounded-md px-2 py-1 outline-none focus:border-accent disabled:opacity-50 disabled:bg-surface"
     />
   );
 }
@@ -345,10 +345,10 @@ function KindOption({ selected, onSelect, title, body }: { selected: boolean; on
       aria-pressed={selected}
       className={[
         'text-left rounded-xl border px-3 py-2 transition-colors',
-        selected ? 'border-navy bg-navy/5' : 'border-border hover:bg-surface',
+        selected ? 'border-accent bg-accent/5' : 'border-border hover:bg-surface',
       ].join(' ')}
     >
-      <div className={`text-sm font-semibold ${selected ? 'text-navy' : 'text-fg'}`}>{title}</div>
+      <div className={`text-sm font-semibold ${selected ? 'text-accent' : 'text-fg'}`}>{title}</div>
       <div className="text-xs text-fg-3 mt-0.5 leading-snug">{body}</div>
     </button>
   );

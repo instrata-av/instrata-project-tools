@@ -76,7 +76,7 @@ export function WorkTypeChip({ item, onPick }: Props) {
       </button>
 
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-1 z-30 w-56 bg-white border border-border rounded-lg shadow-lg py-1">
+        <div role="menu" className="absolute left-0 top-full mt-1 z-30 w-56 bg-surface-2 border border-border rounded-lg shadow-lg py-1">
           <div className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-fg-3">Who could do the first pass?</div>
           {WORK_TYPES.map((t) => {
             const I = ICON[t];

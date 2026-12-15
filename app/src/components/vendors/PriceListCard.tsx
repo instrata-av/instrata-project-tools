@@ -156,16 +156,16 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
   const busy = !!driving || !!stage;
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="p-6 border-b border-border">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-navy/10 flex items-center justify-center flex-shrink-0">
-              <FileSpreadsheet size={18} className="text-navy" />
+            <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center flex-shrink-0">
+              <FileSpreadsheet size={18} className="text-accent" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-base font-semibold text-navy">{c.display_name}</span>
+                <span className="text-base font-semibold text-accent">{c.display_name}</span>
                 <Badge tone="navy">Price list</Badge>
                 {latest && latest.status === 'ready' && !age.overdue && <Badge tone="green"><CheckCircle2 size={11} /> Up to date</Badge>}
                 {latest && latest.status !== 'ready' && !listStuck && <Badge tone="navy">Reading the latest list…</Badge>}
@@ -229,9 +229,9 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
               onDrop={(e) => { e.preventDefault(); setDragging(false); if (!stage) pickFile(e.dataTransfer.files?.[0] ?? null); }}
               onClick={() => { if (!stage) fileInput.current?.click(); }}
               className={`rounded-lg border-2 border-dashed px-4 py-6 text-center cursor-pointer transition-colors ${
-                dragging ? 'border-orange bg-orange/5' : 'border-border bg-white hover:border-navy/40'}`}
+                dragging ? 'border-orange bg-orange/5' : 'border-border bg-surface-2 hover:border-accent/40'}`}
             >
-              <Upload size={20} className="mx-auto text-navy" />
+              <Upload size={20} className="mx-auto text-accent" />
               {file ? (
                 <div className="mt-2 text-sm">
                   <span className="font-semibold text-text-primary">{file.name}</span>
@@ -239,10 +239,10 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
                 </div>
               ) : (
                 <div className="mt-2 text-sm text-text-secondary">
-                  <span className="font-semibold text-navy">Choose the price list file</span> or drag it here (.xlsx or .csv)
+                  <span className="font-semibold text-accent">Choose the price list file</span> or drag it here (.xlsx or .csv)
                 </div>
               )}
-              {parsing && <Loader2 size={16} className="animate-spin text-navy mx-auto mt-2" />}
+              {parsing && <Loader2 size={16} className="animate-spin text-accent mx-auto mt-2" />}
             </div>
             <label className="flex items-center gap-2">
               <span className="text-xs font-medium text-text-primary">Price date</span>
@@ -256,7 +256,7 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
               </div>
             )}
             {stage && (
-              <div className="text-sm text-navy flex items-center gap-2">
+              <div className="text-sm text-accent flex items-center gap-2">
                 <Loader2 size={14} className="animate-spin" />
                 {stage.stage === 'saving' ? 'Saving the file…'
                   : stage.stage === 'staging' ? `Reading rows… ${n(stage.done)} of ${n(stage.total)}`
@@ -283,15 +283,15 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
         )}
 
         {driving && (
-          <div className="mt-4 border border-navy/20 bg-navy/5 rounded-lg p-3">
-            <div className="flex items-center justify-between text-sm text-navy font-medium">
+          <div className="mt-4 border border-accent/20 bg-accent/5 rounded-lg p-3">
+            <div className="flex items-center justify-between text-sm text-accent font-medium">
               <span className="flex items-center gap-1.5">
                 <Loader2 size={14} className="animate-spin" />
                 {driving.mode === 'dry_run' ? 'Dry run' : 'Updating prices'} — {n(driving.processed)} of {n(driving.total)} rows
               </span>
               <span>{driving.total ? Math.round((driving.processed / driving.total) * 100) : 0}%</span>
             </div>
-            <div className="h-2 bg-white rounded-full mt-2 overflow-hidden">
+            <div className="h-2 bg-surface-2 rounded-full mt-2 overflow-hidden">
               <div className="h-full bg-orange transition-all" style={{ width: `${driving.total ? (driving.processed / driving.total) * 100 : 0}%` }} />
             </div>
             <div className="text-[11px] text-text-secondary mt-1">Keep this page open until it finishes. If you leave, use Continue to pick up where it stopped.</div>
@@ -370,7 +370,7 @@ export function PriceListCard({ connection: c, isAdmin, onChanged }: {
           <button key={t.key} onClick={() => setTab(t.key)}
             className={[
               'flex items-center gap-1.5 px-3 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap',
-              tab === t.key ? 'border-orange text-navy' : 'border-transparent text-fg-2 hover:text-navy',
+              tab === t.key ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent',
             ].join(' ')}>
             {t.label}
             {t.count !== undefined && t.count > 0 && (
@@ -440,7 +440,7 @@ function NeedsMatch({ list, onChanged }: { list: VendorPriceList; onChanged: () 
   };
 
   if (error) return <p className="text-xs text-red-700">{error}</p>;
-  if (!rows) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!rows) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (rows.length === 0) return <p className="text-sm text-text-secondary">Nothing needs a match in the latest price list.</p>;
   return (
     <div className="space-y-2">
@@ -448,7 +448,7 @@ function NeedsMatch({ list, onChanged }: { list: VendorPriceList; onChanged: () 
         These items' part numbers match more than one catalog product (usually the same item under two spellings of a
         manufacturer). Pick the product to price from this list; it's linked straight away and priced by SKU from then on.
       </p>
-      <div className="overflow-x-auto bg-white border border-border rounded-lg">
+      <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg">
         <table className="w-full text-xs">
           <thead className="bg-gray-50"><tr>
             <th className={th}>Price list item</th><th className={th}>SKU</th><th className={`${th} text-right`}>Dealer</th><th className={th}>Catalog products</th>
@@ -467,7 +467,7 @@ function NeedsMatch({ list, onChanged }: { list: VendorPriceList; onChanged: () 
                     <div className="space-y-1">
                       {(r.candidates ?? []).map((cand) => (
                         <button key={cand.product_id} onClick={() => link(r.row_no, cand.product_id)}
-                          className="block text-[11px] font-semibold text-navy border border-navy/30 rounded px-1.5 py-0.5 hover:bg-navy/5">
+                          className="block text-[11px] font-semibold text-accent border border-accent/30 rounded px-1.5 py-0.5 hover:bg-accent/5">
                           Link to {cand.manufacturer} {cand.model_number}
                         </button>
                       ))}

@@ -8,7 +8,7 @@ interface Props {
 
 export function ConnectEmailBanner({ onConnect, isConnecting, error }: Props) {
   return (
-    <div className="bg-white rounded-xl border border-border p-8 shadow-sm text-center max-w-lg mx-auto mt-12">
+    <div className="bg-surface-2 rounded-xl border border-border p-8 shadow-sm text-center max-w-lg mx-auto mt-12">
       <div className="w-14 h-14 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
         <Mail size={28} className="text-blue-600" />
       </div>

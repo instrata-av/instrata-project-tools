@@ -37,12 +37,12 @@ interface CardProps {
 
 export function Card({ children, title, eyebrow, action, className = '', flush }: CardProps) {
   return (
-    <div className={`bg-white border border-border rounded-xl shadow-sm overflow-hidden ${className}`}>
+    <div className={`bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden ${className}`}>
       {(title || eyebrow || action) && (
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
           <div>
             {eyebrow && <Eyebrow className="mb-0.5">{eyebrow}</Eyebrow>}
-            {title && <h2 className="text-base font-semibold text-navy m-0">{title}</h2>}
+            {title && <h2 className="text-base font-semibold text-accent m-0">{title}</h2>}
           </div>
           {action}
         </div>
@@ -68,7 +68,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions, className = '' }
     <div className={`flex items-end justify-between gap-4 mb-6 ${className}`}>
       <div className="min-w-0">
         {eyebrow && <Eyebrow className="mb-1.5">{eyebrow}</Eyebrow>}
-        <h1 className="text-[28px] font-bold text-navy tracking-[-0.01em] m-0 leading-tight">
+        <h1 className="text-[28px] font-bold text-accent tracking-[-0.01em] m-0 leading-tight">
           {title}
         </h1>
         {subtitle && <p className="text-sm text-fg-2 mt-1 m-0">{subtitle}</p>}

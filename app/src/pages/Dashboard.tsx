@@ -119,11 +119,11 @@ export function Dashboard() {
 
 function EmptyMembershipsState({ onBrowse }: { onBrowse: () => void }) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm px-8 py-14 text-center">
-      <div className="w-14 h-14 rounded-full bg-navy/[0.06] text-navy inline-flex items-center justify-center mb-4">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm px-8 py-14 text-center">
+      <div className="w-14 h-14 rounded-full bg-accent/[0.06] text-accent inline-flex items-center justify-center mb-4">
         <FolderPlus size={26} />
       </div>
-      <h2 className="text-lg font-semibold text-navy m-0">You're not on any projects yet</h2>
+      <h2 className="text-lg font-semibold text-accent m-0">You're not on any projects yet</h2>
       <p className="text-sm text-fg-2 mt-1.5 max-w-md mx-auto">
         New work assigned in Monday will land here automatically once project sync is enabled.
         In the meantime, browse the workspace and add yourself to anything you're already supporting.
@@ -145,11 +145,11 @@ interface MyProjectsCardProps {
 
 function MyProjectsCard({ projects, totalMine, filter, onClear, onOpen }: MyProjectsCardProps) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
         <div>
           <Eyebrow>Assigned to you</Eyebrow>
-          <h2 className="text-base font-semibold text-navy m-0 mt-0.5">
+          <h2 className="text-base font-semibold text-accent m-0 mt-0.5">
             My Projects
             <span className="ml-2.5 text-[13px] font-medium text-fg-2">
               {projects.length}{filter !== 'All' && ` of ${totalMine}`}
@@ -159,7 +159,7 @@ function MyProjectsCard({ projects, totalMine, filter, onClear, onOpen }: MyProj
         {filter !== 'All' && (
           <button
             onClick={onClear}
-            className="inline-flex items-center gap-1.5 bg-navy/[0.06] text-navy text-xs font-semibold px-2.5 py-1.5 rounded-md hover:bg-navy/10 transition-colors"
+            className="inline-flex items-center gap-1.5 bg-accent/[0.06] text-accent text-xs font-semibold px-2.5 py-1.5 rounded-md hover:bg-accent/10 transition-colors"
           >
             Filtered: {filter}
             <span aria-hidden>×</span>
@@ -195,7 +195,7 @@ function ProjectRow({ project, onOpen, first }: { project: Project; onOpen: (p: 
           <div className="text-sm font-semibold text-fg truncate">{project.name}</div>
           <span
             className="text-[10px] font-bold tracking-[0.1em] uppercase px-1.5 py-0.5 rounded"
-            style={{ color: accent, background: `${accent}14` }}
+            style={{ color: accent, background: `color-mix(in srgb, ${accent} 8%, transparent)` }}
           >
             {project.phase}
           </span>
@@ -221,7 +221,7 @@ function ProjectRow({ project, onOpen, first }: { project: Project; onOpen: (p: 
 }
 
 function phaseAccent(phase: ProjectPhase): string {
-  return phase === 'Pre-Sales' ? '#0072CE' : '#F68D2E';
+  return phase === 'Pre-Sales' ? 'var(--color-blue)' : 'var(--color-orange)';
 }
 
 interface MyWorkCardProps {
@@ -256,10 +256,10 @@ function MyWorkCard({ myProjectIds, allRfis, allSubmittals, allReviewRuns, allCl
   ];
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-4.5 py-3.5 border-b border-border" style={{ paddingLeft: 18, paddingRight: 18 }}>
         <Eyebrow>My Queue</Eyebrow>
-        <h2 className="text-base font-semibold text-navy m-0 mt-0.5">Waiting on you</h2>
+        <h2 className="text-base font-semibold text-accent m-0 mt-0.5">Waiting on you</h2>
       </div>
       {items.map((it, i) => {
         const accent = phaseAccent(it.phase);
@@ -272,7 +272,7 @@ function MyWorkCard({ myProjectIds, allRfis, allSubmittals, allReviewRuns, allCl
           >
             <div
               className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ background: `${accent}14`, color: accent }}
+              style={{ background: `color-mix(in srgb, ${accent} 8%, transparent)`, color: accent }}
             >
               <Icon size={16} />
             </div>
@@ -284,7 +284,7 @@ function MyWorkCard({ myProjectIds, allRfis, allSubmittals, allReviewRuns, allCl
             </div>
             <div
               className="text-xl font-bold font-mono"
-              style={{ color: it.value > 0 ? 'var(--color-navy)' : 'var(--color-fg-3)' }}
+              style={{ color: it.value > 0 ? 'var(--color-accent)' : 'var(--color-fg-3)' }}
             >
               {it.value}
             </div>
@@ -299,10 +299,10 @@ function ActivityCard({ projects, onNavigate }: { projects: Project[]; onNavigat
   // Until we have a real activity log, surface the 5 most-recently-updated projects.
   const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-4.5 py-3.5 border-b border-border" style={{ paddingLeft: 18, paddingRight: 18 }}>
         <Eyebrow>Recent</Eyebrow>
-        <h2 className="text-base font-semibold text-navy m-0 mt-0.5">Activity</h2>
+        <h2 className="text-base font-semibold text-accent m-0 mt-0.5">Activity</h2>
       </div>
       {recent.length === 0 ? (
         <div className="px-4 py-10 text-center text-fg-2 text-sm">No recent activity</div>

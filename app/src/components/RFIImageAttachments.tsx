@@ -68,7 +68,7 @@ export function RFIImageGrid({ items, onAdd, onRemove, busy }: RFIImageGridProps
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="aspect-[4/3] rounded-lg border-2 border-dashed border-border text-fg-2 hover:border-navy hover:text-navy flex flex-col items-center justify-center gap-1 text-xs transition-colors disabled:opacity-50"
+            className="aspect-[4/3] rounded-lg border-2 border-dashed border-border text-fg-2 hover:border-accent hover:text-accent flex flex-col items-center justify-center gap-1 text-xs transition-colors disabled:opacity-50"
           >
             {busy ? <Loader2 size={20} className="animate-spin" /> : <ImagePlus size={20} />}
             {busy ? 'Uploading…' : 'Add image'}

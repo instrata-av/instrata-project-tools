@@ -92,7 +92,7 @@ export function CoordinatorPage() {
         actions={
           <>
             {isAdmin && (
-              <div className="flex items-center rounded-lg border border-border bg-white text-[13px] overflow-hidden">
+              <div className="flex items-center rounded-lg border border-border bg-surface-2 text-[13px] overflow-hidden">
                 {(['public', 'sync_sandbox'] as const).map((s) => (
                   <button key={s} onClick={() => switchSchema(s)}
                     className={`px-3 py-2 ${schema === s ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface'}`}>
@@ -101,7 +101,7 @@ export function CoordinatorPage() {
                 ))}
               </div>
             )}
-            <button onClick={() => void load()} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-white text-[13px] text-navy hover:bg-surface">
+            <button onClick={() => void load()} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-surface-2 text-[13px] text-accent hover:bg-surface">
               {loading ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh
             </button>
           </>
@@ -125,7 +125,7 @@ export function CoordinatorPage() {
       <div className="flex gap-1 mb-4 border-b border-border">
         {([['queue', 'Queue'], ['cleanliness', 'Data Cleanliness'], ['mappings', 'Mappings'], ['setaside', `Set aside (${aside.length})`]] as const).map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)}
-            className={`px-4 py-2.5 text-[14px] font-medium border-b-2 -mb-px ${tab === k ? 'border-orange text-navy' : 'border-transparent text-fg-2 hover:text-navy'}`}>
+            className={`px-4 py-2.5 text-[14px] font-medium border-b-2 -mb-px ${tab === k ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent'}`}>
             {label}
           </button>
         ))}
@@ -168,9 +168,9 @@ function Tiles({ tasks, trend }: { tasks: QueueTask[]; trend: { date: string; to
   return (
     <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
       {tiles.map((t) => (
-        <div key={t.label} className="bg-white border border-border rounded-xl px-4 py-3">
+        <div key={t.label} className="bg-surface-2 border border-border rounded-xl px-4 py-3">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-fg-3">{t.label}</div>
-          <div className={`text-[26px] font-bold leading-tight ${t.tone ?? 'text-navy'}`}>{t.value}</div>
+          <div className={`text-[26px] font-bold leading-tight ${t.tone ?? 'text-accent'}`}>{t.value}</div>
           {t.label === 'Blank fields' && trend.length > 1 && <Sparkline points={trend.map((p) => p.total)} />}
         </div>
       ))}
@@ -228,7 +228,7 @@ function TaskRow({ schema, task, info, asideIds, onChanged }: { schema: SyncSche
   return (
     <div className="border-b border-border-soft last:border-b-0">
       <div className="flex items-center gap-3 px-5 py-2.5">
-        <button onClick={() => setOpen(!open)} className="text-fg-3 hover:text-navy">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button>
+        <button onClick={() => setOpen(!open)} className="text-fg-3 hover:text-accent">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button>
         <div className="flex-1 min-w-0">
           <div className="text-[14px] text-fg truncate">{task.title}</div>
         </div>
@@ -236,11 +236,11 @@ function TaskRow({ schema, task, info, asideIds, onChanged }: { schema: SyncSche
         <span className="text-[12px] text-fg-2 w-[130px] text-right whitespace-nowrap">{task.taskType === 'data_cleanliness' ? `Count ${task.countValue ?? '—'}` : fmtDue(task.dueAt)}</span>
         {task.reopenCount > 0 && <span className="text-[11px] text-fg-3 whitespace-nowrap" title="Times this came back">↻ {task.reopenCount}</span>}
         <div className="flex gap-1.5 w-[44px] justify-end">
-          {itemUrl && <a href={itemUrl} target="_blank" rel="noreferrer" title="Open in monday" className="text-fg-3 hover:text-navy"><ExternalLink size={14} /></a>}
-          {sfUrl && <a href={sfUrl} target="_blank" rel="noreferrer" title="Open in Salesforce" className="text-blue hover:text-navy"><ExternalLink size={14} /></a>}
+          {itemUrl && <a href={itemUrl} target="_blank" rel="noreferrer" title="Open in monday" className="text-fg-3 hover:text-accent"><ExternalLink size={14} /></a>}
+          {sfUrl && <a href={sfUrl} target="_blank" rel="noreferrer" title="Open in Salesforce" className="text-blue hover:text-accent"><ExternalLink size={14} /></a>}
         </div>
         <select value={task.status} disabled={saving} onChange={(e) => void change(e.target.value as TaskStatus)}
-          className="text-[12px] border border-border rounded-md px-2 py-1 bg-white">
+          className="text-[12px] border border-border rounded-md px-2 py-1 bg-surface-2">
           {TASK_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
       </div>
@@ -285,19 +285,19 @@ function SetAsideControl({ schema, item, onDone }: {
   };
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="flex items-center gap-1 text-[12px] text-fg-3 hover:text-navy whitespace-nowrap" title="Can't be fixed: stop counting and flagging it">
+      <button onClick={() => setOpen(true)} className="flex items-center gap-1 text-[12px] text-fg-3 hover:text-accent whitespace-nowrap" title="Can't be fixed: stop counting and flagging it">
         <EyeOff size={13} /> Set aside
       </button>
     );
   }
   return (
     <span className="flex items-center gap-1.5">
-      <select value={reason} onChange={(e) => setReason(e.target.value as SetAsideReason)} className="text-[12px] border border-border rounded-md px-1.5 py-0.5 bg-white">
+      <select value={reason} onChange={(e) => setReason(e.target.value as SetAsideReason)} className="text-[12px] border border-border rounded-md px-1.5 py-0.5 bg-surface-2">
         {SET_ASIDE_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
       </select>
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className="text-[12px] border border-border rounded-md px-1.5 py-0.5 w-[150px]" />
       <button disabled={busy} onClick={() => void save()} className="text-[12px] px-2 py-0.5 rounded-md bg-orange text-white disabled:opacity-50">Set aside</button>
-      <button onClick={() => setOpen(false)} className="text-[12px] text-fg-3 hover:text-navy">Cancel</button>
+      <button onClick={() => setOpen(false)} className="text-[12px] text-fg-3 hover:text-accent">Cancel</button>
     </span>
   );
 }
@@ -328,7 +328,7 @@ function SetAsideTab({ schema, items, info, onChanged }: { schema: SyncSchema; i
                 <span className="text-[12px] text-fg-2 whitespace-nowrap">{boardTitle[a.boardKey] ?? a.boardKey}</span>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap bg-status-neutral-bg text-status-neutral-fg">{reasonLabel(a.reason)}</span>
                 <span className="text-[12px] text-fg-3 whitespace-nowrap w-[170px] text-right">{a.setByName || 'Someone'}, {new Date(a.setAt).toLocaleDateString()}</span>
-                <button disabled={busy === a.id} onClick={() => void restore(a)} className="flex items-center gap-1 text-[12px] text-navy hover:underline disabled:opacity-50 whitespace-nowrap">
+                <button disabled={busy === a.id} onClick={() => void restore(a)} className="flex items-center gap-1 text-[12px] text-accent hover:underline disabled:opacity-50 whitespace-nowrap">
                   <RotateCcw size={13} /> Restore
                 </button>
               </div>
@@ -382,7 +382,7 @@ function FieldRow({ title, items, count, url, action }: {
       <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-3 px-5 py-2.5 text-left hover:bg-surface">
         {open ? <ChevronDown size={16} className="text-fg-3" /> : <ChevronRight size={16} className="text-fg-3" />}
         <span className="flex-1 text-[14px] text-fg">{title}</span>
-        <span className="text-[14px] font-semibold text-navy">{count}</span>
+        <span className="text-[14px] font-semibold text-accent">{count}</span>
       </button>
       {open && (
         <ul className="px-12 pb-3 m-0 list-none">
@@ -410,7 +410,7 @@ function MappingsTab({ schema, tasks, info, onChanged }: { schema: SyncSchema; t
       <div className="flex gap-2 mb-4">
         {[...LABEL_MAPS.map((m) => [m.table, m.title] as const), ['estimators', 'Estimators'] as const].map(([k, label]) => (
           <button key={k} onClick={() => setSub(k)}
-            className={`px-3 py-1.5 rounded-full text-[13px] border ${sub === k ? 'bg-navy text-white border-navy' : 'bg-white text-fg-2 border-border hover:text-navy'}`}>{label}</button>
+            className={`px-3 py-1.5 rounded-full text-[13px] border ${sub === k ? 'bg-navy text-white border-accent' : 'bg-surface-2 text-fg-2 border-border hover:text-accent'}`}>{label}</button>
         ))}
       </div>
       {sub === 'estimators'
@@ -436,7 +436,7 @@ function LabelMap({ schema, table, tasks, info, onChanged }: { schema: SyncSchem
     catch (e) { alert(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const labelSelect = (value: number | null, onChange: (v: number | null) => void) => (
-    <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} className="text-[13px] border border-border rounded-md px-2 py-1 bg-white min-w-[200px]">
+    <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} className="text-[13px] border border-border rounded-md px-2 py-1 bg-surface-2 min-w-[200px]">
       <option value="">— not mapped —</option>
       {labels.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
     </select>
@@ -482,7 +482,7 @@ function LabelMapRowView({ row, labelSelect, onSave, busy }: {
       {labelSelect(label, setLabel)}
       <label className="flex items-center gap-1.5 text-fg-2"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> active</label>
       <button disabled={!dirty || busy} onClick={() => void onSave({ id: row.id, sfValue: row.sfValue, mondayLabelId: label, active })}
-        className="text-navy disabled:opacity-30" title="Save"><Save size={15} /></button>
+        className="text-accent disabled:opacity-30" title="Save"><Save size={15} /></button>
     </div>
   );
 }
@@ -503,7 +503,7 @@ function EstimatorMap({ schema, tasks, info, onChanged }: { schema: SyncSchema; 
     catch (e) { alert(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const triageSelect = (value: number | null, onChange: (v: number | null) => void) => (
-    <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} className="text-[13px] border border-border rounded-md px-2 py-1 bg-white w-[170px]">
+    <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} className="text-[13px] border border-border rounded-md px-2 py-1 bg-surface-2 w-[170px]">
       <option value="">— none —</option>
       {triageLabels.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
     </select>
@@ -557,7 +557,7 @@ function EstimatorRowView({ row, triageSelect, onSave, busy }: {
       <label className="flex items-center gap-1.5 text-fg-2"><input type="checkbox" checked={ignore} onChange={(e) => setIgnore(e.target.checked)} /> ignore</label>
       <span className="flex-1 text-[12px] text-fg-3 truncate">{row.notes}</span>
       <button disabled={!dirty || busy} onClick={() => void onSave({ ...row, sfUserName: sf, triageLabelId: label, ignore })}
-        className="text-navy disabled:opacity-30" title="Save"><Save size={15} /></button>
+        className="text-accent disabled:opacity-30" title="Save"><Save size={15} /></button>
     </div>
   );
 }

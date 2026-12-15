@@ -346,7 +346,7 @@ function marginPct(price: number, cost: number): string {
 // ─── Depth-based styling helpers ─────────────────────────────────────────────
 
 const DEPTH_STYLES: { bg: string; hoverBg: string; icon: string; text: string; border: string }[] = [
-  { bg: 'bg-navy/5',   hoverBg: 'hover:bg-navy/10', icon: 'text-navy',         text: 'text-navy',         border: 'border-border' },
+  { bg: 'bg-accent/5',   hoverBg: 'hover:bg-accent/10', icon: 'text-accent',         text: 'text-accent',         border: 'border-border' },
   { bg: 'bg-slate-50',  hoverBg: 'hover:bg-slate-100', icon: 'text-slate-600',  text: 'text-slate-700',    border: 'border-slate-200' },
   { bg: 'bg-gray-50/80', hoverBg: 'hover:bg-gray-100', icon: 'text-gray-500', text: 'text-gray-600',       border: 'border-gray-200' },
 ];
@@ -796,7 +796,7 @@ export function ReviewQuoteView({
             value={searchText}
             onChange={e => setSearchText(e.target.value)}
             placeholder="Search model, manufacturer, description…"
-            className="w-full text-sm border border-border rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy"
+            className="w-full text-sm border border-border rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
           />
         </div>
 
@@ -811,7 +811,7 @@ export function ReviewQuoteView({
               onClick={() => setFilterMode(mode)}
               className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
                 filterMode === mode
-                  ? 'bg-white text-navy shadow-sm'
+                  ? 'bg-surface-2 text-accent shadow-sm'
                   : 'text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -848,7 +848,7 @@ export function ReviewQuoteView({
       )}
 
       {/* ── Project totals footer ────────────────────────────────────────── */}
-      <div className="bg-white rounded-lg border border-border shadow-sm px-4 py-3">
+      <div className="bg-surface-2 rounded-lg border border-border shadow-sm px-4 py-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
           <div>
             <div className="text-xs text-text-secondary font-medium uppercase tracking-wider mb-0.5">Equipment</div>
@@ -877,7 +877,7 @@ export function ReviewQuoteView({
           <div>
             <div className="text-xs text-text-secondary font-medium uppercase tracking-wider mb-0.5">Total Price</div>
             <div className="flex items-baseline gap-2">
-              <span className="text-navy font-bold text-base">{fmt(totals.totalPrice)}</span>
+              <span className="text-accent font-bold text-base">{fmt(totals.totalPrice)}</span>
               <span className={`text-xs ${marginClass(totals.totalPrice, totals.totalCost)}`}>
                 {marginPct(totals.totalPrice, totals.totalCost)}
               </span>

@@ -78,10 +78,10 @@ export function ProjectNotesCard({ projectId, userId, isAdmin }: { projectId: st
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-navy m-0">Notes</h3>
+          <h3 className="text-sm font-semibold text-accent m-0">Notes</h3>
           <p className="text-[11px] text-fg-3 m-0 mt-0.5">Dated things worth knowing about this job. Lines logged in My Day land here overnight.</p>
         </div>
         {notes && notes.length > 0 && <span className="text-xs text-fg-3 flex-shrink-0">{notes.length}</span>}
@@ -129,17 +129,17 @@ export function ProjectNotesCard({ projectId, userId, isAdmin }: { projectId: st
                               onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
                               maxLength={2000}
                               rows={2}
-                              className="flex-1 text-sm border border-border rounded-md px-2 py-1 outline-none focus:border-navy"
+                              className="flex-1 text-sm border border-border rounded-md px-2 py-1 outline-none focus:border-accent"
                               aria-label="Edit note"
                             />
-                            <button type="button" onClick={() => void saveEdit()} className="p-1 text-navy hover:bg-surface rounded" aria-label="Save"><Check size={14} /></button>
+                            <button type="button" onClick={() => void saveEdit()} className="p-1 text-accent hover:bg-surface rounded" aria-label="Save"><Check size={14} /></button>
                             <button type="button" onClick={() => setEditing(null)} className="p-1 text-fg-3 hover:bg-surface rounded" aria-label="Cancel"><X size={14} /></button>
                           </div>
                         ) : (
                           <div className="text-sm text-fg leading-snug">
                             {n.text}
                             {n.link && /^https?:\/\//i.test(n.link) && (
-                              <a href={n.link} target="_blank" rel="noreferrer" className="ml-1 inline-flex align-middle text-fg-3 hover:text-navy" aria-label="Open source">
+                              <a href={n.link} target="_blank" rel="noreferrer" className="ml-1 inline-flex align-middle text-fg-3 hover:text-accent" aria-label="Open source">
                                 <ExternalLink size={12} />
                               </a>
                             )}
@@ -154,7 +154,7 @@ export function ProjectNotesCard({ projectId, userId, isAdmin }: { projectId: st
                           )}
                           {(mine || isAdmin) && !isEditing && live && (
                             <span className="ml-1 inline-flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                              <button type="button" onClick={() => setEditing({ id: n.id, text: n.text })} className="hover:text-navy" aria-label="Edit note"><Pencil size={11} /></button>
+                              <button type="button" onClick={() => setEditing({ id: n.id, text: n.text })} className="hover:text-accent" aria-label="Edit note"><Pencil size={11} /></button>
                               <button type="button" onClick={() => void remove(n)} className="hover:text-status-danger-fg" aria-label="Delete note"><Trash2 size={11} /></button>
                             </span>
                           )}
@@ -167,7 +167,7 @@ export function ProjectNotesCard({ projectId, userId, isAdmin }: { projectId: st
             </div>
           ))}
           {notes.length > FIRST && (
-            <button type="button" onClick={() => setAll((a) => !a)} className="text-xs font-medium text-navy hover:underline py-1.5">
+            <button type="button" onClick={() => setAll((a) => !a)} className="text-xs font-medium text-accent hover:underline py-1.5">
               {all ? 'Show fewer' : `Show all ${notes.length}`}
             </button>
           )}

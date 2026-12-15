@@ -67,14 +67,14 @@ export function ReviewedDrawer({ open, onClose, rows, loading, error, counts, on
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Reviewed by the morning run">
-      <button className="absolute inset-0 bg-navy/20 cursor-default" aria-label="Close" onClick={onClose} />
-      <div className="relative w-full max-w-[540px] h-full bg-white shadow-2xl flex flex-col">
+      <button className="absolute inset-0 bg-accent/20 cursor-default" aria-label="Close" onClick={onClose} />
+      <div className="relative w-full max-w-[540px] h-full bg-surface-2 shadow-2xl flex flex-col">
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-border">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-orange">Reviewed by the morning run</div>
-              <div className="text-lg font-bold text-navy mt-0.5">
+              <div className="text-lg font-bold text-accent mt-0.5">
                 {loading ? 'Loading…' : `${all.length} conversation${all.length === 1 ? '' : 's'}`}
               </div>
               <div className="text-xs text-fg-3 mt-0.5">
@@ -84,11 +84,11 @@ export function ReviewedDrawer({ open, onClose, rows, loading, error, counts, on
             <div className="flex items-center gap-1">
               <button
                 onClick={onOpenRules}
-                className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-border text-navy hover:bg-surface"
+                className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-border text-accent hover:bg-surface"
               >
                 <SlidersHorizontal size={13} /> Rules
               </button>
-              <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-navy hover:bg-surface" aria-label="Close">
+              <button onClick={onClose} className="p-1.5 rounded-md text-fg-3 hover:text-accent hover:bg-surface" aria-label="Close">
                 <X size={18} />
               </button>
             </div>
@@ -193,7 +193,7 @@ function ReviewedLine({ row, onSurface, onTune }: { row: ReviewedRow; onSurface:
               <span className="text-[11px] text-fg-3">{OUTCOME_LABEL[row.outcome]}</span>
               <button
                 onClick={() => setPicking((p) => !p)}
-                className="flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg border border-border text-navy hover:bg-surface"
+                className="flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg border border-border text-accent hover:bg-surface"
                 aria-expanded={picking}
               >
                 <Plus size={12} /> Surface
@@ -201,17 +201,17 @@ function ReviewedLine({ row, onSurface, onTune }: { row: ReviewedRow; onSurface:
             </>
           )}
           {canMore && (
-            <button onClick={() => onTune(row, 'more')} className="p-1 text-fg-3 hover:text-navy" title="Surface more like this" aria-label="Surface more like this">
+            <button onClick={() => onTune(row, 'more')} className="p-1 text-fg-3 hover:text-accent" title="Surface more like this" aria-label="Surface more like this">
               <ThumbsUp size={13} />
             </button>
           )}
           {canLess && (
-            <button onClick={() => onTune(row, 'less')} className="p-1 text-fg-3 hover:text-navy" title="Surface less like this" aria-label="Surface less like this">
+            <button onClick={() => onTune(row, 'less')} className="p-1 text-fg-3 hover:text-accent" title="Surface less like this" aria-label="Surface less like this">
               <ThumbsDown size={13} />
             </button>
           )}
           {row.link && (
-            <a href={row.link} target="_blank" rel="noreferrer" className="p-1 text-fg-3 hover:text-navy" aria-label="Open original">
+            <a href={row.link} target="_blank" rel="noreferrer" className="p-1 text-fg-3 hover:text-accent" aria-label="Open original">
               <ExternalLink size={13} />
             </a>
           )}
@@ -234,7 +234,7 @@ function ReviewedLine({ row, onSurface, onTune }: { row: ReviewedRow; onSurface:
             value={urgency}
             onChange={(e) => setUrgency(Number(e.target.value) as Urgency)}
             aria-label="Urgency for the surfaced task"
-            className="text-xs border border-border rounded-md px-1.5 py-1 text-fg-2 bg-white"
+            className="text-xs border border-border rounded-md px-1.5 py-1 text-fg-2 bg-surface-2"
           >
             {([1, 2, 3, 4] as Urgency[]).map((u) => (
               <option key={u} value={u}>{URGENCY_LABEL[u]}</option>

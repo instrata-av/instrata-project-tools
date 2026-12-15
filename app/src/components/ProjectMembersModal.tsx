@@ -141,7 +141,7 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
             value={selectedUserId}
             onChange={(e) => setSelectedUserId(e.target.value)}
             disabled={loadingUsers || userFetchFailed || nonMembers.length === 0}
-            className="flex-1 min-w-0 text-sm border border-border rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy disabled:bg-surface disabled:text-text-secondary disabled:cursor-not-allowed"
+            className="flex-1 min-w-0 text-sm border border-border rounded-lg px-3 py-2 bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent disabled:bg-surface disabled:text-text-secondary disabled:cursor-not-allowed"
           >
             {loadingUsers ? (
               <option value="">Loading team members...</option>
@@ -189,9 +189,9 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
               className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface/30"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-navy/10 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center">
                   {member.role === 'admin' ? (
-                    <ShieldCheck size={14} className="text-navy" />
+                    <ShieldCheck size={14} className="text-accent" />
                   ) : (
                     <Shield size={14} className="text-text-secondary" />
                   )}
@@ -204,7 +204,7 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs px-2 py-0.5 rounded-full bg-navy/10 text-navy font-medium capitalize">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-accent/10 text-accent font-medium capitalize">
                   {member.role}
                 </span>
                 {isAdmin && (
