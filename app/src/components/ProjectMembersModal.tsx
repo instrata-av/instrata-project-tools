@@ -1,8 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
-import { UserPlus, Trash2, ShieldCheck, Shield, Loader2 } from 'lucide-react';
+import { UserPlus, Trash2, ShieldCheck, Shield, Loader2, AlertTriangle } from 'lucide-react';
 import { Modal } from './Modal';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useStore } from '../store';
+import {
+  fetchProjectRoles, fetchRoleHolders, missingRoles, setMemberRole,
+  type ProjectRole, type RoleHolder,
+} from '../lib/projectRoles';
 
 interface ProjectMember {
   user_id: string;
@@ -26,6 +31,13 @@ interface Props {
 
 export function ProjectMembersModal({ open, onClose, projectId, projectName }: Props) {
   const { isAdmin } = useAuth();
+  const phase = useStore((s) => s.projects.find((p) => p.id === projectId)?.phase);
+  const isMember = useStore((s) => s.myProjectIds.has(projectId));
+  // Project roles: team members and admins assign them (same rule as the team).
+  const canAssignRoles = isAdmin || isMember;
+  const [roles, setRoles] = useState<ProjectRole[]>([]);
+  const [holders, setHolders] = useState<RoleHolder[]>([]);
+  const [roleBusy, setRoleBusy] = useState<string | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +51,8 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
     setLoading(true);
     const { data, error } = await supabase
       .from('project_members')
-      .select('user_id, profiles(email, full_name, role)')
+      // Name the relationship: project_member_roles is a second path to profiles.
+      .select('user_id, profiles!project_members_user_id_fkey(email, full_name, role)')
       .eq('project_id', projectId);
 
     if (error) {
@@ -54,8 +67,27 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
       }));
       setMembers(mapped);
     }
+    try {
+      const [r, h] = await Promise.all([fetchProjectRoles(), fetchRoleHolders(projectId)]);
+      setRoles(r); setHolders(h);
+    } catch (e) {
+      console.error('[ProjectMembers] Failed to load roles:', e);
+    }
     setLoading(false);
   }, [projectId]);
+
+  const toggleRole = async (userId: string, roleKey: string, on: boolean) => {
+    setRoleBusy(`${userId}:${roleKey}`);
+    try {
+      await setMemberRole(projectId, userId, roleKey, on);
+      setHolders(await fetchRoleHolders(projectId));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Could not save the role.');
+    } finally {
+      setRoleBusy(null);
+    }
+  };
+  const missing = phase ? missingRoles(phase, holders, roles) : [];
 
   const fetchAvailableUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -134,6 +166,15 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
 
   return (
     <Modal open={open} onClose={onClose} title={`Team — ${projectName}`}>
+      {!loading && missing.length > 0 && (
+        <div className="flex items-start gap-2 mb-4 rounded-lg bg-status-warn-bg text-status-warn-fg text-sm px-3 py-2">
+          <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+          <div>
+            A {phase?.toLowerCase()} project needs a {missing.join(' and a ').toLowerCase()}.
+            {canAssignRoles ? ' Add them below and tick the role.' : ' Ask the project team or an admin to assign one.'}
+          </div>
+        </div>
+      )}
       {/* Add member */}
       {isAdmin && (
         <div className="flex items-center gap-2 mb-5">
@@ -186,7 +227,7 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
           {members.map((member) => (
             <div
               key={member.user_id}
-              className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface/30"
+              className="flex items-start justify-between p-3 rounded-lg border border-border bg-surface/30"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center">
@@ -201,6 +242,25 @@ export function ProjectMembersModal({ open, onClose, projectId, projectName }: P
                     {member.full_name || member.email}
                   </div>
                   <div className="text-xs text-text-secondary">{member.email}</div>
+                  {roles.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {roles.map((r) => {
+                        const on = holders.some((h) => h.userId === member.user_id && h.roleKey === r.key);
+                        if (!on && !canAssignRoles) return null;
+                        const busy = roleBusy === `${member.user_id}:${r.key}`;
+                        return (
+                          <button key={r.key} disabled={!canAssignRoles || busy}
+                            onClick={() => toggleRole(member.user_id, r.key, !on)}
+                            title={canAssignRoles ? (on ? `Remove ${r.label}` : `Make ${r.label}`) : r.label}
+                            className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${on
+                              ? 'bg-accent text-surface-2 border-accent'
+                              : 'border-border text-text-secondary hover:border-accent'} disabled:cursor-default`}>
+                            {busy ? '…' : r.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-2">

@@ -23,6 +23,8 @@
 -- Safe to re-run.
 
 -- ── Access helpers ────────────────────────────────────────────────────────────
+-- dw_can_send / dw_can_review are redefined by add_project_member_roles.sql to
+-- use project roles. Re-run that file after this one.
 create or replace function public.dw_can_edit(_project_id uuid)
 returns boolean
 language sql security definer stable set search_path = public

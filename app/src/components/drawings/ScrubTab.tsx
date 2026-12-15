@@ -11,6 +11,7 @@ import {
   type DecisionRow, type ScrubResult, type ScrubRun,
 } from '../../lib/drawingScrub';
 import { exportScrubPDF } from '../../utils/exportScrubPDF';
+import { NoPresalesDialog } from './NoPresalesDialog';
 import { useDrawings } from './useDrawingSet';
 import { ScrubReport } from './ScrubReport';
 
@@ -24,6 +25,7 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
   const [busy, setBusy] = useState<'run' | 'send' | 'pdf' | 'preview' | 'load' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
+  const [askPresales, setAskPresales] = useState(false);
 
   const runId = params.get('run') ?? runs?.[0]?.id ?? null;
   const selected = runs?.find((r) => r.id === runId) ?? null;
@@ -72,23 +74,26 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
     finally { setBusy(null); }
   };
 
-  const send = async (force = false) => {
+  const send = async (force = false, continueWithoutPresales = false) => {
     if (!selected) return;
-    if (!force && result?.meta.dtoolsApproved === false && !window.confirm(
+    if (!force && !continueWithoutPresales && result?.meta.dtoolsApproved === false && !window.confirm(
       "This D-Tools project isn't marked Approved. Sending only notifies pre-sales (nothing is written to D-Tools), " +
       'but the change order push will be refused until the project is Approved in D-Tools. Send to pre-sales anyway?')) return;
     setBusy('send'); setNotice(null);
     try {
-      const out = await sendScrubRun(projectId, set.id, selected.id, force);
-      if ('warning' in out) {
-        if (window.confirm(out.warning)) { setBusy(null); await send(true); }
+      const out = await sendScrubRun(projectId, set.id, selected.id, { force, continueWithoutPresales });
+      if (out.kind === 'warning') {
+        if (window.confirm(out.warning)) { setBusy(null); await send(true, continueWithoutPresales); }
         return;
       }
+      if (out.kind === 'no_presales') { setAskPresales(true); return; }
       onSetStatus('scrub_sent');
       await loadRuns();
-      setNotice(out.notified > 0
-        ? `Sent. ${out.notified} ${out.notified === 1 ? 'person was' : 'people were'} notified to review it.`
-        : 'Sent. Nobody was notified: the project has no pre-sales engineer set, and no admin has notifications on.');
+      setNotice(out.noPresales
+        ? 'Sent without a reviewer: nobody was notified. It waits on the Pre-sales review tab for an admin to review.'
+        : out.notified > 0
+          ? `Sent. ${out.notified} ${out.notified === 1 ? 'person was' : 'people were'} notified to review it.`
+          : 'Sent. Nobody was notified: the pre-sales engineer is you, or has these notifications turned off.');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy((b) => (b === 'send' ? null : b)); }
   };
@@ -143,6 +148,12 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
       </div>
 
       {notice && <div className="rounded-lg bg-status-success-bg text-status-success-fg text-sm px-4 py-2.5">{notice}</div>}
+      {askPresales && (
+        <NoPresalesDialog projectId={projectId}
+          onCancel={() => setAskPresales(false)}
+          onContinue={() => { setAskPresales(false); void send(true, true); }}
+          onAssigned={() => { setAskPresales(false); void send(true); }} />
+      )}
       {shown && shown.meta.dtoolsApproved === false && (
         <div className="flex items-start gap-2 rounded-lg border border-status-warn-fg/30 bg-status-warn-bg text-status-warn-fg text-sm px-4 py-2.5">
           <ShieldAlert size={16} className="shrink-0 mt-0.5" />

@@ -119,12 +119,23 @@ export async function generateScrubRun(projectId: string, setId: string): Promis
   return { run: mapRun(out.run), result: out.result };
 }
 
-/** Send a run to pre-sales. Without force, unfinished sheets come back as a warning to confirm. */
-export async function sendScrubRun(projectId: string, setId: string, runId: string, force = false):
-  Promise<{ warning: string } | { run: ScrubRun; notified: number }> {
-  const out = await invoke<{ warning?: string; run?: RunRow; notified?: number }>({ projectId, setId, action: 'send', runId, force });
-  if (out.warning) return { warning: out.warning };
-  return { run: mapRun(out.run!), notified: out.notified ?? 0 };
+export type SendOutcome =
+  | { kind: 'warning'; warning: string }       // unfinished sheets: confirm, then send with force
+  | { kind: 'no_presales' }                    // no pre-sales engineer: Continue / Assign / Cancel
+  | { kind: 'sent'; run: ScrubRun; notified: number; noPresales: boolean };
+
+/**
+ * Send a run to pre-sales. Without `force`, unfinished sheets come back as a
+ * warning to confirm. With no pre-sales engineer on the project it comes back
+ * as no_presales, unless `continueWithoutPresales` (sent, nobody notified).
+ */
+export async function sendScrubRun(projectId: string, setId: string, runId: string,
+  opts: { force?: boolean; continueWithoutPresales?: boolean } = {}): Promise<SendOutcome> {
+  const out = await invoke<{ warning?: string; noPresales?: boolean; run?: RunRow; notified?: number }>(
+    { projectId, setId, action: 'send', runId, force: !!opts.force, continueWithoutPresales: !!opts.continueWithoutPresales });
+  if (out.warning) return { kind: 'warning', warning: out.warning };
+  if (!out.run) return { kind: 'no_presales' };
+  return { kind: 'sent', run: mapRun(out.run), notified: out.notified ?? 0, noPresales: !!out.noPresales };
 }
 
 export async function decideScrubLine(projectId: string, setId: string, runId: string, lineKey: string, decision: Decision, note: string | null) {

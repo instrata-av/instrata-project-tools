@@ -35,6 +35,8 @@ with checks(migration, applied) as (
     ('add_notifications',                    (to_regclass('public.notifications') is not null)),
     ('add_oauth_server',                     (to_regclass('public.oauth_clients') is not null and exists (select 1 from pg_roles where rolname='mcp_service'))),
     ('add_personal_ops',                     (to_regclass('public.ms_graph_tokens') is not null)),
+    ('add_project_member_roles',             (to_regclass('public.project_member_roles') is not null)),
+    ('fix_project_member_roles_fks',         (to_regclass('public.project_member_roles') is not null and not exists (select 1 from pg_constraint where conname='project_member_roles_user_id_fkey'))),
     ('add_phase_value_owner',                (exists (select 1 from information_schema.columns where table_schema='public' and table_name='projects' and column_name='owner_id'))),
     ('add_priced_from_to_bom',               (exists (select 1 from information_schema.columns where table_schema='public' and table_name='project_bom_items' and column_name='priced_from'))),
     ('add_product_manuals',                  (exists (select 1 from information_schema.columns where table_schema='public' and table_name='closeout_packages' and column_name='product_manual_url'))),

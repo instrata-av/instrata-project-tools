@@ -19,8 +19,13 @@
 //
 // Access (D-5, 2026-12-15), same as the SQL helpers in add_drawings_log.sql:
 //   preview / run: anyone who can edit, send or review this project's log
-//   send:          the project's post-sales engineer (projects.owner_id) or an admin
-//   decide:        the project's pre-sales engineer (legacy_engineer_id) or an admin
+//   send:          the project's post-sales engineer or an admin
+//   decide:        the project's pre-sales engineer or an admin
+// Engineers come from project roles (project_member_roles, add_project_member_roles.sql);
+// projects.owner_id / legacy_engineer_id still count as a fallback.
+// Send notifies the pre-sales engineers. With none assigned it answers
+// { noPresales: true } so the app can offer Continue / Assign / Cancel;
+// continueWithoutPresales: true sends with no notification (an admin reviews).
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -203,8 +208,17 @@ async function loadRun(ctx: Ctx, runId: string) {
   return run as { id: string; set_id: string; run_number: number; status: string; result: ScrubResult; counts: unknown };
 }
 
-async function actionSend(ctx: Ctx, runId: string, force: boolean) {
-  const canSend = ctx.isAdmin || ctx.project.owner_id === ctx.userId;
+/** User ids holding a project role, plus the legacy engineer field as a fallback. */
+async function roleHolders(ctx: Ctx, role: 'pre_sales_engineer' | 'post_sales_engineer'): Promise<string[]> {
+  const { data, error } = await ctx.supabase
+    .from('project_member_roles').select('user_id').eq('project_id', ctx.project.id).eq('role_key', role);
+  if (error) console.warn(`[drawing-scrub] ${role} lookup failed:`, error.message);
+  const legacy = role === 'pre_sales_engineer' ? ctx.project.legacy_engineer_id : ctx.project.owner_id;
+  return [...new Set([...(data ?? []).map((r) => r.user_id as string), ...(legacy ? [legacy] : [])])];
+}
+
+async function actionSend(ctx: Ctx, runId: string, force: boolean, continueWithoutPresales: boolean) {
+  const canSend = ctx.isAdmin || (await roleHolders(ctx, 'post_sales_engineer')).includes(ctx.userId);
   if (!canSend) throw new HttpError(403, "Only the project's post-sales engineer or an admin can send the scrub to pre-sales.");
   const run = await loadRun(ctx, runId);
   if (run.status !== 'draft') throw new HttpError(409, `Run ${run.run_number} was already sent.`);
@@ -222,6 +236,10 @@ async function actionSend(ctx: Ctx, runId: string, force: boolean) {
     return { warning: `${r.meta.sheetsTotal - r.meta.sheetsDone} of ${r.meta.sheetsTotal} sheets aren't marked done. D-Tools lines not on the drawings stay Pending. Send anyway?` };
   }
 
+  // Who reviews it. None assigned: ask first (Continue / Assign / Cancel in the app).
+  const presales = await roleHolders(ctx, 'pre_sales_engineer');
+  if (presales.length === 0 && !continueWithoutPresales) return { noPresales: true };
+
   const now = new Date().toISOString();
   const changed = r.counts.changed;
   const { data: updated, error } = await ctx.supabase.from('dw_scrub_runs')
@@ -230,23 +248,19 @@ async function actionSend(ctx: Ctx, runId: string, force: boolean) {
   if (error) throw new Error(`dw_scrub_runs: ${error.message}`);
   await ctx.supabase.from('dw_sets').update({ status: 'scrub_sent' }).eq('id', ctx.set.id);
 
-  // Pre-sales engineer; every admin when none is set.
-  let recipients = ctx.project.legacy_engineer_id ? [ctx.project.legacy_engineer_id] : [];
-  if (recipients.length === 0) {
-    const { data: admins } = await ctx.supabase.from('profiles').select('id').eq('role', 'admin');
-    recipients = (admins ?? []).map((a) => a.id);
-  }
-  const notified = await notify(ctx.supabase, recipients.filter((id) => id !== ctx.userId), {
+  // The project's pre-sales engineers. With none (Continue), nobody is notified:
+  // the run waits on the Pre-sales review tab for an admin.
+  const notified = await notify(ctx.supabase, presales.filter((id) => id !== ctx.userId), {
     type: 'drawing_scrub_sent',
     title: `BoM scrub to review: ${ctx.project.number} ${ctx.project.name}`.trim(),
     message: `${ctx.userName} sent ${ctx.set.name} run ${run.run_number}: ${changed} changed, ${r.counts.pending} pending, ${r.counts.validated} validated. Open Drawings → Pre-sales review.`,
     relatedId: run.id,
   });
-  return { run: updated, notified };
+  return { run: updated, notified, noPresales: presales.length === 0 };
 }
 
 async function actionDecide(ctx: Ctx, runId: string, lineKey: string, decision: string, note: string | null) {
-  const canReview = ctx.isAdmin || ctx.project.legacy_engineer_id === ctx.userId;
+  const canReview = ctx.isAdmin || (await roleHolders(ctx, 'pre_sales_engineer')).includes(ctx.userId);
   if (!canReview) throw new HttpError(403, "Only the project's pre-sales engineer or an admin can review the scrub.");
   if (!['approved', 'rejected', 'needs_info'].includes(decision)) throw new HttpError(400, 'decision must be approved, rejected or needs_info');
   const run = await loadRun(ctx, runId);
@@ -295,8 +309,10 @@ async function actionDecide(ctx: Ctx, runId: string, lineKey: string, decision: 
   const { data: updated } = await ctx.supabase.from('dw_scrub_runs').update({ status }).eq('id', run.id)
     .select('id, set_id, run_number, run_at, run_by_name, status, counts, sent_at').single();
 
-  if (decision !== 'approved' && ctx.project.owner_id && ctx.project.owner_id !== ctx.userId) {
-    await notify(ctx.supabase, [ctx.project.owner_id], {
+  // Rejected / needs info go back to the project's post-sales engineers.
+  const postsales = decision === 'approved' ? [] : (await roleHolders(ctx, 'post_sales_engineer')).filter((id) => id !== ctx.userId);
+  if (postsales.length > 0) {
+    await notify(ctx.supabase, postsales, {
       type: 'drawing_scrub_decision',
       title: `Scrub line ${decision === 'rejected' ? 'rejected' : 'needs info'}: ${line.manufacturer} ${line.model}`,
       message: `${ctx.userName} on ${ctx.project.number} ${ctx.set.name} run ${run.run_number}${note ? `: ${note}` : '.'}`,
@@ -336,7 +352,10 @@ function wikiDecision(ctx: Ctx, runNumber: number, l: ScrubLine, note: string | 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders() });
 
-  let body: { projectId?: string; setId?: string; action?: string; runId?: string; force?: boolean; lineKey?: string; decision?: string; note?: string };
+  let body: {
+    projectId?: string; setId?: string; action?: string; runId?: string; force?: boolean;
+    continueWithoutPresales?: boolean; lineKey?: string; decision?: string; note?: string;
+  };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const { projectId, setId, action = 'preview' } = body;
   if (!projectId || !setId) return json({ error: 'projectId and setId required' }, 400);
@@ -374,7 +393,7 @@ serve(async (req) => {
       case 'run':     return json(await actionRun(ctx));
       case 'send':
         if (!body.runId) return json({ error: 'runId required' }, 400);
-        return json(await actionSend(ctx, body.runId, !!body.force));
+        return json(await actionSend(ctx, body.runId, !!body.force, !!body.continueWithoutPresales));
       case 'decide':
         if (!body.runId || !body.lineKey || !body.decision) return json({ error: 'runId, lineKey and decision required' }, 400);
         return json(await actionDecide(ctx, body.runId, body.lineKey, body.decision, body.note ?? null));

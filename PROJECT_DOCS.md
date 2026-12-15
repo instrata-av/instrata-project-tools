@@ -955,6 +955,12 @@ Claude client ──(Streamable HTTP, Authorization: Bearer <access token>)─�
 - **Area** — what changed and why.
 -->
 
+### 2026-12-15 — Project team roles
+Each person on a project's team can now hold one or more roles: pre-sales engineer, post-sales engineer, programmer, project manager, field engineer, purchasing (`project_roles`, so more can be added without code). Assign them with the chips in the **Team** window; the overview's Team card lists who holds what.
+- **Minimum per phase:** a pre-sales engineer on Pre-Sales projects; a pre-sales and a post-sales engineer on Post-Sales projects. The Team window and card warn when one is missing; nothing blocks.
+- **Data:** `add_project_member_roles.sql` (+ `fix_project_member_roles_fks.sql`). `project_member_roles` links only to `project_members` and `project_roles`; a foreign key to `profiles` there made PostgREST see two paths between `project_members` and `profiles` and broke the Team window's member list for about 15 minutes on 2026-12-15. The Team window's query now names the relationship (`profiles!project_members_user_id_fkey`). Smoke test: `supabase/tests/project_roles_smoke.sql`.
+- **BoM Scrub:** roles replace the never-filled `owner_id` / `legacy_engineer_id` (kept as a fallback). The post-sales engineer or an admin sends; the pre-sales engineer or an admin reviews. Send notifies the pre-sales engineers; with none assigned it asks **Continue** (send, nobody notified; an admin reviews), **Assign** (add a pre-sales engineer, then send and notify them) or **Cancel**. Rejected and needs-info lines notify the post-sales engineers.
+
 ### 2026-12-15 — Drawings + BoM Scrub, Phase 1 (beta)
 Post-sales engineers can log what they draw in Project Tools instead of a private spreadsheet, and generate a BoM scrub against the live D-Tools project, so pre-sales reviews only what changed.
 - **Data:** `add_drawings_log.sql` (12 `dw_` tables: sets, sheets, revisions, typicals, rooms, references, products, placements, D-Tools line marks) and `add_drawing_scrub.sql` (runs and decisions). Everyone signed in reads. Project members and the project's post-sales engineer edit the log. Sending is for the post-sales engineer or an admin; reviewing is for the pre-sales engineer or an admin. Smoke test: `supabase/tests/drawings_rls_smoke.sql`.
