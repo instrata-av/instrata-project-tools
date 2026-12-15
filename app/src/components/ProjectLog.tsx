@@ -73,16 +73,16 @@ export function ProjectLog({ project }: { project: Project }) {
   ];
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5.5 pt-4.5 border-b border-border" style={{ paddingLeft: 22, paddingRight: 22, paddingTop: 18 }}>
         <div className="flex items-start justify-between gap-4 flex-wrap mb-3.5">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-[10px] bg-navy/[0.06] text-navy flex items-center justify-center">
+            <div className="w-11 h-11 rounded-[10px] bg-accent/[0.06] text-accent flex items-center justify-center">
               <BookOpen size={22} />
             </div>
             <div>
               <Eyebrow>Project Log</Eyebrow>
-              <h2 className="text-lg font-bold text-navy m-0 mt-0.5">Activity, Files &amp; History</h2>
+              <h2 className="text-lg font-bold text-accent m-0 mt-0.5">Activity, Files &amp; History</h2>
               <div className="text-xs text-fg-2 mt-0.5">
                 Auto-generated. Comments and files are appended by the team; the Client/GC Log is read-only.
               </div>
@@ -118,7 +118,7 @@ export function ProjectLog({ project }: { project: Project }) {
                 onClick={() => setTab(t.key)}
                 className="appearance-none border-0 bg-transparent cursor-pointer font-inherit inline-flex items-center gap-2 px-3.5 pt-2.5 pb-3 text-[13px] font-semibold"
                 style={{
-                  color: active ? 'var(--color-navy)' : 'var(--color-fg-2)',
+                  color: active ? 'var(--color-accent)' : 'var(--color-fg-2)',
                   borderBottom: active ? '2px solid var(--color-orange)' : '2px solid transparent',
                   marginBottom: -1,
                 }}
@@ -128,7 +128,7 @@ export function ProjectLog({ project }: { project: Project }) {
                 <span
                   className="text-[11px] font-semibold font-mono px-[7px] py-px rounded-full"
                   style={{
-                    background: active ? 'rgba(246,141,46,0.12)' : 'var(--color-surface)',
+                    background: active ? 'color-mix(in srgb, var(--color-orange) 12%, transparent)' : 'var(--color-surface)',
                     color: active ? 'var(--color-orange)' : 'var(--color-fg-2)',
                   }}
                 >
@@ -227,10 +227,10 @@ function CommentsTab({ projectId }: { projectId: string }) {
   if (!isSupabaseConfigured()) {
     return (
       <div className="px-6 py-14 text-center">
-        <div className="w-12 h-12 rounded-xl bg-navy/[0.06] text-navy flex items-center justify-center mx-auto mb-3.5">
+        <div className="w-12 h-12 rounded-xl bg-accent/[0.06] text-accent flex items-center justify-center mx-auto mb-3.5">
           <MessageSquareWarning size={22} />
         </div>
-        <div className="text-base font-semibold text-navy">Comments require Supabase</div>
+        <div className="text-base font-semibold text-accent">Comments require Supabase</div>
         <div className="text-[13px] text-fg-2 max-w-[440px] mx-auto mt-1.5">
           Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable the project chat.
           Demo mode runs without persistence.
@@ -275,13 +275,13 @@ function CommentsTab({ projectId }: { projectId: string }) {
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleComposerKey}
               placeholder="Post a comment to the project log..."
-              className="w-full px-3 py-2.5 text-[13px] border border-border rounded-lg bg-white resize-y outline-none box-border focus:border-navy/50"
+              className="w-full px-3 py-2.5 text-[13px] border border-border rounded-lg bg-surface-2 resize-y outline-none box-border focus:border-accent/50"
             />
             <div className="mt-2 flex items-center justify-between">
               <div className="text-[11px] text-fg-2">
-                <kbd className="px-1.5 py-px rounded border border-border bg-white font-mono text-[10px]">⌘</kbd>
+                <kbd className="px-1.5 py-px rounded border border-border bg-surface-2 font-mono text-[10px]">⌘</kbd>
                 {' '}+{' '}
-                <kbd className="px-1.5 py-px rounded border border-border bg-white font-mono text-[10px]">Enter</kbd>
+                <kbd className="px-1.5 py-px rounded border border-border bg-surface-2 font-mono text-[10px]">Enter</kbd>
                 {' '}to post
               </div>
               <button
@@ -307,10 +307,10 @@ function CommentsTab({ projectId }: { projectId: string }) {
           </div>
         ) : topLevel.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <div className="w-12 h-12 rounded-xl bg-navy/[0.06] text-navy flex items-center justify-center mx-auto mb-3.5">
+            <div className="w-12 h-12 rounded-xl bg-accent/[0.06] text-accent flex items-center justify-center mx-auto mb-3.5">
               <MessageSquareWarning size={22} />
             </div>
-            <div className="text-base font-semibold text-navy">Start the conversation</div>
+            <div className="text-base font-semibold text-accent">Start the conversation</div>
             <div className="text-[13px] text-fg-2 max-w-[440px] mx-auto mt-1.5">
               No comments yet. Post a question, share a status update, or kick off a discussion above.
             </div>
@@ -343,7 +343,7 @@ function CommentsTab({ projectId }: { projectId: string }) {
         <div className="border-t border-border bg-surface/40 px-5.5 py-2 flex items-center justify-center" style={{ paddingLeft: 22, paddingRight: 22 }}>
           <button
             onClick={() => setExpanded((e) => !e)}
-            className="appearance-none border-0 bg-transparent cursor-pointer text-xs font-semibold text-navy hover:underline inline-flex items-center gap-1.5"
+            className="appearance-none border-0 bg-transparent cursor-pointer text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1.5"
           >
             <ChevronDown
               size={12}
@@ -411,7 +411,7 @@ function CommentRow({
                 setShowReplyComposer((s) => !s);
                 if (!showReplies && replyCount > 0) setShowReplies(true);
               }}
-              className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-navy transition-colors"
+              className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-accent transition-colors"
             >
               <Reply size={12} /> Reply
             </button>
@@ -419,12 +419,12 @@ function CommentRow({
               <button
                 onClick={() => setShowReplies((s) => !s)}
                 className="appearance-none border-0 bg-transparent cursor-pointer text-xs font-semibold inline-flex items-center gap-1.5 p-0"
-                style={{ color: '#0072CE' }}
+                style={{ color: 'var(--color-blue)' }}
                 title={`${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`}
               >
                 <span
                   className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-[5px] rounded-[9px] text-white text-[10.5px] font-bold font-mono"
-                  style={{ background: '#0072CE' }}
+                  style={{ background: 'var(--color-blue)' }}
                 >
                   {replyCount}
                 </span>
@@ -561,7 +561,7 @@ function CommentBody({
               rows={3}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="w-full px-3 py-2 text-[13px] border border-border rounded-lg bg-white resize-y outline-none box-border focus:border-navy/50"
+              className="w-full px-3 py-2 text-[13px] border border-border rounded-lg bg-surface-2 resize-y outline-none box-border focus:border-accent/50"
             />
             <div className="mt-2 flex items-center gap-2">
               <button
@@ -599,13 +599,13 @@ function CommentBody({
                   onClick={() => onToggleReaction(comment.id, r.emoji)}
                   className="appearance-none cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-fg transition-colors"
                   style={{
-                    background: mine ? 'rgba(0,114,206,0.16)' : 'rgba(0,114,206,0.08)',
-                    border: `1px solid ${mine ? 'rgba(0,114,206,0.5)' : 'rgba(0,114,206,0.18)'}`,
+                    background: mine ? 'color-mix(in srgb, var(--color-blue) 16%, transparent)' : 'color-mix(in srgb, var(--color-blue) 8%, transparent)',
+                    border: `1px solid ${mine ? 'color-mix(in srgb, var(--color-blue) 50%, transparent)' : 'color-mix(in srgb, var(--color-blue) 18%, transparent)'}`,
                   }}
                   title={mine ? 'Remove your reaction' : 'Add your reaction'}
                 >
                   <span>{r.emoji}</span>
-                  <span className="font-mono font-semibold" style={{ color: '#0072CE' }}>{r.userIds.length}</span>
+                  <span className="font-mono font-semibold" style={{ color: 'var(--color-blue)' }}>{r.userIds.length}</span>
                 </button>
               );
             })}
@@ -617,7 +617,7 @@ function CommentBody({
           <div className="mt-2 flex items-center gap-3.5 text-xs flex-wrap relative">
             <button
               onClick={() => setPickerOpen(!pickerOpen)}
-              className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-navy transition-colors"
+              className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-accent transition-colors"
             >
               <Smile size={12} /> React
             </button>
@@ -626,7 +626,7 @@ function CommentBody({
               <>
                 <button
                   onClick={startEdit}
-                  className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-navy transition-colors"
+                  className="appearance-none border-0 bg-transparent cursor-pointer p-0 inline-flex items-center gap-1.5 text-xs font-medium text-fg-2 hover:text-accent transition-colors"
                 >
                   <Pencil size={12} /> Edit
                 </button>
@@ -641,7 +641,7 @@ function CommentBody({
 
             {pickerOpen && (
               <div
-                className="absolute z-10 left-0 top-full mt-1 bg-white border border-border rounded-lg shadow-md flex gap-1 px-2 py-1.5"
+                className="absolute z-10 left-0 top-full mt-1 bg-surface-2 border border-border rounded-lg shadow-md flex gap-1 px-2 py-1.5"
               >
                 {REACTION_PALETTE.map((emoji) => (
                   <button
@@ -697,7 +697,7 @@ function ReplyComposer({
           }
         }}
         placeholder="Write a reply..."
-        className="w-full px-3 py-2 text-[13px] border border-border rounded-lg bg-white resize-y outline-none box-border focus:border-navy/50"
+        className="w-full px-3 py-2 text-[13px] border border-border rounded-lg bg-surface-2 resize-y outline-none box-border focus:border-accent/50"
       />
       <div className="flex items-center gap-2">
         <button
@@ -851,7 +851,7 @@ function FilesTab({
         <select
           value={uploadCategory}
           onChange={(e) => setUploadCategory(e.target.value as ProjectFileCategory)}
-          className="text-[13px] border border-border rounded-lg px-2.5 py-1.5 bg-white text-fg outline-none"
+          className="text-[13px] border border-border rounded-lg px-2.5 py-1.5 bg-surface-2 text-fg outline-none"
         >
           {PROJECT_FILE_CATEGORIES.map((c) => (
             <option key={c.key} value={c.key}>{c.label}</option>
@@ -891,10 +891,10 @@ function FilesTab({
 
       {grouped.length === 0 ? (
         <div className="px-6 py-10 text-center">
-          <div className="w-12 h-12 rounded-xl bg-navy/[0.06] text-navy flex items-center justify-center mx-auto mb-3.5">
+          <div className="w-12 h-12 rounded-xl bg-accent/[0.06] text-accent flex items-center justify-center mx-auto mb-3.5">
             <Folder size={22} />
           </div>
-          <div className="text-base font-semibold text-navy">No files yet</div>
+          <div className="text-base font-semibold text-accent">No files yet</div>
           <div className="text-[13px] text-fg-2 max-w-[440px] mx-auto mt-1.5">
             Upload files here or drop them into the project's SharePoint folder —
             they'll show up either way. Documents generated in Project Tools
@@ -918,7 +918,7 @@ function FilesTab({
                     key={f.id}
                     className={`flex items-center gap-3 px-3.5 py-2.5 ${i === 0 ? '' : 'border-t border-border'}`}
                   >
-                    <div className="w-8 h-8 rounded-lg bg-navy/[0.06] text-navy flex items-center justify-center flex-shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-accent/[0.06] text-accent flex items-center justify-center flex-shrink-0">
                       <FileIcon size={15} />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -927,7 +927,7 @@ function FilesTab({
                           onClick={() => handleDownload(f)}
                           disabled={busy}
                           title="Download"
-                          className="appearance-none border-0 bg-transparent p-0 cursor-pointer text-[13px] font-semibold text-navy truncate hover:underline disabled:opacity-60"
+                          className="appearance-none border-0 bg-transparent p-0 cursor-pointer text-[13px] font-semibold text-accent truncate hover:underline disabled:opacity-60"
                         >
                           {f.filename}
                         </button>
@@ -956,7 +956,7 @@ function FilesTab({
                           <button
                             onClick={() => handleDownload(f)}
                             title="Download"
-                            className="appearance-none border-0 bg-transparent p-1.5 cursor-pointer text-fg-2 hover:text-navy"
+                            className="appearance-none border-0 bg-transparent p-1.5 cursor-pointer text-fg-2 hover:text-accent"
                           >
                             <Download size={14} />
                           </button>
@@ -966,7 +966,7 @@ function FilesTab({
                               target="_blank"
                               rel="noreferrer"
                               title="Open in SharePoint"
-                              className="p-1.5 text-fg-2 hover:text-navy"
+                              className="p-1.5 text-fg-2 hover:text-accent"
                             >
                               <ExternalLink size={14} />
                             </a>
@@ -995,10 +995,10 @@ function FilesTab({
 function ClientLogTabPlaceholder() {
   return (
     <div className="px-6 py-14 text-center">
-      <div className="w-12 h-12 rounded-xl bg-navy/[0.06] text-navy flex items-center justify-center mx-auto mb-3.5">
+      <div className="w-12 h-12 rounded-xl bg-accent/[0.06] text-accent flex items-center justify-center mx-auto mb-3.5">
         <ClipboardCheck size={22} />
       </div>
-      <div className="text-base font-semibold text-navy">Client / GC Log coming soon</div>
+      <div className="text-base font-semibold text-accent">Client / GC Log coming soon</div>
       <div className="text-[13px] text-fg-2 max-w-[440px] mx-auto mt-1.5">
         Auto-generated timeline of client-level changes — meetings, base-bid contracts,
         change-order tracking (Requested / Proposed / Rejected / On Hold / Accepted),
@@ -1038,8 +1038,8 @@ function initialsOf(name: string): string {
 // Deterministic color per user — hashes the user id (or email fallback)
 // into a fixed palette so the same person always gets the same chip.
 const AVATAR_PALETTE = [
-  '#0072CE', '#F68D2E', '#15803D', '#A16207',
-  '#7C3AED', '#B91C1C', '#0891B2', '#DB2777',
+  'var(--color-blue)', 'var(--color-orange)', 'var(--color-status-success-fg)', 'var(--color-status-warn-fg)',
+  '#7C3AED', 'var(--color-status-danger-fg)', '#0891B2', '#DB2777',
 ];
 function userColor(seed: string): string {
   if (!seed) return AVATAR_PALETTE[0];

@@ -33,7 +33,7 @@ export function HealthFlag({ item }: { item: Pick<ScheduleItem, 'status' | 'dueD
 }
 
 export function KindIcon({ kind, size = 13 }: { kind: ScheduleKind; size?: number }) {
-  if (kind === 'milestone') return <Diamond size={size} className="text-navy" />;
+  if (kind === 'milestone') return <Diamond size={size} className="text-accent" />;
   if (kind === 'deliverable') return <FileText size={size} className="text-blue" />;
   return <ListTodo size={size} className="text-fg-2" />;
 }
@@ -155,7 +155,7 @@ export function OwnerPicker({ ids, external, profiles, onChange, disabled }: {
           : <OwnerAvatars ids={ids} external={external} profiles={profiles} />}
       </button>
       {open && (
-        <div className="z-[60] w-72 bg-white border border-border rounded-lg shadow-xl p-2" style={pos}>
+        <div className="z-[60] w-72 bg-surface-2 border border-border rounded-lg shadow-xl p-2" style={pos}>
           <input
             autoFocus
             className="input text-sm py-1.5"
@@ -174,7 +174,7 @@ export function OwnerPicker({ ids, external, profiles, onChange, disabled }: {
                   onClick={() => toggle(p.id)}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-surface text-left"
                 >
-                  <span className={`w-4 h-4 rounded border flex items-center justify-center ${on ? 'bg-navy border-navy' : 'border-border'}`}>
+                  <span className={`w-4 h-4 rounded border flex items-center justify-center ${on ? 'bg-navy border-accent' : 'border-border'}`}>
                     {on && <Check size={11} className="text-white" />}
                   </span>
                   <span className="text-sm text-fg truncate flex-1">{p.name}</span>

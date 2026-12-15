@@ -41,7 +41,7 @@ function RunCard({ run, projectName, projectNumber, onClick }: {
   return (
     <button
       onClick={onClick}
-      className="w-full text-left bg-white border border-border rounded-xl p-4 hover:shadow-md hover:border-navy/20 transition-all group"
+      className="w-full text-left bg-surface-2 border border-border rounded-xl p-4 hover:shadow-md hover:border-accent/20 transition-all group"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
@@ -60,7 +60,7 @@ function RunCard({ run, projectName, projectNumber, onClick }: {
         </div>
         <ArrowRight
           size={16}
-          className="text-text-secondary group-hover:text-navy transition-colors flex-shrink-0 mt-1"
+          className="text-text-secondary group-hover:text-accent transition-colors flex-shrink-0 mt-1"
         />
       </div>
 
@@ -130,7 +130,7 @@ export function ReviewQueuePage() {
   return (
     <div className="p-8 max-w-4xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-navy">Review Queue</h1>
+        <h1 className="text-2xl font-bold text-accent">Review Queue</h1>
         <p className="text-sm text-text-secondary mt-1">
           Proposals awaiting review before they advance to submittal or field handoff.
         </p>
@@ -145,7 +145,7 @@ export function ReviewQueuePage() {
 
       {/* Active queue */}
       {activeRuns.length === 0 ? (
-        <div className="bg-white border border-border rounded-xl p-12 text-center">
+        <div className="bg-surface-2 border border-border rounded-xl p-12 text-center">
           <Inbox size={36} className="mx-auto mb-4 text-text-secondary" />
           <p className="font-medium text-text-primary">Queue is clear</p>
           <p className="text-sm text-text-secondary mt-1">
@@ -184,13 +184,13 @@ export function ReviewQueuePage() {
                 <button
                   key={run.id}
                   onClick={() => navigate(`/projects/${run.projectId}/review`)}
-                  className="w-full text-left flex items-center justify-between px-4 py-2.5 bg-white border border-border rounded-lg hover:bg-surface text-sm transition-colors group"
+                  className="w-full text-left flex items-center justify-between px-4 py-2.5 bg-surface-2 border border-border rounded-lg hover:bg-surface text-sm transition-colors group"
                 >
                   <span className="font-medium text-text-primary">{project.name}</span>
                   <div className="flex items-center gap-3 text-xs text-text-secondary">
                     <span>{project.number}</span>
                     <span>{run.reviewedAt ? new Date(run.reviewedAt).toLocaleDateString() : '—'}</span>
-                    <ArrowRight size={13} className="group-hover:text-navy transition-colors" />
+                    <ArrowRight size={13} className="group-hover:text-accent transition-colors" />
                   </div>
                 </button>
               );

@@ -98,7 +98,7 @@ export function LeadFinderPage() {
       <div className="flex gap-1 mb-5 border-b border-border">
         {TABS.map(([k, label]) => (
           <button key={k} onClick={() => go(k)}
-            className={`px-4 py-2.5 text-[14px] font-medium border-b-2 -mb-px ${tab === k ? 'border-orange text-navy' : 'border-transparent text-fg-2 hover:text-navy'}`}>
+            className={`px-4 py-2.5 text-[14px] font-medium border-b-2 -mb-px ${tab === k ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent'}`}>
             {label}
           </button>
         ))}

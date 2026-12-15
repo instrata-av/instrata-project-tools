@@ -121,7 +121,7 @@ export function DToolsImportPicker({
           </div>
         )}
 
-        <div className="border border-border rounded-lg overflow-hidden bg-white" style={{ minHeight: 320, maxHeight: 480 }}>
+        <div className="border border-border rounded-lg overflow-hidden bg-surface-2" style={{ minHeight: 320, maxHeight: 480 }}>
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-fg-2 text-sm">
               <Loader2 size={16} className="animate-spin" />
@@ -169,7 +169,7 @@ export function DToolsImportPicker({
                     </div>
                     <div className="text-right flex-shrink-0">
                       {p.projectTotal > 0 && (
-                        <div className="text-sm font-semibold text-navy font-mono">
+                        <div className="text-sm font-semibold text-accent font-mono">
                           ${Math.round(p.projectTotal).toLocaleString('en-US')}
                         </div>
                       )}

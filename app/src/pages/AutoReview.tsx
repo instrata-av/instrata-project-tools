@@ -127,7 +127,7 @@ export function FlagCard({
               value={commentText}
               onChange={e => setCommentText(e.target.value)}
               placeholder="Add a note for the record..."
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy resize-none"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent resize-none"
             />
           </div>
 
@@ -362,7 +362,7 @@ export function AutoReviewPage() {
       )}
 
       {/* Run header */}
-      <div className="bg-white rounded-xl border border-border shadow-sm p-5 mb-5">
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-5 mb-5">
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -443,8 +443,8 @@ export function AutoReviewPage() {
 
       {/* Diff summary (resubmissions only) */}
       {isResubmission && (
-        <div className="bg-navy/5 border border-navy/10 rounded-lg px-4 py-3 mb-5 text-sm">
-          <span className="font-semibold text-navy mr-2">Resubmission diff:</span>
+        <div className="bg-accent/5 border border-accent/10 rounded-lg px-4 py-3 mb-5 text-sm">
+          <span className="font-semibold text-accent mr-2">Resubmission diff:</span>
           {diffResolved > 0 && <span className="text-green-700 mr-3">{diffResolved} resolved</span>}
           {diffRecurring > 0 && <span className="text-gray-600 mr-3">{diffRecurring} recurring</span>}
           {diffNew > 0 && <span className="text-orange mr-3">{diffNew} new</span>}
@@ -557,7 +557,7 @@ function StatBadge({ label, count, color }: { label: string; count: number; colo
 
 function EmptyReviewState({ message }: { message: string }) {
   return (
-    <div className="bg-white rounded-xl border border-border shadow-sm p-10 text-center">
+    <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-10 text-center">
       <Clock size={36} className="mx-auto mb-4 text-text-secondary" />
       <h2 className="text-base font-semibold text-text-primary mb-2">No Review Yet</h2>
       <p className="text-sm text-text-secondary max-w-sm mx-auto">{message}</p>

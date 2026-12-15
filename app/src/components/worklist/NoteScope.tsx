@@ -21,8 +21,8 @@ export function ScopeChip({
       onClick={onClick}
       title={title}
       className={[
-        'inline-flex items-center gap-1 rounded px-1.5 py-px text-[10px] font-semibold text-navy max-w-[240px] align-middle',
-        pending ? 'border border-dashed border-navy/35 bg-white' : 'border border-navy/25 bg-navy/[0.04]',
+        'inline-flex items-center gap-1 rounded px-1.5 py-px text-[10px] font-semibold text-accent max-w-[240px] align-middle',
+        pending ? 'border border-dashed border-accent/35 bg-surface-2' : 'border border-accent/25 bg-accent/[0.04]',
       ].join(' ')}
     >
       <Icon size={10} className="flex-shrink-0" />
@@ -62,7 +62,7 @@ export function ScopeMenu({
         <span className="block text-xs font-medium text-fg">{label}</span>
         <span className="block text-[10px] text-fg-3 leading-snug">{hint}</span>
       </span>
-      {target.scope === key && <Check size={12} className="text-navy mt-0.5" />}
+      {target.scope === key && <Check size={12} className="text-accent mt-0.5" />}
     </button>
   );
 
@@ -70,7 +70,7 @@ export function ScopeMenu({
     <div
       ref={ref}
       role="menu"
-      className={`absolute z-30 top-full mt-1 ${align === 'right' ? 'right-0' : 'left-0'} w-56 bg-white border border-border rounded-lg shadow-lg py-1`}
+      className={`absolute z-30 top-full mt-1 ${align === 'right' ? 'right-0' : 'left-0'} w-56 bg-surface-2 border border-border rounded-lg shadow-lg py-1`}
     >
       {row('personal', Lock, 'Just me', 'Your private second brain', () => onPick({ scope: 'personal' }))}
       {row('general', Users, 'Team', 'Shared pages everyone can read', () => onPick({ scope: 'general' }))}

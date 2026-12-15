@@ -60,7 +60,7 @@ export function WikiRoomDetail({ roomId, canEdit, userId, bomItems, onBack, onCh
 
   if (error) {
     return (
-      <div className="bg-white border border-border rounded-xl shadow-sm p-6">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-6">
         <button onClick={onBack} className="btn-secondary text-sm mb-4"><ArrowLeft size={14} /> Back to index</button>
         <div className="text-sm text-red-600">{error}</div>
       </div>
@@ -68,7 +68,7 @@ export function WikiRoomDetail({ roomId, canEdit, userId, bomItems, onBack, onCh
   }
   if (!bundle) {
     return (
-      <div className="bg-white border border-border rounded-xl shadow-sm p-10 flex items-center justify-center gap-2 text-sm text-fg-2">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-10 flex items-center justify-center gap-2 text-sm text-fg-2">
         <Loader2 size={16} className="animate-spin" /> Loading room…
       </div>
     );
@@ -80,7 +80,7 @@ export function WikiRoomDetail({ roomId, canEdit, userId, bomItems, onBack, onCh
   return (
     <div className="space-y-5">
       {/* Header card */}
-      <div className="bg-white border border-border rounded-xl shadow-sm">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
         <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3">
           <button onClick={onBack} className="btn-secondary text-sm"><ArrowLeft size={14} /> Back to index</button>
           <div className="flex items-center gap-2 text-xs text-fg-3">
@@ -192,7 +192,7 @@ function HeadlineEditor({ room, canEdit, onSave }: { room: WikiRoom; canEdit: bo
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-[22px] font-bold text-navy m-0 leading-tight">{roomLabel(room)}</h2>
+            <h2 className="text-[22px] font-bold text-accent m-0 leading-tight">{roomLabel(room)}</h2>
             <RoomStatusChip status={room.status} />
             <span className="text-xs text-fg-3">{labelFor(ENTRY_KINDS, room.entryKind)}</span>
           </div>
@@ -210,7 +210,7 @@ function HeadlineEditor({ room, canEdit, onSave }: { room: WikiRoom; canEdit: bo
       className="space-y-3"
     >
       <div className="flex items-center gap-2.5">
-        <h2 className="text-[22px] font-bold text-navy m-0 leading-tight">{roomLabel(room)}</h2>
+        <h2 className="text-[22px] font-bold text-accent m-0 leading-tight">{roomLabel(room)}</h2>
         <select value={status} onChange={(e) => setStatus(e.target.value as RoomStatus)} className="input w-auto py-1.5 text-sm">
           {ROOM_STATUSES.map((s) => <option key={s.key} value={s.key} title={s.hint}>{s.label}</option>)}
         </select>
@@ -246,7 +246,7 @@ function MetaEditor({ room, canEdit, onSave }: { room: WikiRoom; canEdit: boolea
   if (!editing) {
     return (
       <div className="mt-5 border-t border-border-soft pt-4">
-        <SectionTitle action={canEdit && <button onClick={startEditing} className="text-xs text-navy font-medium hover:underline inline-flex items-center gap-1"><Pencil size={12} /> Edit details</button>}>
+        <SectionTitle action={canEdit && <button onClick={startEditing} className="text-xs text-accent font-medium hover:underline inline-flex items-center gap-1"><Pencil size={12} /> Edit details</button>}>
           Details
         </SectionTitle>
         <dl className="grid grid-cols-4 gap-x-6 gap-y-3 m-0">
@@ -344,10 +344,10 @@ function LongTextCard({ title, hint, value, canEdit, onSave }: { title: string; 
   const [draft, setDraft] = useState(value ?? '');
   const startEditing = () => { setDraft(value ?? ''); setEditing(true); };
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-navy m-0">{title}</h3>
+          <h3 className="text-sm font-semibold text-accent m-0">{title}</h3>
           <div className="text-xs text-fg-3">{hint}</div>
         </div>
         {canEdit && !editing && <button onClick={startEditing} className="btn-secondary text-xs py-1.5 px-3"><Pencil size={12} /> Edit</button>}
@@ -381,10 +381,10 @@ function DecisionsCard({ room, decisions, canEdit, onAdd, onEdit, onDelete }: {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-navy m-0">Decisions <span className="text-fg-3 font-normal">· {decisions.length}</span></h3>
+          <h3 className="text-sm font-semibold text-accent m-0">Decisions <span className="text-fg-3 font-normal">· {decisions.length}</span></h3>
           <div className="text-xs text-fg-3">The why. Each decision is one line plus its rationale — this is what gets searched later.</div>
         </div>
         {canEdit && !adding && <button onClick={() => setAdding(true)} className="btn-secondary text-xs py-1.5 px-3"><Plus size={12} /> Add decision</button>}
@@ -503,10 +503,10 @@ function QuestionsCard({ room, questions, canEdit, onRaise, onAnswer, onStatus, 
   const [answeringId, setAnsweringId] = useState<string | null>(null);
   const open = questions.filter((q) => q.status === 'open').length;
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-navy m-0">
+          <h3 className="text-sm font-semibold text-accent m-0">
             Questions <span className="text-fg-3 font-normal">· {questions.length}{open ? ` · ${open} open` : ''}</span>
           </h3>
           <div className="text-xs text-fg-3">Raising a question moves the room to Escalated; answering it with a decision resolves it.</div>
@@ -660,10 +660,10 @@ function LaborCard({ room, labor, canEdit, onSave }: {
   const total = labor.reduce((s, l) => s + l.hours, 0);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-navy m-0">Labor <span className="text-fg-3 font-normal">· {total.toFixed(2)} h</span></h3>
+          <h3 className="text-sm font-semibold text-accent m-0">Labor <span className="text-fg-3 font-normal">· {total.toFixed(2)} h</span></h3>
           <div className="text-xs text-fg-3">Zero is a real value — a bucket at 0.00 means "checked, none", absence means "never estimated".</div>
         </div>
         {canEdit && !editing && <button onClick={startEditing} className="btn-secondary text-xs py-1.5 px-3"><Pencil size={12} /> Edit</button>}
@@ -739,15 +739,15 @@ function BomLinksCard({ room, links, bomItems, canEdit, onLink, onUnlink }: {
   }, [bomItems, filter, linked, room.dtoolsLocation, room.roomNumber]);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-navy m-0 inline-flex items-center gap-1.5"><Link2 size={14} /> BoM lines <span className="text-fg-3 font-normal">· {links.length}</span></h3>
+        <h3 className="text-sm font-semibold text-accent m-0 inline-flex items-center gap-1.5"><Link2 size={14} /> BoM lines <span className="text-fg-3 font-normal">· {links.length}</span></h3>
         {canEdit && !picking && <button onClick={() => setPicking(true)} className="btn-secondary text-xs py-1.5 px-3"><Plus size={12} /> Link</button>}
       </div>
       {picking && (
         <div className="p-4 border-b border-border-soft bg-surface/40 space-y-2">
           <input className="input py-1.5 text-sm" placeholder="Filter by manufacturer / model…" value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
-          <div className="max-h-56 overflow-y-auto divide-y divide-border-soft border border-border rounded-lg bg-white">
+          <div className="max-h-56 overflow-y-auto divide-y divide-border-soft border border-border rounded-lg bg-surface-2">
             {candidates.length === 0 && <div className="p-3 text-xs text-fg-3">No matching BoM lines.</div>}
             {candidates.map(({ it, suggested }) => (
               <label key={it.id} className="flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-surface">
@@ -802,14 +802,14 @@ function FileLinksCard({ room, links, canEdit, onLink, onUnlink }: {
   }, [picking, files, room.projectId]);
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-navy m-0 inline-flex items-center gap-1.5"><FileText size={14} /> Files <span className="text-fg-3 font-normal">· {links.length}</span></h3>
+        <h3 className="text-sm font-semibold text-accent m-0 inline-flex items-center gap-1.5"><FileText size={14} /> Files <span className="text-fg-3 font-normal">· {links.length}</span></h3>
         {canEdit && !picking && <button onClick={() => setPicking(true)} className="btn-secondary text-xs py-1.5 px-3"><Plus size={12} /> Link</button>}
       </div>
       {picking && (
         <div className="p-4 border-b border-border-soft bg-surface/40 space-y-2">
-          <div className="max-h-56 overflow-y-auto divide-y divide-border-soft border border-border rounded-lg bg-white">
+          <div className="max-h-56 overflow-y-auto divide-y divide-border-soft border border-border rounded-lg bg-surface-2">
             {!files && <div className="p-3 text-xs text-fg-3 inline-flex items-center gap-1"><Loader2 size={12} className="animate-spin" /> Loading project files…</div>}
             {files && files.filter((f) => !linked.has(f.id)).length === 0 && <div className="p-3 text-xs text-fg-3">No unlinked project files. Upload drawings on the Overview → Files tab first.</div>}
             {files?.filter((f) => !linked.has(f.id)).map((f) => (

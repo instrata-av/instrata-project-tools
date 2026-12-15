@@ -36,12 +36,12 @@ export function JoinProjectModal({ open, projectName, onJoin, onViewOnly, onClos
     <Modal open={open} onClose={onClose} title="Join this project to make changes">
       <div className="space-y-5">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-lg bg-navy/[0.06] text-navy flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-accent/[0.06] text-accent flex items-center justify-center flex-shrink-0">
             <Lock size={20} />
           </div>
           <div className="text-sm text-text-secondary leading-relaxed">
             You're not on the team for{' '}
-            <strong className="text-navy">{projectName}</strong>. You can keep viewing the project
+            <strong className="text-accent">{projectName}</strong>. You can keep viewing the project
             to see what the team has done, but <strong>your changes won't save</strong> until you
             join. Add yourself to the team to make changes.
           </div>

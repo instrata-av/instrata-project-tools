@@ -157,14 +157,14 @@ export function CatalogCheckHistory({
     <div className="border-t border-border p-5">
       <div className="flex items-center gap-3 flex-wrap">
         <h3 className="text-sm font-semibold text-text-primary flex items-center gap-1.5">
-          <History size={15} className="text-navy" /> Review history
+          <History size={15} className="text-accent" /> Review history
         </h3>
         {entries && entries.length > 0 && (
           <>
             <select
               value={selectedId ?? ''}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="text-sm border border-border rounded-lg px-2.5 py-1.5 bg-white max-w-full focus:outline-none focus:ring-2 focus:ring-navy/20"
+              className="text-sm border border-border rounded-lg px-2.5 py-1.5 bg-surface-2 max-w-full focus:outline-none focus:ring-2 focus:ring-accent/20"
             >
               {entries.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -248,7 +248,7 @@ export function CatalogCheckHistory({
             <div className="mt-3 space-y-4">
               {groups.map((g) => (
                 <div key={g.location}>
-                  <div className="text-xs font-semibold text-navy uppercase tracking-wide mb-1.5">{g.location}</div>
+                  <div className="text-xs font-semibold text-accent uppercase tracking-wide mb-1.5">{g.location}</div>
                   <div className="space-y-1.5">
                     {g.lines.map((l) => <HistoryLine key={l.siItemId} line={l} />)}
                   </div>

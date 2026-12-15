@@ -52,11 +52,11 @@ export function RunTab({ sources, worker, onFinished, onSeeNew }: {
         <Card title="Start a run">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-navy mb-2">Sources</div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent mb-2">Sources</div>
               <div className="space-y-2.5">
                 {sources.map((s) => (
                   <label key={s.id} className="flex items-start gap-2.5 cursor-pointer">
-                    <input type="checkbox" className="mt-1 accent-navy" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
+                    <input type="checkbox" className="mt-1 accent-accent" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
                     <span className="text-[13px]">
                       <span className="font-semibold text-fg">{SOURCE_LABEL[s.id] ?? s.name}</span>
                       {!s.enabled && <span className="ml-1.5"><Chip>off in Settings</Chip></span>}
@@ -70,7 +70,7 @@ export function RunTab({ sources, worker, onFinished, onSeeNew }: {
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-navy mb-2">Posted-date window</div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent mb-2">Posted-date window</div>
               <p className="text-xs text-fg-3 mt-0 mb-3">Leave blank for the default: since each source's last successful run (the first run backfills).</p>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block"><span className="block text-xs text-fg-2 mb-1">From</span>
@@ -97,7 +97,7 @@ export function RunTab({ sources, worker, onFinished, onSeeNew }: {
           <div className="flex items-start gap-3">
             <CalendarClock size={18} className="text-orange mt-0.5" />
             <div className="text-[13px] text-fg-2">
-              <div className="font-semibold text-navy mb-0.5">Daily run</div>
+              <div className="font-semibold text-accent mb-0.5">Daily run</div>
               {hour >= 0 ? <>The worker runs every enabled source each morning at {hour}:00 Eastern.</> : 'The scheduled run is off.'}
               <div className="mt-2">
                 Worker: {online
@@ -160,7 +160,7 @@ function RunStatus({ job, onSeeNew }: { job: Job; onSeeNew: () => void }) {
       ) : null}
       {!running && job.status === 'done' && (
         <div className="px-5 py-3 border-t border-border-soft">
-          <button className="text-[13px] font-semibold text-navy hover:text-orange-dark" onClick={onSeeNew}>See new and updated leads →</button>
+          <button className="text-[13px] font-semibold text-accent hover:text-orange-dark" onClick={onSeeNew}>See new and updated leads →</button>
           {job.result?.documents?.downloaded ? <span className="text-xs text-fg-3 ml-3">{job.result.documents.downloaded} new attachment(s) for Pursue leads</span> : null}
         </div>
       )}

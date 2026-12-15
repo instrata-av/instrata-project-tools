@@ -162,7 +162,7 @@ export function DirectoryPage() {
         </div>
 
         <button
-          className={`btn-secondary text-sm ${showInactive ? '!border-navy text-navy' : ''}`}
+          className={`btn-secondary text-sm ${showInactive ? '!border-accent text-accent' : ''}`}
           onClick={() => setShowInactive((v) => !v)}
         >
           {showInactive ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -196,10 +196,10 @@ export function DirectoryPage() {
       ) : view === 'list' ? (
         <div className="flex flex-col gap-3.5">
           {groups.map((g) => (
-            <div key={g.company} className="bg-white border border-border rounded-xl overflow-hidden shadow-sm">
+            <div key={g.company} className="bg-surface-2 border border-border rounded-xl overflow-hidden shadow-sm">
               <div className="flex items-center gap-3 px-5 py-3 border-b border-border bg-gradient-to-r from-navy/[0.04] to-transparent">
                 <VendorLogo domain={g.domain} company={g.company} size={32} />
-                <h3 className="text-[15px] font-bold text-navy m-0">{g.company}</h3>
+                <h3 className="text-[15px] font-bold text-accent m-0">{g.company}</h3>
                 {g.contacts[0]?.companyType && (
                   <span className="text-[11px] text-fg-2">{typeLabel(g.contacts[0].companyType)}</span>
                 )}
@@ -322,7 +322,7 @@ function ContactCard({ contact, onClick }: { contact: VendorContact; onClick: ()
   return (
     <div
       onClick={onClick}
-      className={`relative bg-white border border-border rounded-xl p-4 cursor-pointer shadow-sm hover:shadow-lg hover:border-navy hover:-translate-y-0.5 transition-all ${contact.active ? '' : 'opacity-60'}`}
+      className={`relative bg-surface-2 border border-border rounded-xl p-4 cursor-pointer shadow-sm hover:shadow-lg hover:border-accent hover:-translate-y-0.5 transition-all ${contact.active ? '' : 'opacity-60'}`}
     >
       <div className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${contact.technical ? 'bg-blue' : 'bg-orange'}`} />
       <div className="absolute top-3 right-3 flex gap-1.5"><TypeBadges contact={contact} /></div>
@@ -385,7 +385,7 @@ function ContactViewModal({
           <div className="text-[11px] uppercase tracking-widest text-orange-dark font-bold mb-1">
             {typeLabel(contact.companyType) || contact.company}
           </div>
-          <h2 className="text-xl font-bold text-navy m-0">
+          <h2 className="text-xl font-bold text-accent m-0">
             {contact.name || <span className="italic font-normal text-fg-3 text-base">No contact name</span>}
           </h2>
           {contact.title && <div className="text-[13px] text-fg-2 mt-1">{contact.title}</div>}
@@ -396,21 +396,21 @@ function ContactViewModal({
       <div>
         {contact.email && (
           <InfoRow label="Email">
-            <a href={`mailto:${contact.email}`} className="text-navy hover:underline inline-flex items-center gap-1.5">
+            <a href={`mailto:${contact.email}`} className="text-accent hover:underline inline-flex items-center gap-1.5">
               <Mail size={14} /> {contact.email}
             </a>
           </InfoRow>
         )}
         {contact.phone && (
           <InfoRow label="Phone">
-            <a href={`tel:${contact.phone}`} className="text-navy hover:underline inline-flex items-center gap-1.5">
+            <a href={`tel:${contact.phone}`} className="text-accent hover:underline inline-flex items-center gap-1.5">
               <Phone size={14} /> {contact.phone}
             </a>
           </InfoRow>
         )}
         {contact.website && (
           <InfoRow label="Website">
-            <a href={`https://${contact.website}`} target="_blank" rel="noreferrer" className="text-navy hover:underline inline-flex items-center gap-1.5">
+            <a href={`https://${contact.website}`} target="_blank" rel="noreferrer" className="text-accent hover:underline inline-flex items-center gap-1.5">
               <Globe size={14} /> {contact.website}
             </a>
           </InfoRow>
@@ -560,7 +560,7 @@ function ContactFormModal({
             placeholder={'James Atkins\nRegional Director, Commercial - Southeast\nCrestron Electronics\n404.694.0768\njatkins@crestron.com'}
             autoFocus
           />
-          {parseMsg && <div className="text-sm text-navy">{parseMsg}</div>}
+          {parseMsg && <div className="text-sm text-accent">{parseMsg}</div>}
           <button type="button" className="btn-primary text-sm" onClick={runParse} disabled={!sig.trim()}>
             <Wand2 size={15} /> Parse signature
           </button>
@@ -672,7 +672,7 @@ function FormTab({ active, onClick, children }: { active: boolean; onClick: () =
       onClick={onClick}
       className={[
         'inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors',
-        active ? 'border-orange text-navy' : 'border-transparent text-fg-2 hover:text-navy',
+        active ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent',
       ].join(' ')}
     >
       {children}

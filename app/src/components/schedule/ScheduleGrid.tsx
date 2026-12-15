@@ -19,7 +19,7 @@ interface Props {
   onAdd: (input: ScheduleItemInput) => void;
 }
 
-const cellInput = 'w-full bg-transparent border border-transparent rounded-md px-1.5 py-1 text-[13px] text-fg hover:border-border focus:border-navy focus:bg-white outline-none disabled:hover:border-transparent';
+const cellInput = 'w-full bg-transparent border border-transparent rounded-md px-1.5 py-1 text-[13px] text-fg hover:border-border focus:border-accent focus:bg-surface-2 outline-none disabled:hover:border-transparent';
 
 export function ScheduleGrid({ items, profiles, canEdit, onUpdate, onDelete, onAdd }: Props) {
   const [ticked, setSelected] = useState<string[]>([]);
@@ -30,7 +30,7 @@ export function ScheduleGrid({ items, profiles, canEdit, onUpdate, onDelete, onA
   const patch = (item: ScheduleItem, p: Partial<ScheduleItem>) => onUpdate(item.id, normalizeDates(p, item));
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       {canEdit && selected.length > 0 && (
         <BulkBar
           ids={selected}
@@ -85,7 +85,7 @@ export function ScheduleGrid({ items, profiles, canEdit, onUpdate, onDelete, onA
               return (
                 <tr
                   key={item.id}
-                  className={`align-middle ${on ? 'bg-navy/[0.04]' : 'hover:bg-surface/40'} ${health === 'overdue' ? 'shadow-[inset_3px_0_0_#EF4444]' : ''}`}
+                  className={`align-middle ${on ? 'bg-accent/[0.04]' : 'hover:bg-surface/40'} ${health === 'overdue' ? 'shadow-[inset_3px_0_0_#EF4444]' : ''}`}
                 >
                   <td className="pl-4 py-1.5">
                     {canEdit && (
@@ -258,8 +258,8 @@ function BulkBar({ ids, items, profiles, onUpdate, onDelete, onClear }: {
 
   const n = ids.length;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-border bg-navy/[0.03] rounded-t-xl">
-      <span className="text-sm font-semibold text-navy">{n} selected</span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-border bg-accent/[0.03] rounded-t-xl">
+      <span className="text-sm font-semibold text-accent">{n} selected</span>
 
       <select
         className="input-sm w-auto"
@@ -292,7 +292,7 @@ function BulkBar({ ids, items, profiles, onUpdate, onDelete, onClear }: {
 
       <div className="flex items-center gap-1.5">
         <span className="text-xs text-fg-2">Owners</span>
-        <div className="w-[150px] bg-white border border-border rounded-lg">
+        <div className="w-[150px] bg-surface-2 border border-border rounded-lg">
           <OwnerPicker
             ids={ownerIds}
             external={external}
@@ -342,7 +342,7 @@ function BulkBar({ ids, items, profiles, onUpdate, onDelete, onClear }: {
         >
           <Trash2 size={13} /> Delete
         </button>
-        <button className="text-xs text-fg-2 hover:text-navy" onClick={onClear}>Clear selection</button>
+        <button className="text-xs text-fg-2 hover:text-accent" onClick={onClear}>Clear selection</button>
       </div>
     </div>
   );

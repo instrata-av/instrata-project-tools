@@ -86,12 +86,12 @@ function OfficeCard({ office: o, onSave, onToggle }: {
   const [editing, setEditing] = useState(false);
   const [toggling, setToggling] = useState(false);
   return (
-    <div className={`bg-white border border-border rounded-xl shadow-sm ${o.active ? '' : 'opacity-70'}`}>
+    <div className={`bg-surface-2 border border-border rounded-xl shadow-sm ${o.active ? '' : 'opacity-70'}`}>
       <div className="flex items-start gap-4 px-5 py-4">
-        <div className="w-9 h-9 rounded-lg bg-navy/[0.06] text-navy flex items-center justify-center flex-shrink-0"><MapPin size={17} /></div>
+        <div className="w-9 h-9 rounded-lg bg-accent/[0.06] text-accent flex items-center justify-center flex-shrink-0"><MapPin size={17} /></div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[15px] font-semibold text-navy">{o.name}</span>
+            <span className="text-[15px] font-semibold text-accent">{o.name}</span>
             <GeocodeChip o={o} />
             {!o.active && <Chip>Inactive</Chip>}
             <span className="text-[13px] text-fg-2">· {o.radius_miles} mi radius</span>

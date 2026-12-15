@@ -19,11 +19,11 @@ interface BugReport {
 }
 
 const STATUS_META: Record<BugStatus, { label: string; bg: string; fg: string }> = {
-  open:        { label: 'Open',        bg: '#FEF3C7', fg: '#A16207' },
-  in_progress: { label: 'In Progress', bg: '#DBEAFE', fg: '#1D4ED8' },
-  resolved:    { label: 'Resolved',    bg: '#DCFCE7', fg: '#16A34A' },
-  wont_fix:    { label: "Won't Fix",   bg: '#F3F4F6', fg: '#6B7280' },
-  duplicate:   { label: 'Duplicate',   bg: '#EDE9FE', fg: '#7C3AED' },
+  open:        { label: 'Open',        bg: 'var(--color-status-warn-bg)', fg: 'var(--color-status-warn-fg)' },
+  in_progress: { label: 'In Progress', bg: 'var(--color-status-info-bg)', fg: 'var(--color-status-info-fg)' },
+  resolved:    { label: 'Resolved',    bg: 'var(--color-status-success-bg)', fg: '#16A34A' },
+  wont_fix:    { label: "Won't Fix",   bg: 'var(--color-status-neutral-bg)', fg: 'var(--color-gray-500, #6B7280)' },
+  duplicate:   { label: 'Duplicate',   bg: 'var(--color-violet-100, #EDE9FE)', fg: '#7C3AED' },
 };
 
 const CLOSED_STATUSES = new Set<BugStatus>(['resolved', 'wont_fix', 'duplicate']);
@@ -54,7 +54,7 @@ export function BugReportsCard() {
   const accentBg = 'rgba(220,38,38,0.07)';
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3.5 px-5 py-4 border-b border-border" style={{ background: accentBg }}>
         <div
@@ -65,7 +65,7 @@ export function BugReportsCard() {
         </div>
         <div className="flex-1 min-w-0">
           <Eyebrow color={accent}>Bug Reports</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">
             Reported Issues
             <span className="ml-2.5 text-sm font-medium text-fg-2">{openCount} open</span>
           </h2>
@@ -112,7 +112,7 @@ export function BugReportsCard() {
           {closedCount > 0 && (
             <button
               onClick={() => setShowClosed((v) => !v)}
-              className="w-full text-center text-xs text-fg-2 hover:text-navy py-3 border-t border-border transition-colors"
+              className="w-full text-center text-xs text-fg-2 hover:text-accent py-3 border-t border-border transition-colors"
             >
               {showClosed
                 ? `Hide ${closedCount} closed issue${closedCount === 1 ? '' : 's'}`
@@ -271,7 +271,7 @@ function BugReportRow({ report, first, expanded, onToggle, onSaved }: RowProps) 
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as BugStatus)}
-                className="text-sm border border-border rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-navy/20"
+                className="text-sm border border-border rounded-lg px-3 py-1.5 bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/20"
               >
                 <option value="open">Open</option>
                 <option value="in_progress">In Progress</option>

@@ -98,7 +98,7 @@ function ConnectionSettingsForm({ connection: c, onSaved }: { connection: Vendor
     <div className="border border-border rounded-lg p-4">
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         <div>
-          <div className="text-sm font-semibold text-navy">{c.display_name}</div>
+          <div className="text-sm font-semibold text-accent">{c.display_name}</div>
           <div className="text-xs text-text-secondary">
             Maintains {c.vendor_name} pricing · {describeSchedule(c)}
             {c.enabled && c.next_run_at && <> · next run {new Date(c.next_run_at).toLocaleString()}</>}
@@ -207,7 +207,7 @@ function ConnectionSettingsForm({ connection: c, onSaved }: { connection: Vendor
       )}
 
       <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-border">
-        <Link to="/products" className="text-xs text-navy hover:underline">Run history, approvals and SKU matching are on Products → Vendor Connections</Link>
+        <Link to="/products" className="text-xs text-accent hover:underline">Run history, approvals and SKU matching are on Products → Vendor Connections</Link>
         <div className="flex items-center gap-3">
           {error && <span className="text-sm text-red-700">{error}</span>}
           {saved && <span className="text-sm text-green-600">Saved</span>}
@@ -252,7 +252,7 @@ function PriceListSettingsForm({ connection: c, onSaved }: { connection: VendorC
   return (
     <div className="border border-border rounded-lg p-4">
       <div className="mb-4">
-        <div className="text-sm font-semibold text-navy">{c.display_name}</div>
+        <div className="text-sm font-semibold text-accent">{c.display_name}</div>
         <div className="text-xs text-text-secondary">Maintains {c.vendor_name} pricing from uploaded price lists (no API, no schedule).</div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

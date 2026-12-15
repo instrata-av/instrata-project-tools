@@ -149,7 +149,7 @@ export function ScheduleMilestonesPage() {
 
       <div className="flex items-end justify-between mb-5 gap-4 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold text-navy m-0">Schedule &amp; Milestones</h2>
+          <h2 className="text-2xl font-bold text-accent m-0">Schedule &amp; Milestones</h2>
           <p className="text-sm text-fg-2 mt-1 m-0">
             Milestones, deliverables and tasks for this project. Enter them in the list; the Gantt and calendar draw themselves.
           </p>
@@ -185,7 +185,7 @@ export function ScheduleMilestonesPage() {
       )}
 
       {loading ? (
-        <div className="bg-white border border-border rounded-xl px-6 py-14 text-center text-sm text-fg-2">Loading the schedule…</div>
+        <div className="bg-surface-2 border border-border rounded-xl px-6 py-14 text-center text-sm text-fg-2">Loading the schedule…</div>
       ) : notMigrated ? null : items.length === 0 ? (
         <EmptyState canEdit={canEdit} onPaste={() => setShowPaste(true)} onAdd={onAdd} />
       ) : (
@@ -203,7 +203,7 @@ export function ScheduleMilestonesPage() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="inline-flex border border-border rounded-lg overflow-hidden text-xs bg-white">
+            <div className="inline-flex border border-border rounded-lg overflow-hidden text-xs bg-surface-2">
               {([{ value: 'all', label: 'All' }, ...KINDS] as { value: ScheduleKind | 'all'; label: string }[]).map((k, i) => (
                 <button
                   key={k.value}
@@ -289,7 +289,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
     { v: 'calendar', label: 'Calendar', Icon: CalendarDays },
   ];
   return (
-    <div className="inline-flex border border-border rounded-lg overflow-hidden bg-white text-xs">
+    <div className="inline-flex border border-border rounded-lg overflow-hidden bg-surface-2 text-xs">
       {opts.map(({ v, label, Icon }, i) => (
         <button
           key={v}
@@ -331,7 +331,7 @@ function SummaryStrip({ items }: { items: ScheduleItem[] }) {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
       <Tile label="Progress">
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-navy font-mono">{pct}%</span>
+          <span className="text-2xl font-bold text-accent font-mono">{pct}%</span>
           <span className="text-xs text-fg-2">{done} of {items.length} finished</span>
         </div>
         <div className="h-1.5 bg-gray-100 rounded mt-2 overflow-hidden">
@@ -355,7 +355,7 @@ function SummaryStrip({ items }: { items: ScheduleItem[] }) {
           {first && last ? <>{shortDate(first)} → {shortDate(last)} <span className="text-fg-2">· {weeks} wk</span></> : <span className="text-fg-2">No dates yet</span>}
         </div>
         <div className="text-xs text-fg-2 mt-1 inline-flex items-center gap-1 truncate max-w-full">
-          <Diamond size={11} className="text-navy shrink-0" />
+          <Diamond size={11} className="text-accent shrink-0" />
           {nextMilestone ? <span className="truncate">Next: {nextMilestone.title}, {shortDate(nextMilestone.dueDate)}</span> : 'No upcoming milestones'}
         </div>
       </Tile>
@@ -365,7 +365,7 @@ function SummaryStrip({ items }: { items: ScheduleItem[] }) {
 
 function Tile({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-border rounded-xl px-4 py-3.5 shadow-sm min-w-0">
+    <div className="bg-surface-2 border border-border rounded-xl px-4 py-3.5 shadow-sm min-w-0">
       <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-fg-2 mb-1.5">{label}</div>
       {children}
     </div>
@@ -377,9 +377,9 @@ function EmptyState({ canEdit, onPaste, onAdd }: { canEdit: boolean; onPaste: ()
   const [kind, setKind] = useState<ScheduleKind>('deliverable');
   const [due, setDue] = useState('');
   return (
-    <div className="bg-white border border-border rounded-xl px-6 py-12 text-center shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl px-6 py-12 text-center shadow-sm">
       <div className="text-border mb-3.5 flex justify-center"><Calendar size={44} /></div>
-      <div className="text-base font-semibold text-navy">No schedule yet</div>
+      <div className="text-base font-semibold text-accent">No schedule yet</div>
       <div className="text-[13px] text-fg-2 mt-1.5 max-w-[520px] mx-auto">
         Add the project's milestones, deliverables and tasks. Paste a list straight from Excel, or add the first row here.
       </div>

@@ -116,7 +116,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = 120, 
 
   return (
     <div
-      className={`mt-1.5 rounded-lg border bg-white transition-[border-color,box-shadow] focus-within:border-navy focus-within:shadow-[0_0_0_3px_rgba(34,50,110,0.1)] ${invalid ? 'border-red-400' : 'border-border'}`}
+      className={`mt-1.5 rounded-lg border bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in srgb, var(--color-accent) 10%, transparent)] ${invalid ? 'border-red-400' : 'border-border'}`}
     >
       <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface/60 rounded-t-lg">
         {BUTTONS.slice(0, 3).map(({ cmd, icon: Icon, label }) => (
@@ -130,7 +130,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = 120, 
           onMouseDown={(e) => e.stopPropagation()}
           onChange={(e) => { setFontSize(e.target.value); exec('fontSize', e.target.value); }}
           title="Font size"
-          className="h-7 px-1.5 text-xs border border-border rounded-md bg-white text-fg cursor-pointer focus:outline-none"
+          className="h-7 px-1.5 text-xs border border-border rounded-md bg-surface-2 text-fg cursor-pointer focus:outline-none"
         >
           {FONT_SIZES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
         </select>
@@ -175,7 +175,7 @@ function ToolbarButton({ label, active, onClick, children }: {
       aria-pressed={active}
       // mousedown, not click: keeps the editor's selection while the button acts.
       onMouseDown={(e) => { e.preventDefault(); onClick(); }}
-      className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${active ? 'bg-navy text-white' : 'text-fg-2 hover:bg-white hover:text-navy'}`}
+      className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${active ? 'bg-navy text-white' : 'text-fg-2 hover:bg-surface-2 hover:text-accent'}`}
     >
       {children}
     </button>

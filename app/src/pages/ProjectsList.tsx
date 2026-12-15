@@ -138,7 +138,7 @@ export function ProjectsList() {
         {statusFilter !== 'All' && (
           <button
             onClick={() => setStatusFilter('All')}
-            className="inline-flex items-center gap-1.5 bg-navy/[0.06] text-navy text-xs font-semibold px-2.5 py-1.5 rounded-md hover:bg-navy/10 transition-colors"
+            className="inline-flex items-center gap-1.5 bg-accent/[0.06] text-accent text-xs font-semibold px-2.5 py-1.5 rounded-md hover:bg-accent/10 transition-colors"
           >
             Status: {statusFilter}
             <span aria-hidden>×</span>
@@ -149,7 +149,7 @@ export function ProjectsList() {
       {/* Table in card — horizontal scroll if the columns can't all fit
           (whitespace-nowrap cells + long project names push the table wider
           than the card on dense filter slices like All/Follow Up). */}
-      <div className="bg-white border border-border rounded-xl shadow-sm overflow-x-auto">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-x-auto">
         {filtered.length === 0 ? (
           <div className="px-6 py-16 text-center text-sm text-fg-2">
             No projects match these filters.
@@ -190,7 +190,7 @@ export function ProjectsList() {
                             <span className="text-sm font-semibold text-fg truncate">{project.name}</span>
                             <span
                               className="text-[10px] font-bold tracking-[0.1em] uppercase px-1.5 py-0.5 rounded whitespace-nowrap"
-                              style={{ color: accent, background: `${accent}14` }}
+                              style={{ color: accent, background: `color-mix(in srgb, ${accent} 8%, transparent)` }}
                             >
                               {project.phase}
                             </span>
@@ -215,7 +215,7 @@ export function ProjectsList() {
                         <button
                           onClick={(e) => { e.stopPropagation(); handleAddMe(project.id); }}
                           disabled={isPending}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy bg-navy/[0.06] hover:bg-navy/10 disabled:opacity-60 disabled:cursor-not-allowed px-2 py-1 rounded-md transition-colors"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent bg-accent/[0.06] hover:bg-accent/10 disabled:opacity-60 disabled:cursor-not-allowed px-2 py-1 rounded-md transition-colors"
                           title="Add yourself to this project"
                         >
                           {isPending
@@ -240,5 +240,5 @@ export function ProjectsList() {
 }
 
 function phaseAccent(phase: ProjectPhase): string {
-  return phase === 'Pre-Sales' ? '#0072CE' : '#F68D2E';
+  return phase === 'Pre-Sales' ? 'var(--color-blue)' : 'var(--color-orange)';
 }

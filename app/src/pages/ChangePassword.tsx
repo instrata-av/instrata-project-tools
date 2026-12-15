@@ -36,7 +36,7 @@ export function ChangePassword({ onDone }: { onDone: () => void }) {
           <img src={instrataLogo} alt="Instrata" className="mx-auto h-10 w-auto object-contain" />
           <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.15em] text-orange">Project Tools</div>
         </div>
-        <div className="rounded-xl bg-white p-8 shadow-lg">
+        <div className="rounded-xl bg-surface-2 p-8 shadow-lg">
           <h1 className="mb-2 text-center text-xl font-semibold text-text-primary">Choose your password</h1>
           <p className="mb-6 text-center text-sm text-text-secondary">
             You signed in with a temporary password. Pick your own to continue.
@@ -79,7 +79,7 @@ export function ChangePassword({ onDone }: { onDone: () => void }) {
             </button>
           </form>
           <p className="mt-6 text-center text-sm text-text-secondary">
-            <button type="button" className="font-medium text-navy hover:text-navy-light" onClick={() => void signOut()}>
+            <button type="button" className="font-medium text-accent hover:text-accent/80" onClick={() => void signOut()}>
               Sign out
             </button>
           </p>

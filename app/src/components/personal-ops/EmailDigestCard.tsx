@@ -42,7 +42,7 @@ export function EmailDigestCard({ email, onFlag, onDefer, onDismiss, onUnflag }:
   };
 
   return (
-    <div className={`bg-white rounded-xl border border-border shadow-sm transition-all ${
+    <div className={`bg-surface-2 rounded-xl border border-border shadow-sm transition-all ${
       isDismissed ? 'opacity-40' : ''
     } ${email.flagStatus === 'flagged' ? 'ring-2 ring-blue-200' : ''}`}>
       <div className="p-4">

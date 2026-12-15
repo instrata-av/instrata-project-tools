@@ -163,7 +163,7 @@ export function BugReportModal({ open, onClose }: Props) {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-2 px-3 py-2 border border-dashed border-border rounded-lg text-sm text-text-secondary hover:border-navy/40 hover:text-navy transition-colors"
+                className="flex items-center gap-2 px-3 py-2 border border-dashed border-border rounded-lg text-sm text-text-secondary hover:border-accent/40 hover:text-accent transition-colors"
               >
                 <ImagePlus size={15} />
                 Attach a screenshot

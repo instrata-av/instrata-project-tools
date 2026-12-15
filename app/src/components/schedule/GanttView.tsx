@@ -89,7 +89,7 @@ export function GanttView({ items, profiles, groupByCategory, onSelect }: Props)
   const todayLeft = x(today) + px / 2;
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="flex items-center justify-between px-5 py-3 border-b border-border">
         <div className="text-xs text-fg-2">
           {dated.length} scheduled{undated.length > 0 && ` · ${undated.length} without dates (listed below)`}
@@ -126,12 +126,12 @@ export function GanttView({ items, profiles, groupByCategory, onSelect }: Props)
           <div style={{ width: LABEL_W + width }} className="relative">
             {/* Header */}
             <div className="flex border-b border-border bg-surface/60">
-              <div className="sticky left-0 z-20 bg-[#F8F9FA] border-r border-border shrink-0 flex items-end px-4 pb-1.5 text-[11px] uppercase tracking-wider font-semibold text-fg-2" style={{ width: LABEL_W, height: zoom === 'months' ? 28 : 48 }}>
+              <div className="sticky left-0 z-20 bg-surface border-r border-border shrink-0 flex items-end px-4 pb-1.5 text-[11px] uppercase tracking-wider font-semibold text-fg-2" style={{ width: LABEL_W, height: zoom === 'months' ? 28 : 48 }}>
                 Item
               </div>
               <div className="relative shrink-0" style={{ width, height: zoom === 'months' ? 28 : 48 }}>
                 {months.map((m) => (
-                  <div key={m.left} className="absolute top-0 h-6 border-l border-border px-1.5 text-[11px] font-semibold text-navy truncate leading-6" style={{ left: m.left, width: m.w }}>
+                  <div key={m.left} className="absolute top-0 h-6 border-l border-border px-1.5 text-[11px] font-semibold text-accent truncate leading-6" style={{ left: m.left, width: m.w }}>
                     {m.label}
                   </div>
                 ))}
@@ -167,7 +167,7 @@ export function GanttView({ items, profiles, groupByCategory, onSelect }: Props)
                 <div key={g.key}>
                   {g.label && (
                     <div className="flex border-b border-border bg-surface/40">
-                      <div className="sticky left-0 z-10 bg-[#F9FAFB] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-fg-2 border-r border-border" style={{ width: LABEL_W }}>
+                      <div className="sticky left-0 z-10 bg-surface px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-fg-2 border-r border-border" style={{ width: LABEL_W }}>
                         {g.label} <span className="font-medium text-fg-3">({g.rows.length})</span>
                       </div>
                       <div style={{ width }} />
@@ -188,7 +188,7 @@ export function GanttView({ items, profiles, groupByCategory, onSelect }: Props)
           <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-fg-2 mb-2">Not scheduled yet</div>
           <div className="flex flex-wrap gap-2">
             {undated.map((item) => (
-              <button key={item.id} onClick={() => onSelect(item)} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border text-xs text-fg hover:border-navy">
+              <button key={item.id} onClick={() => onSelect(item)} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border text-xs text-fg hover:border-accent">
                 <KindIcon kind={item.kind} size={11} /> {item.title}
               </button>
             ))}
@@ -264,7 +264,7 @@ function GanttRow({ item, profiles, x, px, width, onSelect }: {
     <div className="flex border-b border-border-soft hover:bg-surface/30 group">
       <button
         onClick={() => onSelect(item)}
-        className="sticky left-0 z-10 bg-white group-hover:bg-[#FAFAFB] border-r border-border px-4 flex items-center gap-2 text-left shrink-0"
+        className="sticky left-0 z-10 bg-surface-2 group-hover:bg-surface border-r border-border px-4 flex items-center gap-2 text-left shrink-0"
         style={{ width: LABEL_W, height: ROW_H }}
       >
         <KindIcon kind={item.kind} />

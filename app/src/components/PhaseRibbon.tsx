@@ -15,8 +15,8 @@ interface Props {
 }
 
 const SECTION_ACCENT: Record<ProjectSection, { fg: string; bg: string }> = {
-  'Pre-Sales':  { fg: '#0072CE', bg: 'rgba(0,114,206,0.08)' },
-  'Post-Sales': { fg: '#E07A1A', bg: 'rgba(246,141,46,0.08)' },
+  'Pre-Sales':  { fg: 'var(--color-blue)', bg: 'color-mix(in srgb, var(--color-blue) 8%, transparent)' },
+  'Post-Sales': { fg: 'var(--color-orange-dark)', bg: 'color-mix(in srgb, var(--color-orange) 8%, transparent)' },
   'Operations': { fg: '#22C55E', bg: 'rgba(34,197,94,0.08)' },
 };
 
@@ -27,7 +27,7 @@ export function PhaseRibbon({ phase, toolLabel, toolIcon: Icon }: Props) {
   return (
     <div
       className="flex items-stretch rounded-[10px] overflow-hidden mb-6"
-      style={{ background: bg, border: `1px solid ${fg}33` }}
+      style={{ background: bg, border: `1px solid color-mix(in srgb, ${fg} 20%, transparent)` }}
     >
       <div className="w-1" style={{ background: fg }} />
       <div className="flex-1 px-4 py-3 flex items-center gap-3.5">

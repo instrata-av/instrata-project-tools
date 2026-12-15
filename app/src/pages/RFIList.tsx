@@ -297,7 +297,7 @@ export function RFIList() {
       )}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-[22px] font-bold text-navy m-0">RFI Log</h2>
+          <h2 className="text-[22px] font-bold text-accent m-0">RFI Log</h2>
           <p className="text-[13px] text-fg-2 mt-1 m-0">Requests for information across this project.</p>
         </div>
         <div className="flex gap-3">
@@ -318,11 +318,11 @@ export function RFIList() {
       <div className="flex items-center gap-4 mb-6">
         <div className="relative flex-1 max-w-sm">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search RFIs..." className="w-full pl-10 pr-4 py-2 border border-border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-navy/20" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search RFIs..." className="w-full pl-10 pr-4 py-2 border border-border rounded-lg text-sm bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/20" />
         </div>
         <div className="flex gap-2">
           {['All', 'Open', 'Answered', 'Closed', 'Void'].map((s) => (
-            <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-2 text-xs font-medium rounded-lg transition-colors ${statusFilter === s ? 'bg-navy text-white' : 'bg-white text-text-secondary border border-border hover:bg-surface'}`}>
+            <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-2 text-xs font-medium rounded-lg transition-colors ${statusFilter === s ? 'bg-navy text-white' : 'bg-surface-2 text-text-secondary border border-border hover:bg-surface'}`}>
               {s}
             </button>
           ))}
@@ -337,7 +337,7 @@ export function RFIList() {
           action={<button onClick={() => setShowNew(true)} className="btn-primary"><Plus size={16} /> Create RFI</button>}
         />
       ) : (
-        <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="bg-navy text-white text-left">
@@ -360,7 +360,7 @@ export function RFIList() {
                     onClick={() => openDetail(rfi.id)}
                     className={`cursor-pointer hover:bg-surface/50 transition-colors ${i % 2 === 1 ? 'bg-surface/30' : ''} ${overdue ? 'border-l-4 border-l-red-500' : ''}`}
                   >
-                    <td className="px-5 py-3 text-sm font-mono font-medium text-navy">{rfi.number}</td>
+                    <td className="px-5 py-3 text-sm font-mono font-medium text-accent">{rfi.number}</td>
                     <td className="px-5 py-3 text-sm text-text-primary">{rfi.subject}</td>
                     <td className="px-5 py-3 text-sm text-text-secondary">{rfi.specSection || '—'}</td>
                     <td className="px-5 py-3 text-sm text-text-secondary">{(() => { const prod = rfi.productRef ? projectBoM.find(b => b.id === rfi.productRef) : undefined; return prod ? `${prod.manufacturer} ${prod.model}` : rfi.locationRef || '—'; })()}</td>
@@ -498,7 +498,7 @@ export function RFIList() {
               </div>
             </div>
             <div className="border-t border-border pt-4 space-y-4">
-              <div className="text-sm font-semibold text-navy">Response</div>
+              <div className="text-sm font-semibold text-accent">Response</div>
               <label className="block">
                 <span className="text-sm font-medium text-text-primary">Response Summary</span>
                 <textarea value={editForm.responseSummary} onChange={(e) => setEditForm({ ...editForm, responseSummary: e.target.value })} rows={3} className="input mt-1.5" />
@@ -581,7 +581,7 @@ export function RFIList() {
 
             {selectedRFI.status === 'Open' && (
               <div className="border-t border-border pt-4">
-                <div className="text-sm font-semibold text-navy mb-3">Record Response</div>
+                <div className="text-sm font-semibold text-accent mb-3">Record Response</div>
                 <label className="block mb-3">
                   <span className="text-sm font-medium text-text-primary">Response Summary</span>
                   <textarea

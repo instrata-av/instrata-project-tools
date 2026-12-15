@@ -94,7 +94,7 @@ export function ProjectWiki() {
 
       <div className="flex items-start justify-between mb-6 gap-4">
         <div>
-          <h2 className="text-[22px] font-bold text-navy m-0">Project Wiki</h2>
+          <h2 className="text-[22px] font-bold text-accent m-0">Project Wiki</h2>
           <p className="text-[13px] text-fg-2 mt-1 m-0">
             One record per room or subsystem, decisions with their rationale, and the questions log. Searchable here and by Claude over MCP.
           </p>
@@ -110,7 +110,7 @@ export function ProjectWiki() {
       </div>
 
       {!canEdit && (
-        <div className="mb-5 flex items-center gap-2 text-[13px] text-fg-2 bg-white border border-border rounded-lg px-4 py-2.5">
+        <div className="mb-5 flex items-center gap-2 text-[13px] text-fg-2 bg-surface-2 border border-border rounded-lg px-4 py-2.5">
           <Eye size={14} className="text-fg-3" />
           View only — you're not on this project's team. Use <strong>Team → Add me</strong> to write notes.
         </div>
@@ -156,7 +156,7 @@ export function ProjectWiki() {
                 <button
                   key={f.key}
                   onClick={() => setStatusFilter(f.key)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${statusFilter === f.key ? 'bg-navy text-white' : 'bg-white text-text-secondary border border-border hover:bg-surface'}`}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${statusFilter === f.key ? 'bg-navy text-white' : 'bg-surface-2 text-text-secondary border border-border hover:bg-surface'}`}
                 >
                   {f.label}
                 </button>
@@ -165,11 +165,11 @@ export function ProjectWiki() {
           </div>
 
           {loading ? (
-            <div className="bg-white border border-border rounded-xl shadow-sm p-10 flex items-center justify-center gap-2 text-sm text-fg-2">
+            <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-10 flex items-center justify-center gap-2 text-sm text-fg-2">
               <Loader2 size={16} className="animate-spin" /> Loading wiki…
             </div>
           ) : index.length === 0 ? (
-            <div className="bg-white border border-border rounded-xl shadow-sm">
+            <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
               <EmptyState
                 icon={<NotebookPen size={48} />}
                 title="No rooms in this wiki yet"
@@ -178,7 +178,7 @@ export function ProjectWiki() {
               />
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
+            <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
               <table className="w-full">
                 <thead>
                   <tr className="bg-navy text-white text-left">
@@ -199,7 +199,7 @@ export function ProjectWiki() {
                       onClick={() => selectRoom(r.id)}
                       className={`cursor-pointer hover:bg-surface/50 transition-colors ${i % 2 === 1 ? 'bg-surface/30' : ''} ${isBlocking(r) ? 'border-l-4 border-l-red-500' : ''}`}
                     >
-                      <td className="px-4 py-3 text-sm font-mono font-medium text-navy">{r.roomNumber ?? '—'}</td>
+                      <td className="px-4 py-3 text-sm font-mono font-medium text-accent">{r.roomNumber ?? '—'}</td>
                       <td className="px-4 py-3">
                         <div className="text-sm text-fg font-medium">{r.roomName}</div>
                         <div className="text-[11px] text-fg-3 flex items-center gap-1.5 flex-wrap">
@@ -275,10 +275,10 @@ function ContextCard({ wiki, canEdit, onSave }: { wiki: WikiRecord | null; canEd
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm flex-1">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm flex-1">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-base font-semibold text-navy m-0">Project context</h2>
+          <h2 className="text-base font-semibold text-accent m-0">Project context</h2>
           <WikiStatusChip status={wiki?.status ?? 'draft'} />
           {wiki?.pipelineRunAt && (
             <span className="text-xs text-fg-3 inline-flex items-center gap-1" title="Populated by a pipeline run"><Sparkles size={12} /> Pipeline run {fmtDate(wiki.pipelineRunAt)}</span>
@@ -333,9 +333,9 @@ function ContextCard({ wiki, canEdit, onSave }: { wiki: WikiRecord | null; canEd
 function OpenItemsCard({ items, blockingRooms, onOpenRoom }: { items: WikiQuestion[]; blockingRooms: number; onOpenRoom: (id: string) => void }) {
   const groups = QUESTION_SEVERITIES.map((s) => ({ ...s, items: items.filter((q) => q.severity === s.key) }));
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
-        <h2 className="text-base font-semibold text-navy m-0">Needs your input</h2>
+        <h2 className="text-base font-semibold text-accent m-0">Needs your input</h2>
         <span className={`text-xs font-semibold ${items.length ? 'text-red-700' : 'text-fg-3'}`}>{items.length} open · {blockingRooms} room{blockingRooms === 1 ? '' : 's'} blocking</span>
       </div>
       {items.length === 0 ? (
@@ -357,7 +357,7 @@ function OpenItemsCard({ items, blockingRooms, onOpenRoom }: { items: WikiQuesti
                         <span className="font-semibold text-fg-2">{q.roomLabel ?? 'Project-level'}</span>
                         <QuestionStatusChip status={q.status} />
                       </div>
-                      <div className="text-sm text-fg group-hover:text-navy leading-snug">{q.question}</div>
+                      <div className="text-sm text-fg group-hover:text-accent leading-snug">{q.question}</div>
                     </button>
                   </li>
                 ))}
@@ -385,9 +385,9 @@ function SearchCard({ projectId, onOpenRoom }: { projectId: string; onOpenRoom: 
   };
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3.5 border-b border-border">
-        <h2 className="text-base font-semibold text-navy m-0">Search this wiki</h2>
+        <h2 className="text-base font-semibold text-accent m-0">Search this wiki</h2>
         <div className="text-xs text-fg-3 mt-0.5">Same full-text index Claude uses over MCP. Try "why 4 receivers" or a room number.</div>
       </div>
       <form onSubmit={run} className="p-4">

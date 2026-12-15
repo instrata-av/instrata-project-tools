@@ -87,7 +87,7 @@ export function AdminDashboardSection() {
       <div className="flex items-end justify-between mb-4 pb-3 border-b border-border">
         <div>
           <Eyebrow color="var(--color-orange)">Leadership</Eyebrow>
-          <h2 className="text-xl font-bold text-navy m-0 mt-1">
+          <h2 className="text-xl font-bold text-accent m-0 mt-1">
             Management
           </h2>
           <div className="text-[13px] text-fg-2 mt-1">
@@ -126,8 +126,8 @@ export function AdminDashboardSection() {
           eyebrow="Needs Triage"
           title="Unassigned with due date"
           description="Has a due date set in Monday but no pre-sales engineer assigned yet."
-          accent="#B91C1C"
-          accentBg="rgba(185,28,28,0.08)"
+          accent="var(--color-status-danger-fg)"
+          accentBg="color-mix(in srgb, var(--color-status-danger-fg) 8%, transparent)"
           icon={Users}
           items={feed?.triage ?? []}
           loading={feedLoading && !feed}
@@ -186,11 +186,11 @@ function NeedsReviewCard() {
     return m;
   }, [projects]);
 
-  const accent = '#1D4ED8';
-  const accentBg = 'rgba(29,78,216,0.08)';
+  const accent = 'var(--color-status-info-fg)';
+  const accentBg = 'color-mix(in srgb, var(--color-status-info-fg) 8%, transparent)';
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="flex items-center gap-3.5 px-5 py-4 border-b border-border" style={{ background: accentBg }}>
         <div
           className="w-11 h-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
@@ -200,7 +200,7 @@ function NeedsReviewCard() {
         </div>
         <div className="flex-1 min-w-0">
           <Eyebrow color={accent}>Needs Review</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">
             Manager review queue
             <span className="ml-2.5 text-sm font-medium text-fg-2">{items.length}</span>
           </h2>
@@ -251,9 +251,9 @@ function NeedsReviewCard() {
 }
 
 const STATUS_TONE: Record<string, { bg: string; fg: string; label: string; icon: React.ComponentType<{ size?: number }> }> = {
-  submitted_for_review: { bg: '#FEF3C7', fg: '#A16207', label: 'Submitted',         icon: Send },
-  in_review:            { bg: '#DBEAFE', fg: '#1D4ED8', label: 'In Review',         icon: Clock },
-  changes_requested:    { bg: '#FEE2E2', fg: '#B91C1C', label: 'Changes Requested', icon: RefreshCw },
+  submitted_for_review: { bg: 'var(--color-status-warn-bg)', fg: 'var(--color-status-warn-fg)', label: 'Submitted',         icon: Send },
+  in_review:            { bg: 'var(--color-status-info-bg)', fg: 'var(--color-status-info-fg)', label: 'In Review',         icon: Clock },
+  changes_requested:    { bg: 'var(--color-status-danger-bg)', fg: 'var(--color-status-danger-fg)', label: 'Changes Requested', icon: RefreshCw },
 };
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -306,10 +306,10 @@ function TeamBandwidthCard() {
   );
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div
         className="flex items-center gap-3.5 px-5 py-4 border-b border-border"
-        style={{ background: 'rgba(34,50,110,0.05)' }}
+        style={{ background: 'color-mix(in srgb, var(--color-accent) 5%, transparent)' }}
       >
         <div
           className="w-11 h-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
@@ -318,8 +318,8 @@ function TeamBandwidthCard() {
           <Gauge size={22} />
         </div>
         <div className="flex-1 min-w-0">
-          <Eyebrow color="var(--color-navy)">Resource Management</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">
+          <Eyebrow color="var(--color-accent)">Resource Management</Eyebrow>
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">
             Team Bandwidth
             <span className="ml-2.5 text-sm font-medium text-fg-2">{rows.length} {rows.length === 1 ? 'engineer' : 'engineers'}</span>
           </h2>
@@ -327,7 +327,7 @@ function TeamBandwidthCard() {
             Active projects per engineer on the {phaseView.toLowerCase()} side.
           </div>
         </div>
-        <div className="flex items-center gap-1 p-0.5 bg-white border border-border rounded-md">
+        <div className="flex items-center gap-1 p-0.5 bg-surface-2 border border-border rounded-md">
           {(['Pre-Sales', 'Post-Sales'] as const).map((p) => {
             const active = phaseView === p;
             return (
@@ -336,7 +336,7 @@ function TeamBandwidthCard() {
                 onClick={() => setPhaseView(p)}
                 className={[
                   'px-2.5 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap',
-                  active ? 'bg-navy text-white' : 'text-fg-2 hover:text-navy',
+                  active ? 'bg-navy text-white' : 'text-fg-2 hover:text-accent',
                 ].join(' ')}
               >
                 {p}
@@ -362,7 +362,7 @@ function TeamBandwidthCard() {
               key={row.userId}
               className={`flex items-center gap-3 px-5 py-3 ${i === 0 ? '' : 'border-t border-border'}`}
             >
-              <div className="w-8 h-8 rounded-full bg-navy/[0.08] text-navy flex items-center justify-center flex-shrink-0">
+              <div className="w-8 h-8 rounded-full bg-accent/[0.08] text-accent flex items-center justify-center flex-shrink-0">
                 <UserCircle size={18} />
               </div>
               <div className="flex-1 min-w-0">
@@ -372,7 +372,7 @@ function TeamBandwidthCard() {
                     className="h-full transition-[width]"
                     style={{
                       width: `${maxCount ? Math.round((row.count / maxCount) * 100) : 0}%`,
-                      background: phaseView === 'Pre-Sales' ? '#0072CE' : '#F68D2E',
+                      background: phaseView === 'Pre-Sales' ? 'var(--color-blue)' : 'var(--color-orange)',
                     }}
                   />
                 </div>
@@ -386,7 +386,7 @@ function TeamBandwidthCard() {
           {unassignedCount > 0 && (
             <div className="px-5 py-3 border-t border-border bg-surface/40 text-[12px] text-fg-2 flex items-center justify-between">
               <span>
-                <strong className="text-navy">{unassignedCount}</strong>{' '}
+                <strong className="text-accent">{unassignedCount}</strong>{' '}
                 active {phaseView.toLowerCase()} project{unassignedCount === 1 ? '' : 's'} unassigned
               </span>
               <span className="text-fg-3">surface in Triage above</span>
@@ -447,7 +447,7 @@ interface CategoryCardProps {
 
 function CategoryCard({ eyebrow, title, description, accent, accentBg, icon: Icon, items, loading, emptyMessage, renderMeta }: CategoryCardProps) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="flex items-center gap-3.5 px-5 py-4 border-b border-border" style={{ background: accentBg }}>
         <div
           className="w-11 h-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
@@ -457,7 +457,7 @@ function CategoryCard({ eyebrow, title, description, accent, accentBg, icon: Ico
         </div>
         <div className="flex-1 min-w-0">
           <Eyebrow color={accent}>{eyebrow}</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">
             {title}
             <span className="ml-2.5 text-sm font-medium text-fg-2">{items.length}</span>
           </h2>
@@ -503,9 +503,9 @@ function DueDatePill({ dueDate, emphasisWhenSoon }: { dueDate: string; emphasisW
   const overdue = daysUntil != null && daysUntil < 0;
 
   const { bg, fg, label } = (() => {
-    if (overdue)         return { bg: '#FEE2E2', fg: '#B91C1C', label: `Overdue · ${dueDate}` };
-    if (soon)            return { bg: '#FEF9C3', fg: '#A16207', label: `Due ${dueDate}` };
-    return { bg: '#F3F4F6', fg: '#4B5563', label: `Due ${dueDate}` };
+    if (overdue)         return { bg: 'var(--color-status-danger-bg)', fg: 'var(--color-status-danger-fg)', label: `Overdue · ${dueDate}` };
+    if (soon)            return { bg: 'var(--color-status-warn-bg)', fg: 'var(--color-status-warn-fg)', label: `Due ${dueDate}` };
+    return { bg: 'var(--color-status-neutral-bg)', fg: 'var(--color-status-neutral-fg)', label: `Due ${dueDate}` };
   })();
 
   return (
@@ -524,21 +524,21 @@ function CutsheetReviewCard({ pendingCount }: { pendingCount: number }) {
   return (
     <Link
       to="/cutsheet-review"
-      className="bg-white border border-border rounded-xl shadow-sm overflow-hidden hover:border-navy/40 transition-colors block"
+      className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden hover:border-accent/40 transition-colors block"
     >
       <div
         className="flex items-center gap-3.5 px-5 py-4"
-        style={{ background: hasPending ? 'rgba(246,141,46,0.08)' : 'rgba(15,23,42,0.03)' }}
+        style={{ background: hasPending ? 'color-mix(in srgb, var(--color-orange) 8%, transparent)' : 'rgba(15,23,42,0.03)' }}
       >
         <div
           className="w-11 h-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
-          style={{ background: hasPending ? 'var(--color-orange)' : '#475569', color: '#fff' }}
+          style={{ background: hasPending ? 'var(--color-orange)' : 'var(--color-slate-600, #475569)', color: '#fff' }}
         >
           <FolderCheck size={22} />
         </div>
         <div className="flex-1 min-w-0">
-          <Eyebrow color={hasPending ? 'var(--color-orange)' : '#475569'}>Cutsheet Review</Eyebrow>
-          <h2 className="text-lg font-bold text-navy m-0 mt-0.5">
+          <Eyebrow color={hasPending ? 'var(--color-orange)' : 'var(--color-slate-600, #475569)'}>Cutsheet Review</Eyebrow>
+          <h2 className="text-lg font-bold text-accent m-0 mt-0.5">
             {hasPending ? 'Cutsheets awaiting approval' : 'Cutsheet queue is clear'}
             {hasPending && <span className="ml-2.5 text-sm font-medium text-fg-2">{pendingCount}</span>}
           </h2>

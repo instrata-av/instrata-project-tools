@@ -6,9 +6,9 @@ import type { Job, Lane, ReviewStatus } from './types';
 import { LANE_COLOR, LANE_LABEL, REVIEWS, REVIEW_LABEL } from './types';
 
 const LANE_BG: Record<Lane, string> = {
-  direct_av: '#DCFCE7',
-  likely_av_scope: 'rgba(246,141,46,0.12)',
-  none: '#F3F4F6',
+  direct_av: 'var(--color-status-success-bg)',
+  likely_av_scope: 'color-mix(in srgb, var(--color-orange) 12%, transparent)',
+  none: 'var(--color-status-neutral-bg)',
 };
 
 export function LanePill({ lane }: { lane: Lane }) {
@@ -30,7 +30,7 @@ const TONE: Record<Tone, string> = {
   success: 'bg-status-success-bg text-status-success-fg',
   warn: 'bg-status-warn-bg text-status-warn-fg',
   danger: 'bg-status-danger-bg text-status-danger-fg',
-  navy: 'bg-navy/[0.08] text-navy',
+  navy: 'bg-accent/[0.08] text-accent',
   orange: 'bg-orange/[0.12] text-orange-dark',
 };
 
@@ -59,7 +59,7 @@ export function ReviewSelect({
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => onChange(e.target.value as ReviewStatus)}
       className={compact
-        ? `text-[12px] font-semibold rounded-md border border-border bg-white px-1.5 py-1 cursor-pointer focus:outline-none focus:border-navy ${value === 'pursue' ? 'text-orange-dark' : 'text-navy'}`
+        ? `text-[12px] font-semibold rounded-md border border-border bg-surface-2 px-1.5 py-1 cursor-pointer focus:outline-none focus:border-accent ${value === 'pursue' ? 'text-orange-dark' : 'text-accent'}`
         : 'input'}
       style={compact ? undefined : { width: 'auto' }}
     >
@@ -94,7 +94,7 @@ export function Banner({ tone, children, onClose }: { tone: 'ok' | 'error' | 'wa
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 mt-6 mb-2.5">
-      <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-navy m-0">{children}</h3>
+      <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent m-0">{children}</h3>
       {action}
     </div>
   );
@@ -132,7 +132,7 @@ export function SlideOver({ open, onClose, children, title, header }: {
       <aside
         role="dialog"
         aria-label={title}
-        className={`absolute right-0 top-0 h-full w-full max-w-[720px] bg-white shadow-2xl flex flex-col transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`absolute right-0 top-0 h-full w-full max-w-[720px] bg-surface-2 shadow-2xl flex flex-col transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-full'}`}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-border">
           <div className="min-w-0 flex-1">{header}</div>
@@ -151,7 +151,7 @@ export function JobLine({ job, label }: { job: Job; label: string }) {
     return <span className="inline-flex items-center gap-1.5 text-[13px] text-fg-2"><Spinner size={13} /> {label}: waiting for the worker…</span>;
   }
   if (job.status === 'running') {
-    return <span className="inline-flex items-center gap-1.5 text-[13px] text-navy"><Spinner size={13} /> {label}…</span>;
+    return <span className="inline-flex items-center gap-1.5 text-[13px] text-accent"><Spinner size={13} /> {label}…</span>;
   }
   return null;
 }

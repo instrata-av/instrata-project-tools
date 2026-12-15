@@ -51,20 +51,20 @@ export function VendorConnectionsSection({ isAdmin = true }: { isAdmin?: boolean
 
   if (error) {
     return (
-      <div className="bg-white border border-border rounded-xl p-6 text-sm text-red-700">
+      <div className="bg-surface-2 border border-border rounded-xl p-6 text-sm text-red-700">
         Couldn't load vendor connections: {error}
         <p className="text-xs text-text-secondary mt-1">If this is a new install, the <code>add_vendor_connections.sql</code> migration may not have been run yet.</p>
       </div>
     );
   }
-  if (!connections) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-navy" /></div>;
+  if (!connections) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-border rounded-xl shadow-sm p-6">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="min-w-0 flex-1">
-            <div className="text-base font-semibold text-navy">Vendor Connections</div>
+            <div className="text-base font-semibold text-accent">Vendor Connections</div>
             <p className="text-xs text-fg-2 mt-0.5 max-w-3xl">
               Distributor pricing for the catalog, from partner APIs (refreshed on a schedule) or monthly price lists
               (uploaded here). Each connection updates its vendor's price on every catalog product that carries it, re-ranks
@@ -160,17 +160,17 @@ function ConnectionCard({ connection: c, status, onChanged }: {
   ];
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       {/* Header */}
       <div className="p-6 border-b border-border">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-navy/10 flex items-center justify-center flex-shrink-0">
-              <PlugZap size={18} className="text-navy" />
+            <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center flex-shrink-0">
+              <PlugZap size={18} className="text-accent" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-base font-semibold text-navy">{c.display_name}</span>
+                <span className="text-base font-semibold text-accent">{c.display_name}</span>
                 <Badge tone={sandbox ? 'amber' : 'green'}>{sandbox ? 'Sandbox' : 'Production'}</Badge>
                 <Badge tone={c.apply_mode === 'auto' && !sandbox ? 'navy' : 'gray'}>
                   {c.apply_mode === 'auto' && !sandbox ? 'Auto-apply' : 'Dry run'}
@@ -278,7 +278,7 @@ function ConnectionCard({ connection: c, status, onChanged }: {
             onClick={() => setTab(t.key)}
             className={[
               'flex items-center gap-1.5 px-3 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap',
-              tab === t.key ? 'border-orange text-navy' : 'border-transparent text-fg-2 hover:text-navy',
+              tab === t.key ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent',
             ].join(' ')}
           >
             {t.label}
@@ -352,15 +352,15 @@ function RunProgress({ run }: { run: VendorSyncRun }) {
   const done = Math.min(run.processed, total || run.processed);
   const pctDone = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <div className="mt-4 border border-navy/20 bg-navy/5 rounded-lg p-3">
-      <div className="flex items-center justify-between text-sm text-navy font-medium">
+    <div className="mt-4 border border-accent/20 bg-accent/5 rounded-lg p-3">
+      <div className="flex items-center justify-between text-sm text-accent font-medium">
         <span className="flex items-center gap-1.5">
           <Loader2 size={14} className="animate-spin" />
           {run.status === 'queued' ? 'Starting…' : `${run.mode === 'dry_run' ? 'Dry run' : 'Updating prices'} — ${done.toLocaleString()} of ${total.toLocaleString()} products`}
         </span>
         <span>{pctDone}%</span>
       </div>
-      <div className="h-2 bg-white rounded-full mt-2 overflow-hidden">
+      <div className="h-2 bg-surface-2 rounded-full mt-2 overflow-hidden">
         <div className="h-full bg-orange transition-all" style={{ width: `${pctDone}%` }} />
       </div>
       <div className="text-xs text-text-secondary mt-2">

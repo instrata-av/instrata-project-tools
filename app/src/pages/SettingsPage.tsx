@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Users, Loader2, Plus, Trash2, SlidersHorizontal, Briefcase, Warehouse as WarehouseIcon, Pencil, Bell, Link2, Unplug, Copy, Check, FileSpreadsheet, PlugZap } from 'lucide-react';
+import { Users, Loader2, Plus, Trash2, SlidersHorizontal, Briefcase, Warehouse as WarehouseIcon, Pencil, Bell, Link2, Unplug, Copy, Check, FileSpreadsheet, PlugZap, Sun, Moon, Monitor, Palette } from 'lucide-react';
+import { useTheme, type ThemePreference } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../store';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -9,6 +10,41 @@ import { loadSpecialModels, saveSpecialModels, clearSpecialModelsCache } from '.
 import { DEFAULT_SPECIAL_MODELS, type SpecialModels } from '../utils/grossMargin';
 import { VendorConnectionsSettings } from '../components/vendors/VendorConnectionsSettings';
 import { TeamMembersSection } from '../components/settings/TeamMembers';
+
+// ─── Appearance Section ───────────────────────────────────────────────────────
+// Theme choice is per browser (localStorage), so it needs no account setting.
+const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun; hint: string }[] = [
+  { value: 'light',  label: 'Light',        icon: Sun,     hint: 'Always light' },
+  { value: 'dark',   label: 'Dark',         icon: Moon,    hint: 'Always dark' },
+  { value: 'system', label: 'Match system', icon: Monitor, hint: "Follows your computer's setting" },
+];
+
+function AppearanceSection() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
+      {THEME_OPTIONS.map(({ value, label, icon: Icon, hint }) => {
+        const on = preference === value;
+        return (
+          <button
+            key={value}
+            role="radio"
+            aria-checked={on}
+            onClick={() => setPreference(value)}
+            className={[
+              'flex flex-col items-start gap-1.5 rounded-lg border px-4 py-3 text-left transition-colors',
+              on ? 'border-accent bg-accent/10' : 'border-border hover:bg-surface',
+            ].join(' ')}
+          >
+            <Icon size={16} className={on ? 'text-accent' : 'text-fg-2'} />
+            <span className={`text-sm font-semibold ${on ? 'text-accent' : 'text-fg'}`}>{label}</span>
+            <span className="text-xs text-fg-3">{hint}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 // ─── Review Config Section ────────────────────────────────────────────────────
 
@@ -265,7 +301,7 @@ function LaborRatesSection() {
         <button
           onClick={handleSeed}
           disabled={seeding}
-          className="text-xs text-navy hover:underline disabled:opacity-50"
+          className="text-xs text-accent hover:underline disabled:opacity-50"
         >
           {seeding ? 'Adding...' : '+ Add missing D-Tools types'}
         </button>
@@ -291,7 +327,7 @@ function LaborRatesSection() {
               </span>
               <button
                 onClick={() => handleToggle(rate.id, !rate.isActive)}
-                className={`text-xs px-2 py-1 rounded border transition-colors ${rate.isActive ? 'border-gray-300 text-gray-500 hover:bg-gray-100' : 'border-navy/30 text-navy hover:bg-navy/5'}`}
+                className={`text-xs px-2 py-1 rounded border transition-colors ${rate.isActive ? 'border-gray-300 text-gray-500 hover:bg-gray-100' : 'border-accent/30 text-accent hover:bg-accent/5'}`}
               >
                 {rate.isActive ? 'Disable' : 'Enable'}
               </button>
@@ -309,7 +345,7 @@ function LaborRatesSection() {
                   defaultValue={rate.costPerHour || ''}
                   placeholder="0.00"
                   onBlur={e => handleUpdateCostRate(rate.id, e.target.value)}
-                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-navy/20"
+                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-accent/20"
                 />
               </div>
               <div className="flex items-center gap-1">
@@ -320,7 +356,7 @@ function LaborRatesSection() {
                   defaultValue={rate.pricePerHour || ''}
                   placeholder="0.00"
                   onBlur={e => handleUpdatePriceRate(rate.id, e.target.value)}
-                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-navy/20"
+                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-accent/20"
                 />
               </div>
               <div className="flex items-center gap-1">
@@ -330,7 +366,7 @@ function LaborRatesSection() {
                   defaultValue={rate.hoursCeiling ?? ''}
                   placeholder="—"
                   onBlur={e => handleUpdateCeiling(rate.id, e.target.value)}
-                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-navy/20"
+                  className="w-20 text-xs border border-border rounded px-2 py-1 text-center focus:outline-none focus:ring-1 focus:ring-accent/20"
                 />
               </div>
             </div>
@@ -455,8 +491,8 @@ function WarehousesSection() {
               className={`flex items-start justify-between p-3 rounded-lg border border-border bg-surface/30 ${w.isActive ? '' : 'opacity-60'}`}
             >
               <div className="flex items-start gap-3 flex-1 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-navy/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <WarehouseIcon size={16} className="text-navy" />
+                <div className="w-9 h-9 rounded-lg bg-accent/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <WarehouseIcon size={16} className="text-accent" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-text-primary flex items-center gap-2">
@@ -471,7 +507,7 @@ function WarehousesSection() {
                 </div>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
-                <button onClick={() => openEdit(w)} title="Edit" className="p-1.5 rounded-md text-fg-2 hover:bg-surface hover:text-navy">
+                <button onClick={() => openEdit(w)} title="Edit" className="p-1.5 rounded-md text-fg-2 hover:bg-surface hover:text-accent">
                   <Pencil size={13} />
                 </button>
                 <button onClick={() => handleDelete(w)} title="Delete" className="p-1.5 rounded-md text-fg-2 hover:bg-red-50 hover:text-red-600">
@@ -808,8 +844,8 @@ function ConnectedAppsSection() {
           {apps.map((a) => (
             <div key={a.familyId} className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface/30">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-navy/10 flex items-center justify-center flex-shrink-0">
-                  <Link2 size={16} className="text-navy" />
+                <div className="w-9 h-9 rounded-lg bg-accent/10 flex items-center justify-center flex-shrink-0">
+                  <Link2 size={16} className="text-accent" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-text-primary truncate">{a.clientName}</div>
@@ -844,10 +880,18 @@ export function SettingsPage() {
 
   return (
     <div className="p-8 max-w-3xl">
-      <h1 className="text-2xl font-bold text-navy mb-6">Settings</h1>
+      <h1 className="text-2xl font-bold text-accent mb-6">Settings</h1>
 
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
-        <h2 className="text-base font-semibold text-navy mb-4">Company Information</h2>
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Palette size={18} className="text-accent" />
+          <h2 className="text-base font-semibold text-accent">Appearance</h2>
+        </div>
+        <AppearanceSection />
+      </div>
+
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
+        <h2 className="text-base font-semibold text-accent mb-4">Company Information</h2>
         <div className="space-y-4">
           <label className="block">
             <span className="text-sm font-medium text-text-primary">Company Name</span>
@@ -873,8 +917,8 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
-        <h2 className="text-base font-semibold text-navy mb-4">PDF Export Defaults</h2>
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
+        <h2 className="text-base font-semibold text-accent mb-4">PDF Export Defaults</h2>
         <div className="space-y-4">
           <label className="block">
             <span className="text-sm font-medium text-text-primary">Default Prepared By</span>
@@ -892,10 +936,10 @@ export function SettingsPage() {
 
       {/* Team Members — Admin only */}
       {isAdmin && (
-        <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+        <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
-            <Users size={18} className="text-navy" />
-            <h2 className="text-base font-semibold text-navy">Team Members</h2>
+            <Users size={18} className="text-accent" />
+            <h2 className="text-base font-semibold text-accent">Team Members</h2>
           </div>
           {configured ? (
             <TeamMembersSection />
@@ -910,18 +954,18 @@ export function SettingsPage() {
       {/* Auto Review — Admin only */}
       {isAdmin && configured && (
         <>
-          <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+          <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
-              <SlidersHorizontal size={18} className="text-navy" />
-              <h2 className="text-base font-semibold text-navy">Auto Review — Rule Thresholds</h2>
+              <SlidersHorizontal size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Auto Review — Rule Thresholds</h2>
             </div>
             <ReviewConfigSection />
           </div>
 
-          <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+          <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
-              <Briefcase size={18} className="text-navy" />
-              <h2 className="text-base font-semibold text-navy">Labor Rates</h2>
+              <Briefcase size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Labor Rates</h2>
             </div>
             <p className="text-sm text-text-secondary mb-4">
               Labor types must match exactly what engineers enter in the D-Tools Labor Type column. Any unmatched type generates a High flag.
@@ -929,10 +973,10 @@ export function SettingsPage() {
             <LaborRatesSection />
           </div>
 
-          <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+          <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
-              <WarehouseIcon size={18} className="text-navy" />
-              <h2 className="text-base font-semibold text-navy">Warehouses</h2>
+              <WarehouseIcon size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Warehouses</h2>
             </div>
             <p className="text-sm text-text-secondary mb-4">
               Org-wide ship-to destinations used by the Purchasing module. Purchasers can pick any active
@@ -941,18 +985,18 @@ export function SettingsPage() {
             <WarehousesSection />
           </div>
 
-          <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+          <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
-              <FileSpreadsheet size={18} className="text-navy" />
-              <h2 className="text-base font-semibold text-navy">Gross Margin Form — Special Lines</h2>
+              <FileSpreadsheet size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Gross Margin Form — Special Lines</h2>
             </div>
             <GmFormModelsSection />
           </div>
 
-          <div id="vendor-connections" className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6 scroll-mt-6">
+          <div id="vendor-connections" className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6 scroll-mt-6">
             <div className="flex items-center gap-2 mb-1">
-              <PlugZap size={18} className="text-navy" />
-              <h2 className="text-base font-semibold text-navy">Vendor Connections</h2>
+              <PlugZap size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Vendor Connections</h2>
             </div>
             <p className="text-sm text-text-secondary mb-4">
               How often each distributor API refreshes catalog pricing, price-list guardrails, and who can upload price lists.
@@ -963,24 +1007,24 @@ export function SettingsPage() {
         </>
       )}
 
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
         <div className="flex items-center gap-2 mb-4">
-          <Bell size={18} className="text-navy" />
-          <h2 className="text-base font-semibold text-navy">Notifications</h2>
+          <Bell size={18} className="text-accent" />
+          <h2 className="text-base font-semibold text-accent">Notifications</h2>
         </div>
         <NotificationsSection />
       </div>
 
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6 mb-6">
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
         <div className="flex items-center gap-2 mb-4">
-          <Link2 size={18} className="text-navy" />
-          <h2 className="text-base font-semibold text-navy">Connected apps</h2>
+          <Link2 size={18} className="text-accent" />
+          <h2 className="text-base font-semibold text-accent">Connected apps</h2>
         </div>
         <ConnectedAppsSection />
       </div>
 
-      <div className="bg-white rounded-xl border border-border shadow-sm p-6">
-        <h2 className="text-base font-semibold text-navy mb-4">About</h2>
+      <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6">
+        <h2 className="text-base font-semibold text-accent mb-4">About</h2>
         <div className="space-y-2 text-sm text-text-secondary">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-orange rounded-lg flex items-center justify-center">

@@ -323,8 +323,8 @@ export function EffortSurveyPage({ kind }: { kind: SurveyKind }) {
     setRevising(false);
   };
 
-  const accent = kind === 'pre-sales' ? '#0072CE' : '#E07A1A';
-  const accentBg = kind === 'pre-sales' ? 'rgba(0,114,206,0.08)' : 'rgba(246,141,46,0.08)';
+  const accent = kind === 'pre-sales' ? 'var(--color-blue)' : 'var(--color-orange-dark)';
+  const accentBg = kind === 'pre-sales' ? 'color-mix(in srgb, var(--color-blue) 8%, transparent)' : 'color-mix(in srgb, var(--color-orange) 8%, transparent)';
   const canRevise = state.submitted && !state.revision && !revising;
   const hasRevision = !!state.revision?.submittedAt;
 
@@ -336,7 +336,7 @@ export function EffortSurveyPage({ kind }: { kind: SurveyKind }) {
       </div>
 
       {/* Survey header card */}
-      <div className="bg-white border border-border rounded-xl shadow-sm p-5 flex items-start gap-4">
+      <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-5 flex items-start gap-4">
         <div
           className="w-12 h-12 rounded-[10px] flex items-center justify-center flex-shrink-0"
           style={{ background: accentBg, color: accent }}
@@ -347,7 +347,7 @@ export function EffortSurveyPage({ kind }: { kind: SurveyKind }) {
           <div className="text-[10px] font-bold tracking-[0.15em] uppercase" style={{ color: accent }}>
             {config.phase}
           </div>
-          <h1 className="text-[22px] font-bold text-navy m-0 mt-0.5">{config.title}</h1>
+          <h1 className="text-[22px] font-bold text-accent m-0 mt-0.5">{config.title}</h1>
           <p className="text-[13px] text-fg-2 m-0 mt-1.5 leading-[1.5]">{config.purpose}</p>
           <div className="flex gap-5 mt-3 flex-wrap text-xs text-fg-2">
             <span><strong className="text-fg">When:</strong> {config.when}</span>
@@ -406,7 +406,7 @@ export function EffortSurveyPage({ kind }: { kind: SurveyKind }) {
       </div>
 
       {/* Footer actions */}
-      <div className="mt-5 px-5 py-4 bg-white border border-border rounded-xl shadow-sm flex items-center justify-between flex-wrap gap-3">
+      <div className="mt-5 px-5 py-4 bg-surface-2 border border-border rounded-xl shadow-sm flex items-center justify-between flex-wrap gap-3">
         <div className="text-xs text-fg-2">
           {editing ? (
             <>Answers autosave as you go. Submit to lock in this version.</>
@@ -445,11 +445,11 @@ function VersionPill({ label, active, subtitle }: { label: string; active: boole
     <div
       className="px-3 py-1.5 rounded-lg text-xs"
       style={{
-        border: active ? '1px solid var(--color-navy)' : '1px solid var(--color-border)',
-        background: active ? 'rgba(34,50,110,0.04)' : '#fff',
+        border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
+        background: active ? 'color-mix(in srgb, var(--color-accent) 4%, transparent)' : 'var(--color-surface-2)',
       }}
     >
-      <div className="font-semibold" style={{ color: active ? 'var(--color-navy)' : 'var(--color-fg-2)' }}>{label}</div>
+      <div className="font-semibold" style={{ color: active ? 'var(--color-accent)' : 'var(--color-fg-2)' }}>{label}</div>
       <div className="text-[10px] text-fg-2 mt-px">{subtitle}</div>
     </div>
   );
@@ -459,10 +459,10 @@ function SurveyStatusChip({ state, revising }: { state: SurveyState; revising: b
   let label: string;
   let bg: string;
   let fg: string;
-  if (revising)                       { label = 'Revising';    bg = 'rgba(246,141,46,0.1)'; fg = '#E07A1A'; }
-  else if (state.revision?.submittedAt) { label = 'Revised';   bg = '#DCFCE7';              fg = '#15803D'; }
-  else if (state.submitted)           { label = 'Submitted';   bg = '#DCFCE7';              fg = '#15803D'; }
-  else                                { label = 'Not started'; bg = '#F3F4F6';              fg = '#4B5563'; }
+  if (revising)                       { label = 'Revising';    bg = 'color-mix(in srgb, var(--color-orange) 10%, transparent)'; fg = 'var(--color-orange-dark)'; }
+  else if (state.revision?.submittedAt) { label = 'Revised';   bg = 'var(--color-status-success-bg)';              fg = 'var(--color-status-success-fg)'; }
+  else if (state.submitted)           { label = 'Submitted';   bg = 'var(--color-status-success-bg)';              fg = 'var(--color-status-success-fg)'; }
+  else                                { label = 'Not started'; bg = 'var(--color-status-neutral-bg)';              fg = 'var(--color-status-neutral-fg)'; }
   return (
     <span
       className="inline-flex px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap"
@@ -485,7 +485,7 @@ interface SurveySectionProps {
 
 function SurveySection({ number, section, data, editing, accent, setField, resolvePrefill }: SurveySectionProps) {
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5 py-3.5 border-b border-border flex items-start gap-3">
         <div
           className="w-7 h-7 rounded-md text-white flex items-center justify-center text-xs font-bold flex-shrink-0"
@@ -494,7 +494,7 @@ function SurveySection({ number, section, data, editing, accent, setField, resol
           {number}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-[15px] font-semibold text-navy m-0">
+          <h3 className="text-[15px] font-semibold text-accent m-0">
             {section.title}
             {section.optional && <span className="ml-2 text-[11px] font-medium text-fg-2 italic">Optional</span>}
           </h3>
@@ -505,7 +505,7 @@ function SurveySection({ number, section, data, editing, accent, setField, resol
       {section.note && (
         <div
           className="px-5 py-2.5 border-b border-border text-xs text-fg-2 flex gap-2 items-start"
-          style={{ background: 'rgba(246,141,46,0.06)' }}
+          style={{ background: 'color-mix(in srgb, var(--color-orange) 6%, transparent)' }}
         >
           <Sparkles size={14} className="text-orange mt-0.5 flex-shrink-0" />
           <span>{section.note}</span>
@@ -565,15 +565,15 @@ function SurveyField({ field, value, editing, onChange, prefillValue }: SurveyFi
                 disabled={!editing}
                 className="flex items-center gap-2.5 px-3 py-2.5 border border-border rounded-lg text-[13px] text-fg text-left"
                 style={{
-                  background: arr.includes(opt) ? 'rgba(34,50,110,0.04)' : '#fff',
+                  background: arr.includes(opt) ? 'color-mix(in srgb, var(--color-accent) 4%, transparent)' : 'var(--color-surface-2)',
                   cursor: editing ? 'pointer' : 'default',
                 }}
               >
                 <span
                   className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0"
                   style={{
-                    background: arr.includes(opt) ? 'var(--color-navy)' : '#fff',
-                    border: arr.includes(opt) ? '1px solid var(--color-navy)' : '1px solid var(--color-border)',
+                    background: arr.includes(opt) ? 'var(--color-navy)' : 'var(--color-surface-2)',
+                    border: arr.includes(opt) ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
                   }}
                 >
                   {arr.includes(opt) && <Check size={11} className="text-white" />}
@@ -600,9 +600,9 @@ function SurveyField({ field, value, editing, onChange, prefillValue }: SurveyFi
               disabled={!editing}
               className="px-3.5 py-2 text-[13px] font-medium rounded-lg"
               style={{
-                background: value === opt ? 'var(--color-navy)' : '#fff',
+                background: value === opt ? 'var(--color-navy)' : 'var(--color-surface-2)',
                 color: value === opt ? '#fff' : 'var(--color-fg-2)',
-                border: value === opt ? '1px solid var(--color-navy)' : '1px solid var(--color-border)',
+                border: value === opt ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
                 cursor: editing ? 'pointer' : 'default',
               }}
             >
@@ -627,9 +627,9 @@ function SurveyField({ field, value, editing, onChange, prefillValue }: SurveyFi
               disabled={!editing}
               className="flex-1 px-3.5 py-2 text-[13px] font-medium rounded-lg"
               style={{
-                background: value === opt ? 'var(--color-navy)' : '#fff',
+                background: value === opt ? 'var(--color-navy)' : 'var(--color-surface-2)',
                 color: value === opt ? '#fff' : 'var(--color-fg-2)',
-                border: value === opt ? '1px solid var(--color-navy)' : '1px solid var(--color-border)',
+                border: value === opt ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
                 cursor: editing ? 'pointer' : 'default',
               }}
             >
@@ -652,7 +652,7 @@ function SurveyField({ field, value, editing, onChange, prefillValue }: SurveyFi
           placeholder={field.placeholder}
           rows={3}
           className="w-full px-3 py-2.5 border border-border rounded-lg text-[13px] text-fg outline-none resize-y"
-          style={{ background: editing ? '#fff' : 'var(--color-surface)' }}
+          style={{ background: editing ? 'var(--color-surface-2)' : 'var(--color-surface)' }}
         />
       </div>
     );
@@ -669,7 +669,7 @@ function SurveyField({ field, value, editing, onChange, prefillValue }: SurveyFi
         placeholder={field.placeholder}
         className="w-full px-3 py-2.5 border border-border rounded-lg text-[13px] text-fg outline-none"
         style={{
-          background: editing ? '#fff' : 'var(--color-surface)',
+          background: editing ? 'var(--color-surface-2)' : 'var(--color-surface)',
           fontFamily: field.mono ? 'var(--font-mono)' : 'inherit',
         }}
       />
@@ -688,8 +688,8 @@ export function EffortSurveyPrompt({ project, onNavigate }: { project: Project; 
 
   if (state.submitted) return null;
 
-  const accent = isPre ? '#0072CE' : '#E07A1A';
-  const accentBg = isPre ? 'rgba(0,114,206,0.06)' : 'rgba(246,141,46,0.06)';
+  const accent = isPre ? 'var(--color-blue)' : 'var(--color-orange-dark)';
+  const accentBg = isPre ? 'color-mix(in srgb, var(--color-blue) 6%, transparent)' : 'color-mix(in srgb, var(--color-orange) 6%, transparent)';
   const toolPath = isPre ? 'pre-survey' : 'post-survey';
   const mins = isPre ? '10–15 min' : '30–60 min';
   const purpose = isPre
@@ -700,8 +700,8 @@ export function EffortSurveyPrompt({ project, onNavigate }: { project: Project; 
     <div
       className="mt-5 rounded-[10px] px-4.5 py-3.5 flex items-center gap-4"
       style={{
-        background: '#fff',
-        border: `1px solid ${accent}40`,
+        background: 'var(--color-surface-2)',
+        border: `1px solid color-mix(in srgb, ${accent} 25%, transparent)`,
         borderLeft: `3px solid ${accent}`,
         paddingLeft: 18,
         paddingRight: 18,
@@ -714,7 +714,7 @@ export function EffortSurveyPrompt({ project, onNavigate }: { project: Project; 
         <ClipboardCheck size={17} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-semibold text-navy">
+        <div className="text-[13px] font-semibold text-accent">
           {project.phase} effort survey — not started
         </div>
         <div className="text-xs text-fg-2 mt-0.5">
@@ -737,8 +737,8 @@ export function EffortSurveyFooter({ project, onNavigate }: { project: Project; 
   const postState = loadSurveyState(project.id, 'post-sales');
 
   const entries: { kind: SurveyKind; path: string; label: string; state: SurveyState; accent: string }[] = [
-    { kind: 'pre-sales',  path: 'pre-survey',  label: 'Pre-sales effort survey',  state: preState,  accent: '#0072CE' },
-    { kind: 'post-sales', path: 'post-survey', label: 'Post-sales effort survey', state: postState, accent: '#E07A1A' },
+    { kind: 'pre-sales',  path: 'pre-survey',  label: 'Pre-sales effort survey',  state: preState,  accent: 'var(--color-blue)' },
+    { kind: 'post-sales', path: 'post-survey', label: 'Post-sales effort survey', state: postState, accent: 'var(--color-orange-dark)' },
   ];
 
   if (!entries.some((e) => e.state.submitted)) return null;

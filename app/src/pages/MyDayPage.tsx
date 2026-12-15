@@ -144,14 +144,14 @@ export function MyDayPage() {
             <button
               onClick={openRules}
               title="Your rules for the morning run"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-navy bg-white border border-border rounded-lg hover:bg-surface"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-accent bg-surface-2 border border-border rounded-lg hover:bg-surface"
             >
               <SlidersHorizontal size={13} /> Triage rules
             </button>
             <button
               disabled
               title="Coming later: run the briefing from here"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-3 bg-white border border-border rounded-lg cursor-not-allowed"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-3 bg-surface-2 border border-border rounded-lg cursor-not-allowed"
             >
               <RefreshCw size={13} /> Re-run briefing
             </button>
@@ -176,10 +176,10 @@ export function MyDayPage() {
       {/* Urgency summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         {([1, 2, 3, 4] as Urgency[]).map((u) => (
-          <div key={u} className="bg-white border border-border rounded-xl px-4 py-3 shadow-sm">
+          <div key={u} className="bg-surface-2 border border-border rounded-xl px-4 py-3 shadow-sm">
             <div className="flex items-center justify-between">
               <span className={`text-[11px] font-semibold rounded-full px-2 py-0.5 ${URGENCY_STYLE[u]}`}>{URGENCY_LABEL[u]}</span>
-              <span className="text-2xl font-bold text-navy tabular-nums">{open.filter((i) => i.urgency === u).length}</span>
+              <span className="text-2xl font-bold text-accent tabular-nums">{open.filter((i) => i.urgency === u).length}</span>
             </div>
           </div>
         ))}
@@ -256,7 +256,7 @@ export function MyDayPage() {
                       {i.status === 'snoozed'
                         ? `Snoozed until ${i.snoozedUntil ? formatDue(i.snoozedUntil, today).label.toLowerCase() : 'later'}`
                         : 'Dismissed'}
-                      <button onClick={() => setStatus(i.id, 'open')} className="text-navy font-medium hover:underline">Undo</button>
+                      <button onClick={() => setStatus(i.id, 'open')} className="text-accent font-medium hover:underline">Undo</button>
                     </span>
                   </div>
                 ))}
@@ -379,7 +379,7 @@ function RunHealth({ briefing, onOpen }: { briefing: Briefing; onOpen: () => voi
             · Missing: {briefing.missing.map((m) => m.source).join(', ')}
           </span>
         )}
-        <span className="flex items-center gap-1 text-navy font-medium group-hover:underline">
+        <span className="flex items-center gap-1 text-accent font-medium group-hover:underline">
           <ListChecks size={13} /> See what was reviewed
         </span>
       </button>

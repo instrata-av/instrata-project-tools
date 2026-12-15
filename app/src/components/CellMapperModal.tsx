@@ -96,14 +96,14 @@ export function CellMapperModal({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[3vh] px-4">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-7xl max-h-[94vh] flex flex-col">
+      <div className="relative bg-surface-2 rounded-xl shadow-2xl w-full max-w-7xl max-h-[94vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-          <h2 className="text-lg font-semibold text-navy">Cell Mapper</h2>
+          <h2 className="text-lg font-semibold text-accent">Cell Mapper</h2>
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSaveMode(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-navy border border-border rounded-lg hover:bg-surface transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-accent border border-border rounded-lg hover:bg-surface transition-colors"
             >
               <Save size={14} />
               Save as Template
@@ -125,8 +125,8 @@ export function CellMapperModal({
                   onClick={() => { setActiveSheet(name); setSelectedCell(null); }}
                   className={`px-3 py-1.5 text-xs font-medium rounded-t-md transition-colors ${
                     activeSheet === name
-                      ? 'bg-white text-navy border border-b-0 border-border'
-                      : 'text-text-secondary hover:text-navy hover:bg-white/50'
+                      ? 'bg-surface-2 text-accent border border-b-0 border-border'
+                      : 'text-text-secondary hover:text-accent hover:bg-white/50'
                   }`}
                 >
                   {name}
@@ -203,7 +203,7 @@ export function CellMapperModal({
               /* Tag assignment panel */
               <div className="flex flex-col flex-1 overflow-hidden">
                 <div className="px-4 pt-4 pb-2 shrink-0">
-                  <h3 className="text-sm font-semibold text-navy">
+                  <h3 className="text-sm font-semibold text-accent">
                     Assign Tag to <span className="font-mono text-orange">{activeSheet}!{selectedCell}</span>
                   </h3>
                   <input
@@ -228,7 +228,7 @@ export function CellMapperModal({
                             className={`w-full text-left px-2 py-1.5 text-xs rounded-md mb-0.5 transition-colors ${
                               alreadyUsed
                                 ? 'text-text-secondary/50 bg-transparent cursor-not-allowed line-through'
-                                : 'text-navy hover:bg-blue-50'
+                                : 'text-accent hover:bg-blue-50'
                             }`}
                           >
                             {tag.label}
@@ -243,7 +243,7 @@ export function CellMapperModal({
               /* Mappings summary panel */
               <div className="flex flex-col flex-1 overflow-hidden">
                 <div className="px-4 pt-4 pb-2 shrink-0">
-                  <h3 className="text-sm font-semibold text-navy">
+                  <h3 className="text-sm font-semibold text-accent">
                     Current Mappings ({mappings.length})
                   </h3>
                   <p className="text-xs text-text-secondary mt-1">
@@ -256,9 +256,9 @@ export function CellMapperModal({
                   ) : (
                     <div className="space-y-1">
                       {mappings.map((m, i) => (
-                        <div key={i} className="flex items-center gap-2 bg-white rounded-lg px-3 py-2 border border-border">
+                        <div key={i} className="flex items-center gap-2 bg-surface-2 rounded-lg px-3 py-2 border border-border">
                           <div className="flex-1 min-w-0">
-                            <div className="text-xs font-mono text-navy">{m.sheet}!{m.cell}</div>
+                            <div className="text-xs font-mono text-accent">{m.sheet}!{m.cell}</div>
                             <div className="text-[10px] text-text-secondary truncate">{m.tag}</div>
                           </div>
                           <button
@@ -296,11 +296,11 @@ export function CellMapperModal({
       {saveMode && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center">
           <div className="fixed inset-0 bg-black/30" onClick={() => setSaveMode(false)} />
-          <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md p-6">
-            <h3 className="text-lg font-semibold text-navy mb-4">Save Mapping Template</h3>
+          <div className="relative bg-surface-2 rounded-xl shadow-2xl w-full max-w-md p-6">
+            <h3 className="text-lg font-semibold text-accent mb-4">Save Mapping Template</h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-sm font-medium text-navy mb-1">Template Name *</label>
+                <label className="block text-sm font-medium text-accent mb-1">Template Name *</label>
                 <input
                   type="text"
                   value={templateName}
@@ -310,7 +310,7 @@ export function CellMapperModal({
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-navy mb-1">GC / Consultant Name</label>
+                <label className="block text-sm font-medium text-accent mb-1">GC / Consultant Name</label>
                 <input
                   type="text"
                   value={gcName}

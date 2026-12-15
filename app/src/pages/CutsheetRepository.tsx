@@ -156,7 +156,7 @@ export function CutsheetRepositorySection({ showPageHeader = false }: CutsheetRe
 
       <div className="grid grid-cols-[1fr_420px] gap-5 min-h-[600px]">
         {/* Left: catalog list */}
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-border flex items-center gap-3">
             <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-2 pointer-events-none" />
@@ -204,7 +204,7 @@ export function CutsheetRepositorySection({ showPageHeader = false }: CutsheetRe
                         key={row.id}
                         onClick={() => setSelectedId(row.id)}
                         className={`cursor-pointer border-t border-border-soft transition-colors ${
-                          active ? 'bg-navy/[0.06]' : i % 2 === 1 ? 'bg-surface/30 hover:bg-surface/60' : 'hover:bg-surface/60'
+                          active ? 'bg-accent/[0.06]' : i % 2 === 1 ? 'bg-surface/30 hover:bg-surface/60' : 'hover:bg-surface/60'
                         }`}
                       >
                         <td className="px-4 py-2.5 text-[13px] text-fg-2">{row.manufacturer}</td>
@@ -223,7 +223,7 @@ export function CutsheetRepositorySection({ showPageHeader = false }: CutsheetRe
         </div>
 
         {/* Right: preview pane */}
-        <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
           {!selected ? (
             <div className="flex-1 flex items-center justify-center text-fg-2 text-sm">
               Select a cutsheet to preview.
@@ -232,7 +232,7 @@ export function CutsheetRepositorySection({ showPageHeader = false }: CutsheetRe
             <>
               <div className="px-5 py-4 border-b border-border">
                 <Eyebrow>Cutsheet</Eyebrow>
-                <div className="text-base font-semibold text-navy mt-0.5 truncate">
+                <div className="text-base font-semibold text-accent mt-0.5 truncate">
                   {selected.manufacturer} {selected.model_number}
                 </div>
                 {selected.display_name && (
@@ -256,7 +256,7 @@ export function CutsheetRepositorySection({ showPageHeader = false }: CutsheetRe
                     href={previewUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-navy hover:text-orange font-medium mt-3"
+                    className="inline-flex items-center gap-1 text-xs text-accent hover:text-orange font-medium mt-3"
                   >
                     <ExternalLink size={12} /> Open in new tab
                   </a>

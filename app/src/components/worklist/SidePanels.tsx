@@ -31,7 +31,7 @@ export function ScheduleCard({ briefing }: { briefing: Briefing }) {
           {live.map((e) => (
             <li key={e.id} className="flex gap-3 py-1.5">
               <div className="w-[72px] flex-shrink-0 text-xs font-mono text-fg-2 pt-px">{formatHHMM(e.start)}</div>
-              <div className="min-w-0 border-l-2 border-navy/20 pl-3">
+              <div className="min-w-0 border-l-2 border-accent/20 pl-3">
                 <div className="text-sm font-medium text-fg leading-snug">{e.subject}</div>
                 <div className="text-xs text-fg-3">
                   until {formatHHMM(e.end)}{e.location ? ` · ${e.location}` : ''}{e.isOrganizer ? ' · you organize' : ''}
@@ -46,7 +46,7 @@ export function ScheduleCard({ briefing }: { briefing: Briefing }) {
           <div className="text-[11px] font-semibold text-status-success-fg uppercase tracking-[0.08em] mb-1">Open blocks</div>
           <div className="flex flex-wrap gap-1.5">
             {briefing.openBlocks.map((b) => (
-              <span key={b} className="text-xs font-mono bg-white border border-border rounded px-1.5 py-0.5 text-fg-2">{formatTimeRange(b)}</span>
+              <span key={b} className="text-xs font-mono bg-surface-2 border border-border rounded px-1.5 py-0.5 text-fg-2">{formatTimeRange(b)}</span>
             ))}
           </div>
         </div>
@@ -119,7 +119,7 @@ export function ReadMeCard({ briefing, stateOf, onSet, onLessLike, targetOf, onT
                     <button
                       type="button"
                       onClick={() => setMenuFor(menuOpen ? null : r.id)}
-                      className="p-0.5 rounded text-fg-3 hover:text-navy"
+                      className="p-0.5 rounded text-fg-3 hover:text-accent"
                       title="Who it's for: just you (now), the team, or a project's wiki"
                       aria-label="Share with the team or a project"
                     >
@@ -129,7 +129,7 @@ export function ReadMeCard({ briefing, stateOf, onSet, onLessLike, targetOf, onT
                   <button
                     type="button"
                     onClick={() => onSet(r, logged ? null : 'logged')}
-                    className={`p-0.5 rounded ${logged ? 'text-status-success-fg' : 'text-fg-3 hover:text-navy'}`}
+                    className={`p-0.5 rounded ${logged ? 'text-status-success-fg' : 'text-fg-3 hover:text-accent'}`}
                     title={logged
                       ? 'Logged. Click to undo.'
                       : target.scope === 'personal'
@@ -142,7 +142,7 @@ export function ReadMeCard({ briefing, stateOf, onSet, onLessLike, targetOf, onT
                   <button
                     type="button"
                     onClick={() => onSet(r, 'hidden')}
-                    className="p-0.5 rounded text-fg-3 hover:text-navy"
+                    className="p-0.5 rounded text-fg-3 hover:text-accent"
                     title="Hide (less like this)"
                     aria-label="Hide"
                   >
@@ -151,7 +151,7 @@ export function ReadMeCard({ briefing, stateOf, onSet, onLessLike, targetOf, onT
                 </span>
               )}
               {r.link && (
-                <a href={r.link} target="_blank" rel="noreferrer" className="text-fg-3 hover:text-navy mt-0.5" aria-label="Open source">
+                <a href={r.link} target="_blank" rel="noreferrer" className="text-fg-3 hover:text-accent mt-0.5" aria-label="Open source">
                   <ExternalLink size={13} />
                 </a>
               )}
@@ -169,14 +169,14 @@ export function ReadMeCard({ briefing, stateOf, onSet, onLessLike, targetOf, onT
             {hidden.map((r) => (
               <li key={r.id} className="flex items-start gap-2 px-5 py-1.5 text-xs text-fg-3 border-t border-border-soft">
                 <span className="flex-1 min-w-0 line-clamp-2">{r.text}</span>
-                <button type="button" onClick={() => onSet(r, null)} className="text-navy font-medium hover:underline flex-shrink-0">
+                <button type="button" onClick={() => onSet(r, null)} className="text-accent font-medium hover:underline flex-shrink-0">
                   Undo
                 </button>
                 {onLessLike && (
                   <button
                     type="button"
                     onClick={() => onLessLike(r)}
-                    className="text-navy font-medium hover:underline flex-shrink-0"
+                    className="text-accent font-medium hover:underline flex-shrink-0"
                     title="Make a rule so the run puts less like this in the Read me"
                   >
                     Less like this
@@ -233,7 +233,7 @@ export function NoteCard({ onAdd, inboxCount, target, onTarget, onPickProject, p
             onClick={() => setMenu((m) => !m)}
             className={[
               'text-[11px] px-1.5 py-0.5 rounded border max-w-[150px] truncate flex-shrink-0',
-              t.scope === 'personal' ? 'border-border text-fg-3 hover:text-fg' : 'border-navy/30 text-navy font-semibold bg-navy/[0.04]',
+              t.scope === 'personal' ? 'border-border text-fg-3 hover:text-fg' : 'border-accent/30 text-accent font-semibold bg-accent/[0.04]',
             ].join(' ')}
             title="Who this note is for"
           >
@@ -271,7 +271,7 @@ export function SetAsideCard({ briefing }: { briefing: Briefing }) {
     <Card flush>
       <details className="group">
         <summary className="flex items-center justify-between px-5 py-3 cursor-pointer list-none">
-          <span className="text-sm font-semibold text-navy">Set aside</span>
+          <span className="text-sm font-semibold text-accent">Set aside</span>
           <span className="text-xs text-fg-3">{total} items · tap to check Claude's work</span>
         </summary>
         <div className="border-t border-border-soft px-5 py-3 space-y-1">
@@ -331,7 +331,7 @@ export function WorkTypeCard({ accuracy, unchecked }: { accuracy: WorkTypeAccura
     <Card title="Work types" eyebrow="Phase 3 gate" flush>
       <div className="px-5 py-3">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-2xl font-bold text-navy tabular-nums">{pct === null ? '–' : `${Math.round(pct * 100)}%`}</span>
+          <span className="text-2xl font-bold text-accent tabular-nums">{pct === null ? '–' : `${Math.round(pct * 100)}%`}</span>
           <span className="text-xs text-fg-3">
             {checked === 0 ? 'no checks yet' : `${agreed} of ${checked} tags right · last ${accuracy?.days ?? 30} days`}
           </span>

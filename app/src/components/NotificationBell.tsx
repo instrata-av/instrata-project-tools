@@ -103,9 +103,9 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="fixed bottom-20 left-64 w-80 max-h-[480px] bg-white border border-border rounded-xl shadow-2xl z-50 flex flex-col">
+        <div className="fixed bottom-20 left-64 w-80 max-h-[480px] bg-surface-2 border border-border rounded-xl shadow-2xl z-50 flex flex-col">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
-            <span className="text-sm font-semibold text-navy">Notifications</span>
+            <span className="text-sm font-semibold text-accent">Notifications</span>
             <button
               onClick={() => setOpen(false)}
               className="p-1 rounded-md text-text-secondary hover:bg-surface transition-colors"

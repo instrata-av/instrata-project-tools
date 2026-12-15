@@ -100,7 +100,7 @@ export function TeamMembersSection() {
     <button
       key={value}
       onClick={() => setFilter(value)}
-      className={`px-2.5 py-1 rounded-full text-xs font-medium border ${filter === value ? 'bg-navy text-white border-navy' : 'bg-white text-text-secondary border-border hover:border-navy/40'}`}
+      className={`px-2.5 py-1 rounded-full text-xs font-medium border ${filter === value ? 'bg-navy text-white border-accent' : 'bg-surface-2 text-text-secondary border-border hover:border-accent/40'}`}
     >
       {label} <span className="opacity-70">{counts[value]}</span>
     </button>
@@ -147,8 +147,8 @@ export function TeamMembersSection() {
         return (
           <div key={profile.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border bg-surface/30">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 shrink-0 rounded-full bg-navy/10 flex items-center justify-center">
-                {profile.role === 'admin' ? <ShieldCheck size={16} className="text-navy" /> : <Shield size={16} className="text-text-secondary" />}
+              <div className="w-9 h-9 shrink-0 rounded-full bg-accent/10 flex items-center justify-center">
+                {profile.role === 'admin' ? <ShieldCheck size={16} className="text-accent" /> : <Shield size={16} className="text-text-secondary" />}
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-medium text-text-primary truncate">{profile.full_name || profile.email}</div>
@@ -159,7 +159,7 @@ export function TeamMembersSection() {
               {acc && <LoginBadge acc={acc} />}
               {accounts && !isMe && (
                 <button
-                  className="flex items-center gap-1 text-xs font-medium text-navy hover:text-navy-light"
+                  className="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent/80"
                   onClick={() => setPwFor(profile)}
                   title="Set a temporary password"
                 >
@@ -170,7 +170,7 @@ export function TeamMembersSection() {
                 value={profile.role}
                 onChange={(e) => handleRoleChange(profile.id, e.target.value)}
                 disabled={updating === profile.id}
-                className="text-sm border border-border rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy disabled:opacity-50"
+                className="text-sm border border-border rounded-lg px-2 py-1.5 bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent disabled:opacity-50"
               >
                 <option value="admin">Admin</option>
                 <option value="member">Member</option>

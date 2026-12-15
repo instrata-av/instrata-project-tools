@@ -16,7 +16,7 @@ export function Badge({ tone, children }: { tone: 'green' | 'amber' | 'navy' | '
   const tones = {
     green: 'bg-green-50 text-green-700 border-green-200',
     amber: 'bg-amber-50 text-amber-700 border-amber-200',
-    navy: 'bg-navy/10 text-navy border-navy/20',
+    navy: 'bg-accent/10 text-accent border-accent/20',
     gray: 'bg-gray-50 text-text-secondary border-border',
     red: 'bg-red-50 text-red-700 border-red-200',
   };
@@ -30,7 +30,7 @@ export function RunHistory({ runs, threshold, emptyText = 'No runs yet. Use Test
   runs: VendorSyncRun[] | null; threshold: number; emptyText?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (!runs) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!runs) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (runs.length === 0) return <p className="text-sm text-text-secondary">{emptyText}</p>;
   return (
     <div className="overflow-x-auto">
@@ -130,7 +130,7 @@ export function RunChanges({ run, threshold }: { run: VendorSyncRun; threshold: 
   }, [changes, search]);
 
   if (error) return <p className="text-xs text-red-700">{error}</p>;
-  if (!changes) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!changes) return <Loader2 size={16} className="animate-spin text-accent" />;
   const empty = changes.length === 0 && filter === 'all';
   if (empty) return <p className="text-xs text-text-secondary">No price changes in this run.</p>;
 
@@ -139,14 +139,14 @@ export function RunChanges({ run, threshold }: { run: VendorSyncRun; threshold: 
       <div className="flex items-center gap-2 flex-wrap mb-2">
         {((run.trigger === 'upload' ? ['all', 'up', 'down', 'flip', 'held', 'linked'] : ['all', 'up', 'down', 'flip', 'held']) as ChangeFilter[]).map((f) => (
           <button key={f} onClick={() => setFilter(f)}
-            className={`text-xs rounded-full px-2.5 py-1 border ${filter === f ? 'bg-navy text-white border-navy' : 'bg-white border-border text-text-secondary'}`}>
+            className={`text-xs rounded-full px-2.5 py-1 border ${filter === f ? 'bg-navy text-white border-accent' : 'bg-surface-2 border-border text-text-secondary'}`}>
             {{ all: 'All', up: 'Increases', down: 'Decreases', flip: 'Preferred vendor changed', held: run.mode === 'dry_run' ? 'Would hold' : `Over ±${threshold}%`, linked: 'Newly linked' }[f]}
           </button>
         ))}
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search manufacturer / model" className="input text-xs py-1 w-56" />
         <span className="text-xs text-text-secondary">{shown.length.toLocaleString()} of {changes.length.toLocaleString()}{changes.length === 1000 ? ' (first 1,000)' : ''}</span>
         <button onClick={() => exportCsv(`vendor-price-changes-${run.id.slice(0, 8)}.csv`, shown)}
-          className="ml-auto text-xs flex items-center gap-1 text-navy hover:underline">
+          className="ml-auto text-xs flex items-center gap-1 text-accent hover:underline">
           <Download size={12} /> CSV
         </button>
       </div>
@@ -162,7 +162,7 @@ export function ChangeTable({ changes, selected, onToggle, threshold }: {
   threshold?: number;
 }) {
   return (
-    <div className="overflow-x-auto bg-white border border-border rounded-lg">
+    <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg">
       <table className="w-full text-xs">
         <thead className="bg-gray-50"><tr>
           {onToggle && <th className={th} />}
@@ -239,7 +239,7 @@ export function HeldChanges({ connectionId, threshold, onDecided }: { connection
     }
   };
 
-  if (!changes) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!changes) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (changes.length === 0) return <p className="text-sm text-text-secondary">Nothing held. Changes over ±{threshold}% show up here for approval.</p>;
 
   const allSelected = selected.size === changes.length;
@@ -256,7 +256,7 @@ export function HeldChanges({ connectionId, threshold, onDecided }: { connection
         <button onClick={() => decide(false)} disabled={busy || selected.size === 0} className="btn-secondary text-xs py-1 disabled:opacity-50">
           Reject {selected.size || ''}
         </button>
-        {busy && <Loader2 size={14} className="animate-spin text-navy" />}
+        {busy && <Loader2 size={14} className="animate-spin text-accent" />}
         {note && <span className="text-xs text-text-secondary">{note}</span>}
       </div>
       <ChangeTable
@@ -334,7 +334,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
   };
 
   if (error) return <p className="text-xs text-red-700">{error}</p>;
-  if (!rows) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!rows) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (rows.length === 0) return <div className="space-y-2">{intro}<p className="text-sm text-text-secondary">Nothing here.</p>{note && <p className="text-xs text-green-700">{note}</p>}</div>;
 
   const productIds = (ids: Set<string>) => rows.filter((r) => ids.has(r.id)).map((r) => r.product_id);
@@ -364,7 +364,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
               {a === 'remove_vendor_price' ? `Remove ${vendorName} price` : ACTION_TEXT[a].button} {selected.size || ''}
             </button>
           ))}
-          {busy === 'bulk' && <Loader2 size={14} className="animate-spin text-navy" />}
+          {busy === 'bulk' && <Loader2 size={14} className="animate-spin text-accent" />}
           {note && <span className="text-xs text-green-700">{note}</span>}
         </div>
       )}
@@ -381,7 +381,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
         </div>
       )}
 
-      <div className="overflow-x-auto bg-white border border-border rounded-lg">
+      <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg">
         <table className="w-full text-xs">
           <thead className="bg-gray-50"><tr>
             {withActions && <th className={th} />}
@@ -410,7 +410,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
                           <button
                             disabled={!!busy || !cand.sku || !isAdmin}
                             onClick={() => run(r.id, () => setManualSku(r.id, cand))}
-                            className="text-[11px] font-semibold text-navy border border-navy/30 rounded px-1.5 py-0.5 hover:bg-navy/5 disabled:opacity-50"
+                            className="text-[11px] font-semibold text-accent border border-accent/30 rounded px-1.5 py-0.5 hover:bg-accent/5 disabled:opacity-50"
                           >
                             Use {cand.sku}
                           </button>
@@ -432,7 +432,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
                       {withActions && (
                         <>
                           {!r.product?.discontinued && (
-                            <button onClick={() => setConfirm({ action: 'discontinue', ids: [r.product_id] })} className="text-[11px] text-navy hover:underline">
+                            <button onClick={() => setConfirm({ action: 'discontinue', ids: [r.product_id] })} className="text-[11px] text-accent hover:underline">
                               Mark discontinued
                             </button>
                           )}
@@ -447,7 +447,7 @@ export function MapList({ connectionId, vendorName, statuses, onChanged, isAdmin
                         </>
                       )}
                       {r.status === 'ignored' ? (
-                        <button onClick={() => run(r.id, () => setIgnored(r.id, false))} className="text-[11px] text-navy hover:underline">Check again</button>
+                        <button onClick={() => run(r.id, () => setIgnored(r.id, false))} className="text-[11px] text-accent hover:underline">Check again</button>
                       ) : r.status === 'ambiguous' || r.status === 'not_found' ? (
                         <button onClick={() => run(r.id, () => setIgnored(r.id, true))} className="text-[11px] text-text-secondary hover:underline"
                           title="Stop checking this product against this vendor">Ignore</button>
@@ -497,7 +497,7 @@ export function CatalogChanges({ connectionId, onChanged }: { connectionId: stri
   };
 
   if (error) return <p className="text-xs text-red-700">{error}</p>;
-  if (!actions) return <Loader2 size={16} className="animate-spin text-navy" />;
+  if (!actions) return <Loader2 size={16} className="animate-spin text-accent" />;
   if (actions.length === 0) {
     return <p className="text-sm text-text-secondary">No catalog changes yet. Products added, discontinued or removed from these screens show up here, with Undo.</p>;
   }
@@ -509,7 +509,7 @@ export function CatalogChanges({ connectionId, onChanged }: { connectionId: stri
       <div className="flex items-center gap-2 flex-wrap">
         {(['all', ...kinds] as (CatalogAction['action'] | 'all')[]).map((k) => (
           <button key={k} onClick={() => setKind(k)}
-            className={`text-xs rounded-full px-2.5 py-1 border ${kind === k ? 'bg-navy text-white border-navy' : 'bg-white border-border text-text-secondary'}`}>
+            className={`text-xs rounded-full px-2.5 py-1 border ${kind === k ? 'bg-navy text-white border-accent' : 'bg-surface-2 border-border text-text-secondary'}`}>
             {k === 'all' ? 'All' : CATALOG_ACTION_LABELS[k]} ({(k === 'all' ? actions : actions.filter((a) => a.action === k)).length})
           </button>
         ))}
@@ -520,10 +520,10 @@ export function CatalogChanges({ connectionId, onChanged }: { connectionId: stri
         <button onClick={() => undo([...selected])} disabled={busy || selected.size === 0} className="btn-secondary text-xs py-1 disabled:opacity-50">
           Undo {selected.size || ''}
         </button>
-        {busy && <Loader2 size={14} className="animate-spin text-navy" />}
+        {busy && <Loader2 size={14} className="animate-spin text-accent" />}
         {note && <span className="text-xs text-text-secondary">{note}</span>}
       </div>
-      <div className="overflow-x-auto bg-white border border-border rounded-lg">
+      <div className="overflow-x-auto bg-surface-2 border border-border rounded-lg">
         <table className="w-full text-xs">
           <thead className="bg-gray-50"><tr>
             <th className={th} /><th className={th}>When</th><th className={th}>Change</th><th className={th}>Product</th><th className={th}>Brand</th><th className={th} />
@@ -540,7 +540,7 @@ export function CatalogChanges({ connectionId, onChanged }: { connectionId: stri
                 <td className={`${td} font-medium text-text-primary`}>{a.manufacturer} {a.model_number}</td>
                 <td className={td}>{a.brand ?? '—'}</td>
                 <td className={`${td} text-right`}>
-                  <button onClick={() => undo([a.id])} disabled={busy} className="text-[11px] text-navy hover:underline disabled:opacity-50">
+                  <button onClick={() => undo([a.id])} disabled={busy} className="text-[11px] text-accent hover:underline disabled:opacity-50">
                     {a.action === 'remove' ? 'Restore' : 'Undo'}
                   </button>
                 </td>

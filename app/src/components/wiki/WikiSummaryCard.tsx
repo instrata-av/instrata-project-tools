@@ -36,11 +36,11 @@ export function WikiSummaryCard({ projectId }: { projectId: string }) {
   const escalated = rooms?.filter((r) => r.status === 'escalated').length ?? 0;
 
   return (
-    <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+    <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
         <div>
           <Eyebrow>Knowledge base</Eyebrow>
-          <h2 className="text-base font-semibold text-navy m-0 mt-0.5">Project Wiki</h2>
+          <h2 className="text-base font-semibold text-accent m-0 mt-0.5">Project Wiki</h2>
         </div>
         {wiki && <WikiStatusChip status={wiki.status} />}
       </div>

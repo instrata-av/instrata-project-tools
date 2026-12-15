@@ -34,13 +34,13 @@ export const CATEGORIES: { value: ScheduleCategory; label: string }[] = [
 ];
 
 export const STATUSES: { value: ScheduleStatus; label: string; bg: string; fg: string; bar: string }[] = [
-  { value: 'not_started',     label: 'Not started',       bg: '#F3F4F6', fg: '#4B5563', bar: '#9CA3AF' },
-  { value: 'in_progress',     label: 'In progress',       bg: '#DBEAFE', fg: '#1D4ED8', bar: '#3B82F6' },
-  { value: 'internal_review', label: 'Internal review',   bg: '#EDE9FE', fg: '#6D28D9', bar: '#8B5CF6' },
-  { value: 'issued',          label: 'Issued',            bg: '#E0F2FE', fg: '#0369A1', bar: '#0EA5E9' },
-  { value: 'revise_resubmit', label: 'Revise & resubmit', bg: '#FFEDD5', fg: '#C2410C', bar: '#F68D2E' },
-  { value: 'approved',        label: 'Approved',          bg: '#DCFCE7', fg: '#15803D', bar: '#22C55E' },
-  { value: 'complete',        label: 'Complete',          bg: '#DCFCE7', fg: '#15803D', bar: '#22C55E' },
+  { value: 'not_started',     label: 'Not started',       bg: 'var(--color-status-neutral-bg)', fg: 'var(--color-status-neutral-fg)', bar: 'var(--color-gray-400, #9CA3AF)' },
+  { value: 'in_progress',     label: 'In progress',       bg: 'var(--color-status-info-bg)', fg: 'var(--color-status-info-fg)', bar: '#3B82F6' },
+  { value: 'internal_review', label: 'Internal review',   bg: 'var(--color-violet-100, #EDE9FE)', fg: 'var(--color-violet-700, #6D28D9)', bar: '#8B5CF6' },
+  { value: 'issued',          label: 'Issued',            bg: 'var(--color-sky-100, #E0F2FE)', fg: 'var(--color-sky-700, #0369A1)', bar: '#0EA5E9' },
+  { value: 'revise_resubmit', label: 'Revise & resubmit', bg: 'var(--color-orange-100, #FFEDD5)', fg: 'var(--color-orange-700, #C2410C)', bar: 'var(--color-orange)' },
+  { value: 'approved',        label: 'Approved',          bg: 'var(--color-status-success-bg)', fg: 'var(--color-status-success-fg)', bar: '#22C55E' },
+  { value: 'complete',        label: 'Complete',          bg: 'var(--color-status-success-bg)', fg: 'var(--color-status-success-fg)', bar: '#22C55E' },
 ];
 
 /** The statuses that make sense for each kind. A deliverable goes through review;

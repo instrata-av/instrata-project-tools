@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, FolderOpen, FileText, MessageSquareWarning,
   ClipboardCheck, BookOpen, Settings, LogOut, Scale,
-  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar,
+  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,6 +13,7 @@ import { BugReportModal } from './BugReportModal';
 import { NotificationBell } from './NotificationBell';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { FEATURES } from '../config/featureFlags';
+import { useTheme } from '../lib/theme';
 import instrataLogo from '../assets/instrata-logo-white.png';
 
 // Cutsheet count is rendered as a badge on Dashboard for admins only — the
@@ -53,10 +54,11 @@ export function Layout() {
   const docNavigate = useDocNav((s) => s.navigate);
   const onDocPage = pathname === '/documentation';
   const [showBugModal, setShowBugModal] = useState(false);
+  const theme = useTheme();
 
   return (
     <div className="flex h-full">
-      <aside className="w-64 min-w-[256px] bg-navy flex flex-col h-full">
+      <aside className="w-64 min-w-[256px] bg-sidebar flex flex-col h-full">
         {/* Wordmark */}
         <div className="px-5 py-4 border-b border-white/10">
           <img src={instrataLogo} alt="Instrata" className="h-6 w-auto object-contain object-left" />
@@ -211,6 +213,13 @@ export function Layout() {
             <Bug size={15} />
             <span>Report a Bug</span>
           </button>
+          <button
+            onClick={() => theme.setPreference(theme.dark ? 'light' : 'dark')}
+            className="flex items-center gap-3 w-full py-2 px-2.5 rounded-lg text-[13px] font-medium text-white/40 hover:text-white/70 hover:bg-white/5 transition-colors"
+          >
+            {theme.dark ? <Sun size={15} /> : <Moon size={15} />}
+            <span>{theme.dark ? 'Light mode' : 'Dark mode'}</span>
+          </button>
         </div>
 
         {/* User */}
@@ -358,7 +367,7 @@ function PhaseGroup({ label, accent, children }: { label: string; accent: string
   // Rail color matches the eyebrow accent at low opacity. Pre-Sales uses
   // light blue; Post-Sales uses orange (var); Operations uses green.
   const railColor =
-    accent.startsWith('var') ? 'rgba(246,141,46,0.28)'
+    accent.startsWith('var') ? 'color-mix(in srgb, var(--color-orange) 28%, transparent)'
     : accent === '#22C55E'   ? 'rgba(34,197,94,0.28)'
     :                          'rgba(111,182,255,0.25)';
   return (

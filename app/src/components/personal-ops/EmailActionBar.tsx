@@ -51,7 +51,7 @@ export function EmailActionBar({ messageId, currentStatus, onFlag, onDefer, onDi
               Defer
             </button>
             {showDefer && (
-              <div className="absolute bottom-full left-0 mb-1 bg-white border border-border rounded-lg shadow-lg py-1 z-10 min-w-[140px]">
+              <div className="absolute bottom-full left-0 mb-1 bg-surface-2 border border-border rounded-lg shadow-lg py-1 z-10 min-w-[140px]">
                 {deferOptions.map((opt) => (
                   <button
                     key={opt.key}
