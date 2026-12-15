@@ -49,4 +49,5 @@ export const PENDING_REASON: Record<string, string> = {
   not_validated: 'Not validated by the engineer yet',
   sheets_not_done: 'Not on the drawings, and sheets are still in progress',
   discontinued: 'Discontinued: replace it or add a keep note',
+  not_placed: 'Misc group not placed in a typical or room yet',
 };

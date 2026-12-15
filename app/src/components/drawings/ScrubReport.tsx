@@ -47,7 +47,8 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
   const item = (l: ScrubLine) => (
     <div className="min-w-0">
       <div className={`font-semibold text-[13px] ${l.discontinued ? 'text-status-danger-fg' : 'text-fg'}`}>
-        {l.manufacturer} {l.model}{l.discontinued && <span className="ml-1.5 text-[10px] uppercase font-bold">discontinued</span>}{tag(l)}
+        {l.manufacturer} {l.model}{l.discontinued && <span className="ml-1.5 text-[10px] uppercase font-bold">discontinued</span>}
+        {l.isOfe && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-status-neutral-bg text-status-neutral-fg" title="Owner furnished">OFE</span>}{tag(l)}
       </div>
       {l.description && <div className="text-xs text-fg-2 truncate">{l.description}</div>}
     </div>
@@ -57,6 +58,9 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
       {l.replaces && <div>Replaces <strong>{l.replaces.manufacturer} {l.replaces.model}</strong>{l.replaces.reason ? ` (${l.replaces.reason.replace('_', ' ')})` : ''}</div>}
       {l.replacedBy?.length ? <div>Replaced by <strong>{l.replacedBy.map((r) => `${r.manufacturer} ${r.model}`).join(', ')}</strong></div> : null}
       {l.ofeMismatch && <div>{l.ofeMismatch}</div>}
+      {l.misc && <div>Misc allocation for {l.misc.location}: <strong className={l.misc.itemized > l.misc.allocated + 0.005 ? 'text-status-danger-fg' : ''}>
+        ${l.misc.itemized.toFixed(2)}</strong> itemized of ${l.misc.allocated.toFixed(2)}
+        {l.misc.items.length > 0 && <> ({l.misc.items.map((i) => `${i.manufacturer} ${i.model} ×${fmtQty(i.qty)}`).join(', ')})</>}</div>}
       {l.engineerNote && <div className="text-fg">“{l.engineerNote}”</div>}
     </div>
   );
@@ -219,14 +223,22 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
           ))}
         </Section>
 
+        {result.laborSummary && result.laborSummary.lines > 0 && (
+          <p className="text-xs text-fg-3 m-0">Labor is never drawn: {result.laborSummary.lines} labor lines ({fmtQty(result.laborSummary.hours)} hours) are left out.</p>
+        )}
+        {result.unplaced && result.unplaced.length > 0 && (
+          <p className="text-xs text-status-warn-fg m-0">Not fully placed yet: {result.unplaced.map((u) => `${u.tag ?? 'Misc'} ${fmtQty(u.placed)} of ${fmtQty(u.target)}`).join(', ')}.</p>
+        )}
         {kept.length > 0 && (
-          <Section title="Not drawn, kept" sub="Excluded from the comparison" count={kept.length}>
+          <Section title="Excluded from the comparison" sub="S&H, Technical Services, kept lines" count={kept.length}>
             <table className="w-full text-sm"><tbody>
               {kept.map((l) => (
                 <tr key={l.lineKey} className="border-b border-border-soft">
                   <td className="px-3 py-1.5">{item(l)}</td>
                   <td className="px-3 py-1.5 w-24 text-right tabular-nums">{fmtQty(l.dtoolsQty)}</td>
-                  <td className="px-3 py-1.5 w-96 text-xs text-fg-2">{l.engineerNote || '—'}</td>
+                  <td className="px-3 py-1.5 w-96 text-xs text-fg-2">
+                    {l.excluded === 'shipping' ? 'S&H' : l.excluded === 'services' ? 'Technical Services' : 'Kept, not drawn'}{l.engineerNote ? ` · ${l.engineerNote}` : ''}
+                  </td>
                 </tr>
               ))}
             </tbody></table>

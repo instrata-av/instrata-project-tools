@@ -7,10 +7,11 @@ import { Plus, ClipboardPaste, Trash2, Sprout, Layers } from 'lucide-react';
 import { useStore } from '../../store';
 import { supabase } from '../../lib/supabase';
 import {
-  dropHeader, formatSheetRef, natSort, parseSheetRef, roomsByTypical,
+  dropHeader, formatSheetRef, natSort, parseDtoolsLocation, parseSheetRef, roomsByTypical, typicalCode,
   type Room, type RoomSheet, type RoomSheetRole, type Typical,
 } from '../../lib/drawings';
 import { useDrawings } from './useDrawingSet';
+import { previewScrub } from '../../lib/drawingScrub';
 import { PasteModal, SectionHeader, SelectCell, TextCell } from './cells';
 
 const REF_ROLES: { role: RoomSheetRole; label: string }[] = [
@@ -92,14 +93,38 @@ export function RoomsTypicalsTab() {
     } finally { setBusy(false); }
   });
 
-  const seedFromDtools = () => run(async () => {
-    const taken = new Set(data.rooms.map((r) => (r.dtoolsLocation ?? '').toUpperCase()));
-    let order = nextRoomOrder();
-    const rows = dtoolsLocations.filter((l) => !taken.has(l.toUpperCase())).map((l) => ({
-      setId: set.id, roomName: l.split('>').at(-1)?.trim() || l, dtoolsLocation: l, sortOrder: (order += 10),
-    }));
-    if (rows.length === 0) { setError('No new D-Tools locations to add. Sync the BoM from D-Tools on the project overview first.'); return; }
-    await insert<Room>('dw_rooms', rows);
+  /**
+   * One typical per live D-Tools location: "Final Pack\\Medium Meeting Room (Typical of 5)"
+   * → building Final Pack, name Medium Meeting Room, count 5, code FP-MMR. Locations
+   * already mapped to a typical are skipped. No placeholder rooms are created.
+   */
+  const typicalsFromDtools = () => run(async () => {
+    setBusy(true);
+    try {
+      // Only locations that hold product lines: D-Tools parent folders ("Final Pack")
+      // and labor-only locations ("Labor and Services") don't become typicals.
+      let locs: string[] = [];
+      try {
+        const r = await previewScrub(projectId, set.id);
+        const withProducts = new Set<string>();
+        for (const l of r.lines) if (l.category !== 'not_drawn_keep') for (const x of l.dtoolsLocations) withProducts.add(x);
+        for (const a of r.miscAllocations ?? []) withProducts.add(a.location);
+        locs = (r.dtoolsLocations ?? []).filter((l) => withProducts.has(l));
+      } catch { locs = dtoolsLocations; }                  // offline fallback: the synced BoM's locations
+      if (locs.length === 0) { setError('D-Tools returned no locations for this project.'); return; }
+      const mapped = new Set(data.typicals.map((t) => (t.dtoolsLocation ?? '').trim().toUpperCase()).filter(Boolean));
+      const taken = new Set(data.typicals.map((t) => t.code.toUpperCase()));
+      let order = (typicals.at(-1)?.sortOrder ?? 0) + 10;
+      const rows = locs.filter((l) => !mapped.has(l.trim().toUpperCase())).map((l) => {
+        const p = parseDtoolsLocation(l);
+        return {
+          setId: set.id, code: typicalCode(p.building, p.name, taken), name: p.name, building: p.building,
+          roomCount: p.count ?? 1, isSingle: (p.count ?? 1) === 1, dtoolsLocation: l.trim(), sortOrder: (order += 10),
+        };
+      });
+      if (rows.length === 0) { setError('Every D-Tools location already has a typical.'); return; }
+      await insert<Typical>('dw_typicals', rows);
+    } finally { setBusy(false); }
   });
 
   /** Typical of 1: every room without a typical gets its own single typical. */
@@ -168,23 +193,40 @@ export function RoomsTypicalsTab() {
       {/* Typicals */}
       <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
         <SectionHeader title="Typicals" count={typicals.length}
-          actions={!ro && <button className="btn-secondary text-xs py-1.5 px-3" onClick={addTypical}><Plus size={12} /> Typical</button>}>
+          actions={!ro && <>
+            <button className="btn-secondary text-xs py-1.5 px-3" onClick={typicalsFromDtools} disabled={busy}
+              title="One typical per D-Tools location, with its Typical of N count"><Sprout size={12} /> Typicals from D-Tools</button>
+            <button className="btn-secondary text-xs py-1.5 px-3" onClick={addTypical}><Plus size={12} /> Typical</button>
+          </>}>
           <span className="text-xs text-fg-3">Define a system once, place it in many rooms. Room-by-room projects: one typical per room.</span>
         </SectionHeader>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[1000px]">
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wide text-fg-3 border-b border-border">
-              <th className="px-3 py-2 w-28">Code</th><th className="px-3 py-2">Name</th><th className="px-3 py-2 w-20 text-right">Rooms</th>
-              <th className="px-3 py-2 w-24 text-center">Typical of 1</th><th className="px-3 py-2">Notes</th><th className="w-8" />
+              <th className="px-3 py-2 w-32">Code</th><th className="px-3 py-2 w-32">Building</th><th className="px-3 py-2">Name</th>
+              <th className="px-3 py-2 w-28 text-right" title="D-Tools &quot;Typical of N&quot;. Blank = the rooms assigned below.">Count</th>
+              <th className="px-3 py-2 w-24 text-center">Typical of 1</th><th className="px-3 py-2 w-72">D-Tools location</th><th className="px-3 py-2">Notes</th><th className="w-8" />
             </tr>
           </thead>
           <tbody>
             {typicals.map((t) => (
               <tr key={t.id} className="border-b border-border-soft">
                 <td className="px-2 py-0.5"><TextCell value={t.code} readOnly={ro} className="font-semibold" onCommit={(v) => v.trim() && update<Typical>('dw_typicals', t.id, { code: v.trim() })} /></td>
+                <td className="px-2 py-0.5"><TextCell value={t.building} readOnly={ro} onCommit={(v) => update<Typical>('dw_typicals', t.id, { building: v || null })} /></td>
                 <td className="px-2 py-0.5"><TextCell value={t.name} readOnly={ro} placeholder="Medium Meeting Room w/ Wall Box" onCommit={(v) => update<Typical>('dw_typicals', t.id, { name: v })} /></td>
-                <td className="px-3 py-0.5 text-right tabular-nums">{byTypical.get(t.id)?.length ?? 0}</td>
+                <td className="px-2 py-0.5">
+                  <div className="flex items-center justify-end gap-1">
+                    <div className="w-14"><TextCell value={t.roomCount === null ? '' : String(t.roomCount)} readOnly={ro} align="right" placeholder="rooms"
+                      onCommit={(v) => { const n = parseInt(v, 10); update<Typical>('dw_typicals', t.id, { roomCount: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
+                    {(byTypical.get(t.id)?.length ?? 0) > 0 && t.roomCount !== (byTypical.get(t.id)?.length ?? 0) && (
+                      <span className="text-[10px] text-fg-3 whitespace-nowrap" title="Rooms listed in the room schedule">{byTypical.get(t.id)!.length} listed</span>
+                    )}
+                    {t.roomCount === null && <span className="text-[10px] text-fg-3">= {byTypical.get(t.id)?.length ?? 0}</span>}
+                  </div>
+                </td>
                 <td className="px-3 py-0.5 text-center"><input type="checkbox" checked={t.isSingle} disabled={ro} onChange={(e) => update<Typical>('dw_typicals', t.id, { isSingle: e.target.checked })} /></td>
+                <td className="px-2 py-0.5"><TextCell value={t.dtoolsLocation} readOnly={ro} placeholder="Building\\Room (Typical of N)" onCommit={(v) => update<Typical>('dw_typicals', t.id, { dtoolsLocation: v.trim() || null })} /></td>
                 <td className="px-2 py-0.5"><TextCell value={t.notes} readOnly={ro} onCommit={(v) => update<Typical>('dw_typicals', t.id, { notes: v || null })} /></td>
                 <td className="pr-2">{!ro && <button className="text-fg-3 hover:text-status-danger-fg" title="Delete typical"
                   onClick={() => window.confirm(`Delete typical ${t.code}? Its placements are deleted and its rooms lose the typical.`) && remove('dw_typicals', t.id)}><Trash2 size={14} /></button>}</td>
@@ -192,7 +234,8 @@ export function RoomsTypicalsTab() {
             ))}
           </tbody>
         </table>
-        {typicals.length === 0 && <p className="text-sm text-fg-3 px-4 py-3 m-0">No typicals yet.</p>}
+        </div>
+        {typicals.length === 0 && <p className="text-sm text-fg-3 px-4 py-3 m-0">No typicals yet. <strong>Typicals from D-Tools</strong> makes one per D-Tools location with its count.</p>}
       </div>
 
       {/* Room schedule */}
@@ -201,7 +244,6 @@ export function RoomsTypicalsTab() {
           actions={!ro && <>
             <button className="btn-secondary text-xs py-1.5 px-3" onClick={() => setPasteOpen(true)}><ClipboardPaste size={12} /> Paste room schedule</button>
             <button className="btn-secondary text-xs py-1.5 px-3" onClick={seedFromWiki} disabled={busy} title="Add the project wiki's rooms"><Sprout size={12} /> From wiki</button>
-            <button className="btn-secondary text-xs py-1.5 px-3" onClick={seedFromDtools} disabled={busy} title="Add one room per synced D-Tools location"><Sprout size={12} /> From D-Tools</button>
             <button className="btn-secondary text-xs py-1.5 px-3" onClick={typicalOfOne} disabled={busy || !rooms.some((r) => !r.typicalId)} title="Give every room without a typical its own typical (room-by-room projects)"><Layers size={12} /> Typical of 1</button>
             <button className="btn-secondary text-xs py-1.5 px-3" onClick={addRoom}><Plus size={12} /> Room</button>
           </>} />

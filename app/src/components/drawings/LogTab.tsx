@@ -10,7 +10,7 @@ import {
 import { previewScrub, type ScrubResult } from '../../lib/drawingScrub';
 import { useDrawings } from './useDrawingSet';
 import { LogGrid } from './LogGrid';
-import { BomLinesPanel } from './BomLinesPanel';
+import { BomLinesModal } from './BomLinesModal';
 import { LOG_COLUMNS, pasteColumns } from './logColumns';
 import { ENGINEER_CODES, SCRUB_CODES } from './scrubCodes';
 import { PasteModal } from './cells';
@@ -59,7 +59,11 @@ export function LogTab() {
       .finally(() => setPreviewLoading(false));
   }, [projectId, set.id]);
   useEffect(() => { if (panelOpen) refreshPreview(); }, [panelOpen, refreshPreview]);
-  const notDrawnCount = preview?.lines.filter((l) => l.dtoolsQty > 0 && l.drawingQty === 0 && l.category !== 'not_drawn_keep' && l.side !== 'remove' && l.code !== 'OFE' && l.code !== 'BBO').length;
+  const notDrawnCount = preview?.lines.filter((l) => l.dtoolsQty > 0 && l.drawingQty === 0 && l.category !== 'not_drawn_keep' && l.side !== 'remove' && !l.misc && l.code !== 'BBO').length;
+
+  // ── Pages of references (#1): the grid's horizontal scrollbar stays on screen ──
+  const [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(0);
 
   const sheets = useMemo(() => [...data.sheets].sort((a, b) => a.sortOrder - b.sortOrder || natSort(a.number, b.number)), [data.sheets]);
   const selectedSheet = sheets.find((s) => s.id === sheetId) ?? null;
@@ -157,6 +161,23 @@ export function LogTab() {
   const typicals = [...data.typicals].sort((a, b) => natSort(a.code, b.code));
   const rooms = [...data.rooms].sort((a, b) => natSort(a.roomNumber ?? a.roomName, b.roomNumber ?? b.roomName));
   const filtersOn = !!(sheetId || typicalId || roomId || code || notValidated || q);
+  const pages = pageSize > 0 ? Math.max(1, Math.ceil(refs.length / pageSize)) : 1;
+  const pageNow = Math.min(page, pages - 1);
+  const pageRefs = pageSize > 0 ? refs.slice(pageNow * pageSize, (pageNow + 1) * pageSize) : refs;
+  const pager = refs.length > 0 && (
+    <div className="flex items-center gap-2 text-xs text-fg-2">
+      <span>References {pageSize > 0 ? `${pageNow * pageSize + 1}–${Math.min(refs.length, (pageNow + 1) * pageSize)}` : `1–${refs.length}`} of {refs.length}</span>
+      {pages > 1 && <>
+        <button className="btn-secondary text-xs py-1 px-2 disabled:opacity-40" disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)}>‹ Prev</button>
+        <span>Page {pageNow + 1} of {pages}</span>
+        <button className="btn-secondary text-xs py-1 px-2 disabled:opacity-40" disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)}>Next ›</button>
+      </>}
+      <select className="input-sm ml-1" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }} title="References per page">
+        {[25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}
+        <option value={0}>All</option>
+      </select>
+    </div>
+  );
   // Rows being replaced don't count: the scrub leaves them out.
   const replacedKeys = new Set(data.items.map((i) => i.replacesItemKey).filter(Boolean));
   const counted = data.items.filter((i) => i.replacesItemKey || !replacedKeys.has(itemKey(i.manufacturer, i.model)));
@@ -218,7 +239,7 @@ export function LogTab() {
           </label>
           {filtersOn && <button className="text-xs text-accent hover:underline" onClick={() => { setSheetId(null); setTypicalId(''); setRoomId(''); setCode(''); setNotValidated(false); setQ(''); }}>Clear</button>}
           <span className="text-xs text-fg-3 ml-auto">{counts.validated} of {counts.items} validated</span>
-          <button className={`btn-secondary text-xs py-1.5 px-3 ${panelOpen ? 'border-accent' : ''}`} onClick={() => setPanelOpen((o) => !o)}>
+          <button className="btn-secondary text-xs py-1.5 px-3" onClick={() => setPanelOpen(true)}>
             <ListChecks size={12} /> BoM lines{notDrawnCount !== undefined ? ` (${notDrawnCount})` : ''}
           </button>
         </div>
@@ -230,12 +251,16 @@ export function LogTab() {
             {data.sheets.length === 0 && ' Start with the sheet list and room schedule so you can place each reference.'}
           </div>
         ) : (
-          <LogGrid refs={refs} itemsByRef={itemsByRef} disc={disc} onPasteRows={importRows} onDiscovered={onDiscovered} />
+          <>
+            {pager}
+            <LogGrid refs={pageRefs} itemsByRef={itemsByRef} disc={disc} onPasteRows={importRows} onDiscovered={onDiscovered} onOpenBom={() => setPanelOpen(true)} />
+            {pageRefs.length > 10 && pager}
+          </>
         )}
         {filtersOn && refs.length === 0 && data.refs.length > 0 && <p className="text-sm text-fg-3">Nothing matches these filters.</p>}
       </div>
 
-      {panelOpen && <BomLinesPanel preview={preview} loading={previewLoading} error={previewError} onRefresh={refreshPreview} onClose={() => setPanelOpen(false)} />}
+      {panelOpen && <BomLinesModal preview={preview} loading={previewLoading} error={previewError} onRefresh={refreshPreview} onClose={() => setPanelOpen(false)} />}
 
       <PasteModal open={pasteOpen} onClose={() => setPasteOpen(false)} title="Paste rows from Excel"
         columns={pasteColumns().map((k) => LOG_COLUMNS.find((c) => c.key === k)?.label ?? k)}

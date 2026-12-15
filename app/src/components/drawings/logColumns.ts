@@ -14,6 +14,7 @@ export type LogColumnKey =
   | 'manufacturer'
   | 'model'
   | 'qty'              // quantity per instance of the reference
+  | 'unitCost'         // misc groups with a D-Tools allocation: $ each (totals against the allocation)
   | 'length'           // cables / adapters: 12', 2m
   | 'total'            // computed drawing quantity
   | 'placedIn'         // MR1 ×12, 1-1.601
@@ -31,24 +32,27 @@ export interface LogColumn {
   /** CSS width (px). */
   width: number;
   visible: boolean;
+  /** Stays in view while scrolling sideways (#2). Frozen columns must come first. */
+  frozen?: boolean;
   paste?: boolean;
   align?: 'left' | 'right' | 'center';
 }
 
 export const LOG_COLUMNS: LogColumn[] = [
-  { key: 'tag',             label: 'Ref',          width: 70,  visible: true,  paste: true },
-  { key: 'itemDescription', label: 'Description',  width: 210, visible: true,  paste: true },
+  { key: 'tag',             label: 'Ref',          width: 70,  visible: true,  paste: true, frozen: true },
+  { key: 'itemDescription', label: 'Description',  width: 200, visible: true,  paste: true, frozen: true },
+  { key: 'manufacturer',    label: 'Manufacturer', width: 140, visible: true,  paste: true, frozen: true },
+  { key: 'model',           label: 'Model',        width: 180, visible: true,  paste: true, frozen: true },
   { key: 'role',            label: 'Role',         width: 100, visible: false },
-  { key: 'manufacturer',    label: 'Manufacturer', width: 150, visible: true,  paste: true },
-  { key: 'model',           label: 'Model',        width: 190, visible: true,  paste: true },
+  { key: 'placedIn',        label: 'Placed in',    width: 280, visible: true },
   { key: 'qty',             label: 'Qty each',     width: 70,  visible: true,  paste: true, align: 'right' },
+  { key: 'total',           label: 'Qty',          width: 60,  visible: true,  align: 'right' },
+  { key: 'unitCost',        label: 'Unit $',       width: 80,  visible: true,  align: 'right' },
   { key: 'length',          label: 'Length',       width: 70,  visible: false },
-  { key: 'total',           label: 'Total',        width: 60,  visible: true,  align: 'right' },
-  { key: 'placedIn',        label: 'Placed in',    width: 150, visible: true },
   { key: 'sheets',          label: 'Sheets',       width: 120, visible: true },
   { key: 'catalog',         label: 'Catalog',      width: 100, visible: true },
   { key: 'code',            label: 'Code',         width: 80,  visible: true,  align: 'center' },
-  { key: 'ofe',             label: 'OFE',          width: 50,  visible: false, align: 'center' },
+  { key: 'ofe',             label: 'OFE',          width: 50,  visible: true,  align: 'center' },
   { key: 'byOthers',        label: 'By others',    width: 70,  visible: false, align: 'center' },
   { key: 'notes',           label: 'Notes',        width: 220, visible: true,  paste: true },
   { key: 'validated',       label: 'Validated',    width: 80,  visible: true,  align: 'center' },

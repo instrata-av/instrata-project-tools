@@ -955,6 +955,13 @@ Claude client ──(Streamable HTTP, Authorization: Bearer <access token>)─�
 - **Area** — what changed and why.
 -->
 
+### 2026-12-15 — Drawings: BoM-first workflow and log fixes (after the LEGO test)
+Seth test-drove the drawing log on LEGO Manufacturing; this round follows his notes. The workflow is now reference generation (from the D-Tools BoM) → drawing with the log → validation.
+- **BoM lines** is a large modal (was a side panel). *Not on drawings yet* lists every D-Tools product line, OFE included and flagged; pick lines and **Create references** (tag suggested per line, numbered after existing tags, target = D-Tools qty). With **Place by D-Tools location** on, each new reference is placed in the typicals mapped to its D-Tools locations (exact share per room, e.g. 16 across a typical of 26). *Misc allocations* lists each D-Tools room's misc line; **Pull into…** a typical makes a misc group whose itemized products total against the allocation. *Excluded from BoM* holds S&H, Technical Services and kept lines (each re-includable) and labor as one summary row.
+- **Log:** paged by reference (25 per page by default); Ref, Description, Manufacturer and Model are frozen while scrolling sideways; each product shows one line per placement plus an *Unplaced N* line; the OFE flag shows by default.
+- **Typicals from D-Tools** (Rooms & Typicals) makes one typical per D-Tools location that holds products, parsing `Building\Room (Typical of N)` into building, name and count N. A typical's count multiplies placements without listing every room.
+- **Scrub:** labor, S&H and Technical Services are left out by rule (`EXCLUDE_RULES` in `compare.ts`); undrawn OFE lines stay Pending until the sheets are done (they were all landing in Changed); blank product rows are skipped. Migration `add_drawings_bom_flow.sql`.
+
 ### 2026-12-15 — Project team roles
 Each person on a project's team can now hold one or more roles: pre-sales engineer, post-sales engineer, programmer, project manager, field engineer, purchasing (`project_roles`, so more can be added without code). Assign them with the chips in the **Team** window; the overview's Team card lists who holds what.
 - **Minimum per phase:** a pre-sales engineer on Pre-Sales projects; a pre-sales and a post-sales engineer on Post-Sales projects. The Team window and card warn when one is missing; nothing blocks.

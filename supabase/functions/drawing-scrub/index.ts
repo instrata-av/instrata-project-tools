@@ -81,16 +81,16 @@ async function loadLog(supabase: SupabaseClient, setId: string): Promise<Drawing
   };
   const [sheets, typicals, rooms, refs, marks, decisions] = await Promise.all([
     q('dw_sheets', 'id, number, work_status, sort_order'),
-    q('dw_typicals', 'id, code, name'),
+    q('dw_typicals', 'id, code, name, room_count, dtools_location'),
     q('dw_rooms', 'id, room_number, room_name, typical_id, dtools_location'),
-    q('dw_refs', 'id, kind, tag, description'),
+    q('dw_refs', 'id, kind, tag, description, target_count, alloc_location, alloc_key, alloc_qty, alloc_amount'),
     q('dw_dtools_line_marks', 'manufacturer, model, mark, note'),
     q('dw_scrub_decisions', 'line_key, decision, note, drawing_qty, dtools_qty, decided_by_name, decided_at'),
   ]);
   const refIds = refs.map((r) => r.id);
   const [items, placements] = await Promise.all([
     q('dw_ref_items',
-      'id, ref_id, catalog_product_id, manufacturer, model, description, qty_per_instance, is_ofe, by_others, scrub_code, replaces_item_key, replaces_reason, keep_note, validated_at, notes',
+      'id, ref_id, catalog_product_id, manufacturer, model, description, qty_per_instance, unit_cost, is_ofe, by_others, scrub_code, replaces_item_key, replaces_reason, keep_note, validated_at, notes',
       'ref_id', refIds),
     q('dw_placements', 'id, ref_id, typical_id, room_id, count', 'ref_id', refIds),
   ]);

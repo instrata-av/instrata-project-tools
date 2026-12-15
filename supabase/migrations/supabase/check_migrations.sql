@@ -18,6 +18,7 @@ with checks(migration, applied) as (
     ('add_catalog_manufacturer_summary',     (exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='catalog_manufacturer_summary'))),
     ('add_change_orders',                    (to_regclass('public.change_orders') is not null)),
     ('add_cutsheet_repository',              (to_regclass('public.cutsheet_repository') is not null)),
+    ('add_drawings_bom_flow',                (exists (select 1 from information_schema.columns where table_schema='public' and table_name='dw_refs' and column_name='target_count'))),
     ('add_drawing_scrub',                    (to_regclass('public.dw_scrub_decisions') is not null)),
     ('add_drawings_log',                     (to_regclass('public.dw_ref_items') is not null)),
     ('add_cutsheet_staging_link',            (exists (select 1 from information_schema.columns where table_schema='public' and table_name='submittal_items' and column_name='cutsheet_staging_id'))),

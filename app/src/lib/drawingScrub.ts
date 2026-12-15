@@ -9,7 +9,8 @@ import type { ScrubCode } from './drawings';
 
 // ── Result types: mirror of supabase/functions/drawing-scrub/compare.ts ──────
 export type ScrubCategory = 'changed' | 'pending' | 'validated' | 'not_drawn_keep';
-export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued';
+export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued' | 'not_placed';
+export type ExcludedReason = 'shipping' | 'services' | 'keep';
 export type Decision = 'approved' | 'rejected' | 'needs_info';
 
 export interface ScrubLine {
@@ -22,6 +23,8 @@ export interface ScrubLine {
   description: string;
   catalogProductId: string | null;
   discontinued: boolean;
+  /** Owner furnished (D-Tools IsOfe, or drawn as OFE). Absent on runs before 2026-12-15 round 2. */
+  isOfe?: boolean;
   refTags: string[];
   sheets: string[];
   placedIn: string[];
@@ -29,11 +32,14 @@ export interface ScrubLine {
   dtoolsQty: number;
   dtoolsSiItemIds: string[];
   dtoolsLocations: string[];
+  dtoolsByLocation?: { location: string; qty: number }[];
   replaces?: { manufacturer: string; model: string; reason: string | null };
   replacedBy?: { manufacturer: string; model: string }[];
   engineerNote: string;
   pendingReason?: PendingReason;
   ofeMismatch?: string;
+  excluded?: ExcludedReason;
+  misc?: { location: string; allocated: number; itemized: number; items: { manufacturer: string; model: string; qty: number; unitCost: number | null }[] };
   itemIds: string[];
   decision?: { decision: Decision; note: string | null; decidedBy: string | null; decidedAt: string; lapsed: boolean };
   perLocation?: { location: string; drawingQty: number; dtoolsQty: number }[];
@@ -70,6 +76,21 @@ export interface ScrubResult {
   discontinued: DiscontinuedEntry[];
   lines: ScrubLine[];
   warnings: string[];
+  laborSummary?: { lines: number; hours: number };
+  miscAllocations?: MiscAllocation[];
+  dtoolsLocations?: string[];
+  unplaced?: { refId: string; tag: string | null; target: number; placed: number }[];
+}
+
+export interface MiscAllocation {
+  location: string;
+  key: string;
+  manufacturer: string;
+  model: string;
+  description: string;
+  qty: number;
+  amount: number;
+  claimedByRefId: string | null;
 }
 
 export type RunStatus = 'draft' | 'sent' | 'in_review' | 'complete';

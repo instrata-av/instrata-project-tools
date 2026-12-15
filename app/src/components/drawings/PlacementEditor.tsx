@@ -3,16 +3,17 @@
 import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../Modal';
-import { natSort, roomsByTypical, type Placement, type PlacementSheet, type Ref } from '../../lib/drawings';
+import { natSort, refProgress, typicalCounter, type Placement, type PlacementSheet, type Ref } from '../../lib/drawings';
 import { useDrawings } from './useDrawingSet';
 import { NumberCell } from './cells';
 
-export function PlacementEditor({ refRow, onClose }: { refRow: Ref; onClose: () => void }) {
+export function PlacementEditor({ refRow, onClose, defaultTarget }: { refRow: Ref; onClose: () => void; defaultTarget?: string }) {
   const { data, perms, insert, update, remove } = useDrawings();
   const ro = !perms.canEdit;
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState(defaultTarget ?? '');
+  const count0 = useMemo(() => typicalCounter(data), [data]);
+  const progress = refProgress(refRow, data.placements, count0);
   const [count, setCount] = useState('1');
-  const byTypical = useMemo(() => roomsByTypical(data.rooms), [data.rooms]);
   const placements = data.placements.filter((p) => p.refId === refRow.id);
   const sheets = useMemo(() => [...data.sheets].sort((a, b) => a.sortOrder - b.sortOrder || natSort(a.number, b.number)), [data.sheets]);
   const typicals = [...data.typicals].sort((a, b) => natSort(a.code, b.code));
@@ -32,7 +33,7 @@ export function PlacementEditor({ refRow, onClose }: { refRow: Ref; onClose: () 
   const label = (p: Placement) => {
     if (p.typicalId) {
       const t = data.typicals.find((x) => x.id === p.typicalId);
-      return { name: `${t?.code ?? '?'}${t?.name ? ` · ${t.name}` : ''}`, rooms: byTypical.get(p.typicalId)?.length ?? 0 };
+      return { name: `${t?.code ?? '?'}${t?.name ? ` · ${t.name}` : ''}`, rooms: count0(p.typicalId) };
     }
     const r = data.rooms.find((x) => x.id === p.roomId);
     return { name: `${r?.roomNumber ?? ''} ${r?.roomName ?? ''}`.trim(), rooms: 1 };
@@ -48,6 +49,8 @@ export function PlacementEditor({ refRow, onClose }: { refRow: Ref; onClose: () 
     <Modal open onClose={onClose} title={`Placements of ${refRow.tag ?? 'misc material'}${refRow.description ? ` · ${refRow.description}` : ''}`} wide>
       <p className="text-sm text-fg-2 mt-0 mb-3">
         A typical placement counts once per room of that typical. Drawing qty of each product = qty each × count × rooms.
+        {progress.target > 0 && <> <strong className={progress.unplaced > 0 ? 'text-status-warn-fg' : 'text-status-success-fg'}>
+          {progress.placed} of {progress.target} placed{progress.unplaced > 0 ? `, ${progress.unplaced} to go` : ''}.</strong></>}
       </p>
       {placements.length === 0 && <p className="text-sm text-fg-3">Not placed anywhere yet, so it counts as 0.</p>}
       <div className="space-y-3">
@@ -79,12 +82,17 @@ export function PlacementEditor({ refRow, onClose }: { refRow: Ref; onClose: () 
       </div>
       {!ro && (
         <div className="flex items-center gap-2 mt-4 pt-3 border-t border-border">
-          <select className="input-sm flex-1" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <select className="input-sm flex-1" value={target} onChange={(e) => {
+            setTarget(e.target.value);
+            const [kind, id] = e.target.value.split(':');
+            const rooms = kind === 't' ? count0(id) : 1;
+            if (progress.unplaced > 0 && rooms > 0) setCount(String(Math.max(1, Math.floor(progress.unplaced / rooms))));
+          }}>
             <option value="">Add a placement…</option>
             {typicals.length > 0 && (
               <optgroup label="Typicals">
                 {typicals.filter((t) => !used.has(t.id)).map((t) => (
-                  <option key={t.id} value={`t:${t.id}`}>{t.code}{t.name ? ` · ${t.name}` : ''} ({byTypical.get(t.id)?.length ?? 0} rooms)</option>
+                  <option key={t.id} value={`t:${t.id}`}>{t.code}{t.name ? ` · ${t.name}` : ''} ({count0(t.id)} room{count0(t.id) === 1 ? '' : 's'})</option>
                 ))}
               </optgroup>
             )}

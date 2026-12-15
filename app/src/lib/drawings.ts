@@ -19,7 +19,7 @@ export type RoomSheetRole = 'plan' | 'rcp' | 'schematic' | 'elevation' | 'rack';
 export type ScrubCode = 'VAL' | 'ADD' | 'REP' | 'REM' | 'QTY' | 'OFE' | 'MISC' | 'BBO';
 export type ReplaceReason = 'discontinued' | 'wrong_item' | 'better_fit' | 'other';
 export type CatalogStatus = 'current' | 'discontinued' | 'not_in_catalog';
-export type LineMark = 'not_drawn_keep' | 'confirm_rem';
+export type LineMark = 'not_drawn_keep' | 'confirm_rem' | 'include';
 
 export const SHEET_TYPES: { key: SheetType; label: string }[] = [
   { key: 'cover', label: 'Cover / legend' },
@@ -69,7 +69,11 @@ export interface Revision extends Stamped {
   setId: string; revLabel: string; revDate: string | null; description: string; issuedFor: string | null; sortOrder: number;
 }
 export interface RevisionSheet extends Stamped { revisionId: string; sheetId: string }
-export interface Typical extends Stamped { setId: string; code: string; name: string; isSingle: boolean; notes: string | null; sortOrder: number }
+export interface Typical extends Stamped {
+  setId: string; code: string; name: string; isSingle: boolean; notes: string | null; sortOrder: number;
+  /** D-Tools "Typical of N"; when set it is the typical's room count. */
+  roomCount: number | null; dtoolsLocation: string | null; building: string | null;
+}
 export interface Room extends Stamped {
   setId: string; building: string | null; roomNumber: string | null; roomName: string; typicalId: string | null;
   dtoolsLocation: string | null; wikiRoomId: string | null; remarks: string | null; sortOrder: number;
@@ -78,10 +82,14 @@ export interface RoomSheet extends Stamped { roomId: string; sheetId: string; ro
 export interface Ref extends Stamped {
   setId: string; kind: RefKind; tag: string | null; description: string; deviceLabel: string | null;
   locationNote: string | null; remarks: string | null; sortOrder: number;
+  /** Instances to place, from the BoM line it was generated from. */
+  targetCount: number | null;
+  /** Misc group pulled from a D-Tools room's misc line (its allocation). */
+  allocLocation: string | null; allocKey: string | null; allocQty: number | null; allocAmount: number | null;
 }
 export interface RefItem extends Stamped {
   refId: string; catalogProductId: string | null; manufacturer: string; model: string; description: string; role: string | null;
-  qtyPerInstance: number; length: string | null; isOfe: boolean; byOthers: boolean;
+  qtyPerInstance: number; unitCost: number | null; length: string | null; isOfe: boolean; byOthers: boolean;
   scrubCode: ScrubCode | null; replacesItemKey: string | null; replacesReason: ReplaceReason | null; keepNote: string | null;
   validatedBy: string | null; validatedAt: string | null; catalogStatus: CatalogStatus | null; notes: string | null; sortOrder: number;
 }
@@ -112,7 +120,7 @@ export const emptySetData = (): DrawingSetData => ({
 type Row = Record<string, unknown>;
 const toCamelKey = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const toSnakeKey = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-const NUMERIC = new Set(['qtyPerInstance', 'count']);
+const NUMERIC = new Set(['qtyPerInstance', 'count', 'unitCost', 'targetCount', 'allocQty', 'allocAmount', 'roomCount']);
 function camel<T>(row: Row): T {
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) {
@@ -234,6 +242,7 @@ export interface CatalogHit {
   partNumber: string | null;
   description: string;
   discontinued: boolean;
+  cost: number | null;
 }
 
 export async function searchCatalogProducts(term: string, limit = 20): Promise<CatalogHit[]> {
@@ -241,11 +250,11 @@ export async function searchCatalogProducts(term: string, limit = 20): Promise<C
   if (!t || !isSupabaseConfigured()) return [];
   const { data, error } = await supabase.rpc('search_catalog', { search_term: t, page_from: 0, page_to: limit - 1 });
   if (error) throw new Error(`Catalog search failed: ${error.message}`);
-  const rows = (data ?? []) as { id: string; manufacturer: string; model_number: string; part_number: string | null; description: string }[];
+  const rows = (data ?? []) as { id: string; manufacturer: string; model_number: string; part_number: string | null; description: string; cost: number | null }[];
   const disc = await discontinuedIds(rows.map((r) => r.id));
   return rows.map((r) => ({
     id: r.id, manufacturer: r.manufacturer, modelNumber: r.model_number, partNumber: r.part_number,
-    description: r.description ?? '', discontinued: disc.has(r.id),
+    description: r.description ?? '', discontinued: disc.has(r.id), cost: r.cost === null ? null : Number(r.cost),
   }));
 }
 
@@ -259,7 +268,7 @@ const normVendor = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace
 export async function matchCatalog(pairs: { manufacturer: string; model: string }[]): Promise<(CatalogHit | null)[]> {
   const keys = [...new Set(pairs.map((p) => p.model.trim().toUpperCase()).filter(Boolean))];
   if (keys.length === 0 || !isSupabaseConfigured()) return pairs.map(() => null);
-  type M = { id: string; manufacturer: string; model_number: string; part_number: string | null; aliases: string | null; description: string | null };
+  type M = { id: string; manufacturer: string; model_number: string; part_number: string | null; aliases: string | null; description: string | null; cost: number | null };
   const found: M[] = [];
   for (let i = 0; i < keys.length; i += 200) {
     const { data, error } = await supabase.rpc('catalog_match', { keys: keys.slice(i, i + 200) });
@@ -279,7 +288,7 @@ export async function matchCatalog(pairs: { manufacturer: string; model: string 
     const pick = c.find(sameMfr) ?? (manufacturer.trim() ? undefined : c[0]) ?? (c.length === 1 ? c[0] : undefined);
     return pick ? {
       id: pick.id, manufacturer: pick.manufacturer, modelNumber: pick.model_number, partNumber: pick.part_number,
-      description: pick.description ?? '', discontinued: disc.has(pick.id),
+      description: pick.description ?? '', discontinued: disc.has(pick.id), cost: pick.cost === null ? null : Number(pick.cost),
     } : null;
   });
 }
@@ -312,30 +321,125 @@ export function roomsByTypical(rooms: Room[]): Map<string, Room[]> {
   return m;
 }
 
-/** Drawing quantity of one item: Σ qty_per_instance × count × (rooms of the typical, or 1). Same as compare.ts. */
-export function drawingQty(item: RefItem, placements: Placement[], byTypical: Map<string, Room[]>): number {
+/** Room count of each typical: its D-Tools "Typical of N" when set, else its assigned rooms (same as compare.ts). */
+export function typicalCounter(data: Pick<DrawingSetData, 'typicals' | 'rooms'>): (typicalId: string | null) => number {
+  const byTypical = roomsByTypical(data.rooms);
+  const byId = new Map(data.typicals.map((t) => [t.id, t]));
+  return (id) => {
+    const t = id ? byId.get(id) : undefined;
+    if (t?.roomCount && t.roomCount > 0) return t.roomCount;
+    return byTypical.get(id ?? '')?.length ?? 0;
+  };
+}
+
+/** Instances a placement stands for: count × (typical's rooms, or 1 for a room). */
+export const placementInstances = (p: Placement, count: (id: string | null) => number) =>
+  p.count * (p.roomId ? 1 : count(p.typicalId));
+
+/** Drawing quantity of one item: Σ qty_per_instance × placement instances. Same as compare.ts. */
+export function drawingQty(item: RefItem, placements: Placement[], count: (id: string | null) => number): number {
   let q = 0;
-  for (const p of placements) {
-    if (p.refId !== item.refId) continue;
-    q += item.qtyPerInstance * p.count * (p.roomId ? 1 : byTypical.get(p.typicalId ?? '')?.length ?? 0);
-  }
+  for (const p of placements) if (p.refId === item.refId) q += item.qtyPerInstance * placementInstances(p, count);
   return Math.round(q * 1000) / 1000;
 }
 
+/** Placed instances of a reference, and how many of its target are still unplaced. */
+export function refProgress(ref: Ref, placements: Placement[], count: (id: string | null) => number) {
+  const placed = placements.filter((p) => p.refId === ref.id).reduce((s, p) => s + placementInstances(p, count), 0);
+  const target = ref.targetCount ?? 0;
+  return { placed: Math.round(placed * 1000) / 1000, target, unplaced: Math.max(0, Math.round((target - placed) * 1000) / 1000) };
+}
+
+/** Label for where a placement is: "FPMMR · Medium Meeting Room ×5" or the room. */
+export function placementLabel(p: Placement, data: DrawingSetData, count: (id: string | null) => number): string {
+  if (p.typicalId) {
+    const t = data.typicals.find((x) => x.id === p.typicalId);
+    return `${t?.code ?? '?'}${t?.name ? ` · ${t.name}` : ''} ×${count(p.typicalId)}`;
+  }
+  const r = data.rooms.find((x) => x.id === p.roomId);
+  return `${r?.roomNumber ? `${r.roomNumber} ` : ''}${r?.roomName ?? '?'}`.trim();
+}
+
 /** "MR1 ×12" / "1-1.601" summaries of a reference's placements. */
-export function placementSummary(refId: string, data: DrawingSetData, byTypical: Map<string, Room[]>): string[] {
+export function placementSummary(refId: string, data: DrawingSetData, count: (id: string | null) => number): string[] {
   const out: string[] = [];
   for (const p of data.placements) {
     if (p.refId !== refId) continue;
     if (p.typicalId) {
       const t = data.typicals.find((x) => x.id === p.typicalId);
-      out.push(`${t?.code ?? '?'} ×${byTypical.get(p.typicalId)?.length ?? 0}${p.count !== 1 ? ` (${p.count} each)` : ''}`);
+      out.push(`${t?.code ?? '?'} ×${count(p.typicalId)}${p.count !== 1 ? ` (${p.count} each)` : ''}`);
     } else {
       const r = data.rooms.find((x) => x.id === p.roomId);
       out.push(`${r?.roomNumber || r?.roomName || '?'}${p.count !== 1 ? ` ×${p.count}` : ''}`);
     }
   }
   return out;
+}
+
+/**
+ * A D-Tools location FullName, e.g. "Final Pack\Medium Meeting Room (Typical of 5)"
+ * or "Building > Floor > Room": building = first segment, name = last segment
+ * without the "(Typical of N)" suffix, count = N (null when absent).
+ */
+export function parseDtoolsLocation(full: string): { building: string | null; name: string; count: number | null } {
+  const parts = full.split(/\\|>/).map((p) => p.trim()).filter(Boolean);
+  const last = parts.at(-1) ?? full.trim();
+  const m = /^(.*?)\s*\(typical\s+of\s+(\d+)\)\s*$/i.exec(last);
+  return {
+    building: parts.length > 1 ? parts[0] : null,
+    name: (m ? m[1] : last).trim() || last,
+    count: m ? parseInt(m[2], 10) : null,
+  };
+}
+
+/** Short code from building + name: "Final Pack" + "Medium Meeting Room" → "FP-MMR"; unique within `taken`. */
+export function typicalCode(building: string | null, name: string, taken: Set<string>): string {
+  const initials = (s: string) => (s.match(/[A-Za-z0-9]+/g) ?? []).map((w) => (/^\d+$/.test(w) ? w : w[0])).join('').toUpperCase();
+  const base = [building ? initials(building) : '', initials(name)].filter(Boolean).join('-').slice(0, 16) || 'T';
+  let code = base;
+  for (let i = 2; taken.has(code.toUpperCase()); i++) code = `${base}${i}`;
+  taken.add(code.toUpperCase());
+  return code;
+}
+
+/** Suggested reference tag prefix from a product description (editable in the BoM modal). */
+export function suggestTagPrefix(manufacturer: string, model: string, description: string): string {
+  const t = `${manufacturer} ${model} ${description}`.toLowerCase();
+  const rules: [RegExp, string][] = [
+    // Products whose description mentions their accessories go first ("Room Bar … Screen Mount").
+    [/room bar|video bar|room kit|\bcodec\b|webex (room|board|desk)/, 'VB'],
+    [/\bmount|bracket\b/, 'MNT'],
+    [/display|monitor|\btv\b|flat panel|signage|\bqm\d|\bpanel\b.*\binch|\d{2}"/, 'TV'],
+    [/speaker|loudspeaker|subwoofer|\bac-c\d/, 'SP'],
+    [/micro?phone|\bmic\b|mxa/, 'CM'],
+    [/camera|\bptz\b/, 'CC'],
+    [/amplifier|\bamp\b/, 'AMP'],
+    [/projector/, 'PJ'],
+    [/projection screen|\bscreen\b/, 'PS'],
+    [/touch ?panel|touchscreen|controller/, 'TP'],
+    [/\brack\b|enclosure/, 'RK'],
+    [/receiver|\brx\b/, 'RX'],
+    [/transmitter|wall ?plate|\btx\b/, 'TX'],
+    [/switch|router|\bpoe\b/, 'NS'],
+    [/\bdsp\b|processor|tesira|core\b/, 'DSP'],
+    [/media player|brightsign|player/, 'MP'],
+    [/cable|adapter|hdmi|usb/, 'C'],
+  ];
+  for (const [re, prefix] of rules) if (re.test(t)) return prefix;
+  return (manufacturer.match(/[A-Za-z]/g) ?? ['R']).slice(0, 2).join('').toUpperCase() || 'REF';
+}
+
+/** Next free tag for a prefix (SP1, SP2… after the highest SPn in use). */
+export function nextTag(prefix: string, taken: Set<string>): string {
+  const p = prefix.trim().toUpperCase() || 'REF';
+  let max = 0;
+  for (const t of taken) {
+    const m = new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`, 'i').exec(t);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  const tag = `${p}${max + 1}`;
+  taken.add(tag.toUpperCase());
+  return tag;
 }
 
 /** Sheet numbers a reference appears on (through its placements). */
