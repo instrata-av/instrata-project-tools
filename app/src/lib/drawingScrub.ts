@@ -10,7 +10,7 @@ import type { ScrubCode } from './drawings';
 // ── Result types: mirror of supabase/functions/drawing-scrub/compare.ts ──────
 export type ScrubCategory = 'changed' | 'pending' | 'validated' | 'not_drawn_keep';
 export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued' | 'not_placed';
-export type ExcludedReason = 'shipping' | 'services' | 'keep';
+export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location';
 export type Decision = 'approved' | 'rejected' | 'needs_info';
 
 export interface ScrubLine {
@@ -79,6 +79,8 @@ export interface ScrubResult {
   laborSummary?: { lines: number; hours: number };
   miscAllocations?: MiscAllocation[];
   dtoolsLocations?: string[];
+  /** Raw D-Tools locations that hold lines (setup wizard). Absent before round 3. */
+  locationSummary?: { location: string; products: number; labor: number; misc: number; excluded: boolean }[];
   unplaced?: { refId: string; tag: string | null; target: number; placed: number }[];
 }
 

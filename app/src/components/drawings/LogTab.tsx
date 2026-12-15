@@ -59,7 +59,7 @@ export function LogTab() {
       .finally(() => setPreviewLoading(false));
   }, [projectId, set.id]);
   useEffect(() => { if (panelOpen) refreshPreview(); }, [panelOpen, refreshPreview]);
-  const notDrawnCount = preview?.lines.filter((l) => l.dtoolsQty > 0 && l.drawingQty === 0 && l.category !== 'not_drawn_keep' && l.side !== 'remove' && !l.misc && l.code !== 'BBO').length;
+  const notDrawnCount = preview?.lines.filter((l) => l.dtoolsQty > 0 && l.drawingQty === 0 && l.itemIds.length === 0 && l.category !== 'not_drawn_keep' && l.side !== 'remove' && !l.misc && l.code !== 'BBO').length;
 
   // ── Pages of references (#1): the grid's horizontal scrollbar stays on screen ──
   const [pageSize, setPageSize] = useState(25);

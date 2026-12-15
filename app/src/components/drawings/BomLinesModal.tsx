@@ -9,6 +9,8 @@
 //      room creates a misc group to itemize against that allocation.
 //   3. Excluded from BoM: S&H, Technical Services and "keep, not drawn" lines,
 //      each re-includable; labor as one summary row.
+// `embedded` is the setup wizard's step 2: no modal chrome, no misc section
+// (step 3) and no placing (Generate places by D-Tools location).
 import { Fragment, useMemo, useState } from 'react';
 import { X, RefreshCw, Loader2, AlertTriangle, EyeOff, Trash2, Undo2, ChevronDown, ChevronRight, Sparkles, PackagePlus } from 'lucide-react';
 import {
@@ -22,28 +24,30 @@ import { CategoryChip } from './ScrubChip';
 const isMiscModel = (model: string, description: string) =>
   /\bmisc(ellaneous)?\b.*\b(hardware|cables?|connectors?)\b/i.test(`${model} ${description}`);
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const EXCLUDED_LABEL = { shipping: 'S&H', services: 'Technical Services', keep: 'Kept, not drawn' } as const;
+const EXCLUDED_LABEL = { shipping: 'S&H', services: 'Technical Services', keep: 'Kept, not drawn', location: 'Excluded location' } as const;
 
-export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
+export function BomLinesModal({ preview, loading, error, onRefresh, onClose, embedded = false }: {
   preview: ScrubResult | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  embedded?: boolean;
 }) {
   const { data, perms, insert, update, remove, set, dtoolsLinked, setError, error: saveError } = useDrawings();
   const ro = !perms.canEdit;
   const count = useMemo(() => typicalCounter(data), [data]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [prefixes, setPrefixes] = useState<Record<string, string>>({});
-  const [placeByLocation, setPlaceByLocation] = useState(true);
+  const [placeByLocationPick, setPlaceByLocation] = useState(true);
+  const placeByLocation = placeByLocationPick && !embedded;
   const [busy, setBusy] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
   const [q, setQ] = useState('');
 
   const lines = useMemo(() => preview?.lines ?? [], [preview]);
   const notDrawn = useMemo(() => lines.filter((l) =>
-    l.dtoolsQty > 0 && l.drawingQty === 0 && l.category !== 'not_drawn_keep' && !l.misc &&
+    l.dtoolsQty > 0 && l.drawingQty === 0 && l.itemIds.length === 0 && l.category !== 'not_drawn_keep' && !l.misc &&
     !(l.code === 'REP' && l.side === 'remove') && l.code !== 'BBO' && !isMiscModel(l.model, l.description) &&
     (!q.trim() || `${l.manufacturer} ${l.model} ${l.description}`.toLowerCase().includes(q.trim().toLowerCase()))), [lines, q]);
   const excluded = lines.filter((l) => l.category === 'not_drawn_keep');
@@ -52,7 +56,7 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
   const typicalByLoc = useMemo(() => new Map(data.typicals.filter((t) => t.dtoolsLocation).map((t) => [t.dtoolsLocation!.trim().toUpperCase(), t])), [data.typicals]);
   const roomByLoc = useMemo(() => new Map(data.rooms.filter((r) => r.dtoolsLocation).map((r) => [r.dtoolsLocation!.trim().toUpperCase(), r])), [data.rooms]);
   const prefixOf = (l: ScrubLine) => prefixes[l.lineKey] ?? suggestTagPrefix(l.manufacturer, l.model, l.description);
-  const markFor = (manufacturer: string, model: string) => data.marks.find((m) => itemKey(m.manufacturer, m.model) === itemKey(manufacturer, model));
+  const markFor = (manufacturer: string, model: string) => data.marks.find((m) => !m.location && itemKey(m.manufacturer, m.model) === itemKey(manufacturer, model));
 
   /** Tags the selected lines would get, in table order (preview before creating). */
   const plannedTags = useMemo(() => {
@@ -140,6 +144,13 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
     void setMark(l.manufacturer, l.model, 'not_drawn_keep', note.trim() || null);
   };
   const reinclude = (l: ScrubLine) => void setMark(l.manufacturer, l.model, l.excluded === 'keep' ? null : 'include');
+  /** Location-scoped keep (misc ✗ in setup): clear that one mark. */
+  const reincludeAt = (l: ScrubLine) => act(async () => {
+    const at = data.marks.filter((m) => m.location && itemKey(m.manufacturer, m.model) === itemKey(l.manufacturer, l.model) &&
+      l.dtoolsLocations.some((x) => x.trim().toUpperCase() === m.location!.trim().toUpperCase()));
+    if (at.length) await remove('dw_dtools_line_marks', at.map((m) => m.id));
+    else await setMark(l.manufacturer, l.model, null);
+  });
 
   const pullMisc = (a: NonNullable<ScrubResult['miscAllocations']>[number], target: string) => act(async () => {
     const [kind, id] = target.split(':');
@@ -155,23 +166,25 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
   const allSelected = notDrawn.length > 0 && notDrawn.every((l) => selected.has(l.lineKey));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-surface-2 rounded-xl shadow-2xl w-full max-w-[1400px] h-[88vh] flex flex-col">
+    <div className={embedded ? '' : 'fixed inset-0 z-50 flex items-center justify-center p-4'}>
+      {!embedded && <div className="fixed inset-0 bg-black/40" onClick={onClose} />}
+      <div className={embedded ? 'bg-surface-2 border border-border rounded-xl flex flex-col' : 'relative bg-surface-2 rounded-xl shadow-2xl w-full max-w-[1400px] h-[88vh] flex flex-col'}>
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-3.5 border-b border-border">
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-semibold text-accent m-0">BoM lines</h2>
-            <div className="text-xs text-fg-3">Live from D-Tools{preview ? ` · ${preview.meta.dtoolsProjectName}` : ''}. Generate references here, then draw and log, then validate.</div>
+            <h2 className="text-lg font-semibold text-accent m-0">{embedded ? 'Step 2 · BoM references' : 'BoM lines'}</h2>
+            <div className="text-xs text-fg-3">Live from D-Tools{preview ? ` · ${preview.meta.dtoolsProjectName}` : ''}. {embedded
+              ? 'Pick lines and create references. Generate places them by D-Tools location in step 4.'
+              : 'Generate references here, then draw and log, then validate.'}</div>
           </div>
           <input className="input-sm w-56" placeholder="Filter lines…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn-secondary text-xs py-1.5 px-3" onClick={onRefresh} disabled={loading || busy} title="Re-read D-Tools">
             {loading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Refresh
           </button>
-          <button className="p-1 rounded-lg hover:bg-surface text-fg-2" onClick={onClose} aria-label="Close"><X size={20} /></button>
+          {!embedded && <button className="p-1 rounded-lg hover:bg-surface text-fg-2" onClick={onClose} aria-label="Close"><X size={20} /></button>}
         </div>
 
-        <div className="flex-1 overflow-auto px-5 py-4 space-y-5">
+        <div className={`flex-1 px-5 py-4 space-y-5 ${embedded ? '' : 'overflow-auto'}`}>
           {!dtoolsLinked && <p className="text-sm text-fg-2 m-0">This project isn't linked to D-Tools yet. Link and sync it from the project overview.</p>}
           {(error || saveError) && <p className="text-sm text-status-danger-fg m-0">{error ?? saveError}</p>}
           {!preview && loading && <div className="flex items-center gap-2 text-sm text-fg-2"><Loader2 size={14} className="animate-spin" /> Reading the D-Tools project…</div>}
@@ -189,10 +202,10 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
               <div className="flex flex-wrap items-center gap-3 mb-2">
                 <h3 className="text-sm font-semibold text-accent m-0">Not on drawings yet <span className="text-fg-3 font-normal">{notDrawn.length}</span></h3>
                 {!ro && <>
-                  <label className="flex items-center gap-1.5 text-xs text-fg-2" title={mappedLocations ? 'Place each new reference in the typicals/rooms mapped to its D-Tools locations' : 'Map typicals to D-Tools locations first (Rooms & Typicals → Typicals from D-Tools)'}>
+                  {!embedded && <label className="flex items-center gap-1.5 text-xs text-fg-2" title={mappedLocations ? 'Place each new reference in the typicals/rooms mapped to its D-Tools locations' : 'Map locations first (Setup → Locations)'}>
                     <input type="checkbox" checked={placeByLocation} disabled={!mappedLocations} onChange={(e) => setPlaceByLocation(e.target.checked)} />
                     Place by D-Tools location {mappedLocations ? `(${mappedLocations} mapped)` : '(none mapped)'}
-                  </label>
+                  </label>}
                   <button className="btn-primary text-xs py-1.5 px-3 ml-auto disabled:opacity-50" disabled={busy || selected.size === 0} onClick={createRefs}>
                     {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Create {selected.size || ''} reference{selected.size === 1 ? '' : 's'}
                   </button>
@@ -256,13 +269,13 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
                     ))}
                   </tbody>
                 </table>
-                {notDrawn.length === 0 && <p className="text-sm text-fg-3 px-3 py-3 m-0">{q ? 'No lines match the filter.' : 'Every D-Tools product line is on the drawings, kept, or excluded.'}</p>}
+                {notDrawn.length === 0 && <p className="text-sm text-fg-3 px-3 py-3 m-0">{q ? 'No lines match the filter.' : 'Every D-Tools product line has a reference, or is kept or excluded.'}</p>}
               </div>
             </section>
           )}
 
           {/* 2. Misc allocations */}
-          {preview && allocations.length > 0 && (
+          {preview && !embedded && allocations.length > 0 && (
             <section>
               <h3 className="text-sm font-semibold text-accent m-0 mb-2">Misc allocations <span className="text-fg-3 font-normal">{allocations.length}</span></h3>
               <div className="border border-border rounded-lg overflow-hidden">
@@ -332,7 +345,10 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
                               {l.engineerNote && <span className="text-xs text-fg-2"> · {l.engineerNote}</span>}
                               <span className="text-xs text-fg-3"> · {l.dtoolsLocations.length} location{l.dtoolsLocations.length === 1 ? '' : 's'}</span></td>
                             <td className="px-2 py-1.5 w-16 text-right tabular-nums">{fmtQty(l.dtoolsQty)}</td>
-                            <td className="px-2 py-1.5 w-28">{!ro && <button className="text-xs text-accent hover:underline flex items-center gap-1" disabled={busy} onClick={() => reinclude(l)}><Undo2 size={12} /> Re-include</button>}</td>
+                            <td className="px-2 py-1.5 w-28">{!ro && (l.excluded === 'location'
+                              ? <span className="text-[11px] text-fg-3" title="Restore the location in Setup → Locations">Setup → Locations</span>
+                              : <button className="text-xs text-accent hover:underline flex items-center gap-1" disabled={busy}
+                                  onClick={() => (data.marks.some((m) => m.location && itemKey(m.manufacturer, m.model) === itemKey(l.manufacturer, l.model)) ? reincludeAt(l) : reinclude(l))}><Undo2 size={12} /> Re-include</button>)}</td>
                           </tr>
                         </Fragment>
                       ))}
@@ -345,9 +361,9 @@ export function BomLinesModal({ preview, loading, error, onRefresh, onClose }: {
           )}
         </div>
 
-        <div className="px-5 py-2.5 border-t border-border text-[11px] text-fg-3 flex items-center gap-2">
+        {!embedded && <div className="px-5 py-2.5 border-t border-border text-[11px] text-fg-3 flex items-center gap-2">
           <PackagePlus size={12} /> New references take the D-Tools quantity as their target; the log shows what's still unplaced.
-        </div>
+        </div>}
       </div>
     </div>
   );

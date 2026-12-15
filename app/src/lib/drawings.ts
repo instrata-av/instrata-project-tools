@@ -11,7 +11,10 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────
-export type SetStatus = 'in_progress' | 'scrub_sent' | 'final';
+export type SetStatus = 'setup' | 'in_progress' | 'scrub_sent' | 'final';
+export type LocationStatus = 'pending' | 'verified' | 'excluded';
+/** Role of one level of a D-Tools location path in the setup wizard. */
+export type SegmentRole = 'building' | 'room' | 'inside' | 'ignore';
 export type SheetType = 'cover' | 'schedule' | 'plan' | 'rcp' | 'elevation' | 'rack' | 'schematic' | 'detail' | 'other';
 export type WorkStatus = 'not_started' | 'in_progress' | 'done';
 export type RefKind = 'equipment' | 'premade_cable' | 'adapter' | 'misc';
@@ -60,7 +63,13 @@ export const REPLACE_REASONS: { key: ReplaceReason; label: string }[] = [
 // ── Records (camelCase mirrors of the dw_ tables) ─────────────────────────────
 interface Stamped { id: string; projectId: string; createdAt: string; createdBy: string | null; updatedAt: string; updatedBy: string | null }
 
-export interface DrawingSet extends Stamped { name: string; status: SetStatus; notes: string | null }
+/** Setup wizard state kept on the set (dw_sets.setup). */
+export interface SetupState {
+  step?: number;
+  /** Misc allocations by `${location}||${key}`: ✓ into a typical, or ✗. */
+  misc?: Record<string, { status: 'verified' | 'excluded'; typicalId: string | null }>;
+}
+export interface DrawingSet extends Stamped { name: string; status: SetStatus; notes: string | null; setup: SetupState | null; generatedAt: string | null }
 export interface Sheet extends Stamped {
   setId: string; number: string; title: string; sheetType: SheetType; sortOrder: number;
   workStatus: WorkStatus; doneBy: string | null; doneAt: string | null;
@@ -73,6 +82,8 @@ export interface Typical extends Stamped {
   setId: string; code: string; name: string; isSingle: boolean; notes: string | null; sortOrder: number;
   /** D-Tools "Typical of N"; when set it is the typical's room count. */
   roomCount: number | null; dtoolsLocation: string | null; building: string | null;
+  /** The D-Tools location is a new path (not in D-Tools yet), for the Phase 2 push. */
+  dtoolsIsNew: boolean;
 }
 export interface Room extends Stamped {
   setId: string; building: string | null; roomNumber: string | null; roomName: string; typicalId: string | null;
@@ -95,7 +106,11 @@ export interface RefItem extends Stamped {
 }
 export interface Placement extends Stamped { refId: string; typicalId: string | null; roomId: string | null; count: number; notes: string | null }
 export interface PlacementSheet extends Stamped { placementId: string; sheetId: string }
-export interface LineMarkRow extends Stamped { setId: string; manufacturer: string; model: string; mark: LineMark; note: string | null }
+export interface LineMarkRow extends Stamped { setId: string; manufacturer: string; model: string; mark: LineMark; note: string | null; location: string | null }
+/** Setup wizard: one D-Tools location and the drawing location (typical) it maps to. */
+export interface LocationMapRow extends Stamped {
+  setId: string; dtoolsLocation: string; segmentRoles: SegmentRole[]; status: LocationStatus; typicalId: string | null; note: string | null;
+}
 
 export interface DrawingSetData {
   sheets: Sheet[];
@@ -109,11 +124,12 @@ export interface DrawingSetData {
   placements: Placement[];
   placementSheets: PlacementSheet[];
   marks: LineMarkRow[];
+  locationMap: LocationMapRow[];
 }
 
 export const emptySetData = (): DrawingSetData => ({
   sheets: [], revisions: [], revisionSheets: [], typicals: [], rooms: [], roomSheets: [],
-  refs: [], items: [], placements: [], placementSheets: [], marks: [],
+  refs: [], items: [], placements: [], placementSheets: [], marks: [], locationMap: [],
 });
 
 // ── snake ↔ camel ─────────────────────────────────────────────────────────────
@@ -141,7 +157,8 @@ function snake(patch: Row): Row {
 
 export type DwTable =
   | 'dw_sets' | 'dw_sheets' | 'dw_revisions' | 'dw_revision_sheets' | 'dw_typicals' | 'dw_rooms'
-  | 'dw_room_sheets' | 'dw_refs' | 'dw_ref_items' | 'dw_placements' | 'dw_placement_sheets' | 'dw_dtools_line_marks';
+  | 'dw_room_sheets' | 'dw_refs' | 'dw_ref_items' | 'dw_placements' | 'dw_placement_sheets' | 'dw_dtools_line_marks'
+  | 'dw_location_map';
 
 function fail(what: string, error: { message: string; code?: string }): never {
   if (error.code === '23505') throw new Error(`${what}: that already exists in this set.`);
@@ -178,8 +195,9 @@ export async function fetchSets(projectId: string): Promise<DrawingSet[]> {
   return (data ?? []).map((r) => camel<DrawingSet>(r as Row));
 }
 
+/** A new set starts in the setup wizard. */
 export async function createSet(projectId: string, name: string): Promise<DrawingSet> {
-  const { data, error } = await supabase.from('dw_sets').insert({ project_id: projectId, name: name.trim() }).select('*').single();
+  const { data, error } = await supabase.from('dw_sets').insert({ project_id: projectId, name: name.trim(), status: 'setup' }).select('*').single();
   if (error) fail('Could not create the drawing set', error);
   return camel<DrawingSet>(data as Row);
 }
@@ -201,13 +219,14 @@ export async function loadDrawingSet(setId: string): Promise<DrawingSetData> {
     }
     return out;
   };
-  const [sheets, revisions, typicals, rooms, refs, marks] = await Promise.all([
+  const [sheets, revisions, typicals, rooms, refs, marks, locationMap] = await Promise.all([
     bySet<Sheet>('dw_sheets'),
     bySet<Revision>('dw_revisions'),
     bySet<Typical>('dw_typicals'),
     bySet<Room>('dw_rooms'),
     bySet<Ref>('dw_refs'),
     bySet<LineMarkRow>('dw_dtools_line_marks', 'created_at'),
+    bySet<LocationMapRow>('dw_location_map', 'dtools_location'),
   ]);
   const [revisionSheets, roomSheets, items, placements] = await Promise.all([
     byParent<RevisionSheet>('dw_revision_sheets', 'revision_id', revisions.map((r) => r.id)),
@@ -217,7 +236,7 @@ export async function loadDrawingSet(setId: string): Promise<DrawingSetData> {
   ]);
   const placementSheets = await byParent<PlacementSheet>('dw_placement_sheets', 'placement_id', placements.map((p) => p.id));
   items.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
-  return { sheets, revisions, revisionSheets, typicals, rooms, roomSheets, refs, items, placements, placementSheets, marks };
+  return { sheets, revisions, revisionSheets, typicals, rooms, roomSheets, refs, items, placements, placementSheets, marks, locationMap };
 }
 
 // ── Permissions (the same SQL helpers RLS and the function use) ──────────────

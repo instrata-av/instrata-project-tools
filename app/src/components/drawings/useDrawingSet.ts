@@ -19,6 +19,7 @@ const KEY: Record<Exclude<DwTable, 'dw_sets'>, keyof DrawingSetData> = {
   dw_placements: 'placements',
   dw_placement_sheets: 'placementSheets',
   dw_dtools_line_marks: 'marks',
+  dw_location_map: 'locationMap',
 };
 type ChildTable = keyof typeof KEY;
 type Row = Record<string, unknown>;
@@ -84,6 +85,8 @@ export interface DrawingsContextValue extends DrawingSetState {
   set: DrawingSet;
   perms: DrawingPermissions;
   dtoolsLinked: boolean;
+  /** Save fields on the set itself (status, setup state) and update the page's copy. */
+  patchSet: (patch: Partial<Pick<DrawingSet, 'status' | 'setup' | 'generatedAt'>>) => Promise<DrawingSet | undefined>;
 }
 
 export const DrawingsContext = createContext<DrawingsContextValue | null>(null);

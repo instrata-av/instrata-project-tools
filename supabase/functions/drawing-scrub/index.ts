@@ -79,13 +79,14 @@ async function loadLog(supabase: SupabaseClient, setId: string): Promise<Drawing
     });
     return rows;
   };
-  const [sheets, typicals, rooms, refs, marks, decisions] = await Promise.all([
+  const [sheets, typicals, rooms, refs, marks, decisions, locationMap] = await Promise.all([
     q('dw_sheets', 'id, number, work_status, sort_order'),
     q('dw_typicals', 'id, code, name, room_count, dtools_location'),
     q('dw_rooms', 'id, room_number, room_name, typical_id, dtools_location'),
     q('dw_refs', 'id, kind, tag, description, target_count, alloc_location, alloc_key, alloc_qty, alloc_amount'),
-    q('dw_dtools_line_marks', 'manufacturer, model, mark, note'),
+    q('dw_dtools_line_marks', 'manufacturer, model, mark, note, location'),
     q('dw_scrub_decisions', 'line_key, decision, note, drawing_qty, dtools_qty, decided_by_name, decided_at'),
+    q('dw_location_map', 'dtools_location, status, typical_id'),
   ]);
   const refIds = refs.map((r) => r.id);
   const [items, placements] = await Promise.all([
@@ -97,7 +98,7 @@ async function loadLog(supabase: SupabaseClient, setId: string): Promise<Drawing
   const placementSheets = await q('dw_placement_sheets', 'placement_id, sheet_id', 'placement_id', placements.map((p) => p.id));
   return {
     sheets: sheets.sort((a, b) => a.sort_order - b.sort_order),
-    typicals, rooms, refs, items, placements, placementSheets, marks, decisions,
+    typicals, rooms, refs, items, placements, placementSheets, marks, decisions, locationMap,
   };
 }
 

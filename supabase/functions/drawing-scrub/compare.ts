@@ -25,6 +25,11 @@
 //     being compared one by one.
 //   * Every drawing item must be validated by the engineer before its line can be
 //     Validated or Changed.
+//   * Setup wizard (round 3): dw_location_map folds D-Tools locations into their
+//     drawing location (Large Conference\Display → Large Conference, the
+//     typical's dtools_location), and a location marked 'excluded' drops its
+//     lines out (excluded reason 'location'). A mark with a location applies in
+//     that location only (misc lines ✗'d in the wizard).
 
 // ── Inputs ──────────────────────────────────────────────────────────────────
 
@@ -85,7 +90,9 @@ export interface DwItem {
 }
 export interface DwPlacement { id: string; ref_id: string; typical_id: string | null; room_id: string | null; count: number }
 export interface DwPlacementSheet { placement_id: string; sheet_id: string }
-export interface DwMark { manufacturer: string; model: string; mark: 'not_drawn_keep' | 'confirm_rem' | 'include'; note: string | null }
+export interface DwMark { manufacturer: string; model: string; mark: 'not_drawn_keep' | 'confirm_rem' | 'include'; note: string | null; location?: string | null }
+/** Setup wizard: one D-Tools location's mapping (add_drawings_setup_wizard.sql). */
+export interface DwLocationMap { dtools_location: string; status: 'pending' | 'verified' | 'excluded'; typical_id: string | null }
 export interface DwDecision {
   line_key: string;
   decision: 'approved' | 'rejected' | 'needs_info';
@@ -106,6 +113,8 @@ export interface DrawingLog {
   placementSheets: DwPlacementSheet[];
   marks: DwMark[];
   decisions: DwDecision[];
+  /** Absent on sets made before the setup wizard. */
+  locationMap?: DwLocationMap[];
 }
 
 export interface ScrubMeta {
@@ -128,7 +137,7 @@ export type Code = 'VAL' | 'ADD' | 'REP' | 'REM' | 'QTY' | 'OFE' | 'MISC' | 'BBO
 export type Category = 'changed' | 'pending' | 'validated' | 'not_drawn_keep';
 export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued' | 'not_placed';
 /** Why a line is left out of the comparison. */
-export type ExcludedReason = 'shipping' | 'services' | 'keep';
+export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location';
 
 export interface ScrubDecision {
   decision: DwDecision['decision'];
@@ -215,6 +224,8 @@ export interface ScrubResult {
   miscAllocations: MiscAllocation[];
   /** Every D-Tools location FullName (for seeding typicals). */
   dtoolsLocations: string[];
+  /** Raw D-Tools locations that hold lines, with what they hold (setup wizard step 1). */
+  locationSummary: { location: string; products: number; labor: number; misc: number; excluded: boolean }[];
   /** References from the BoM with instances still to place. */
   unplaced: { refId: string; tag: string | null; target: number; placed: number }[];
 }
@@ -347,7 +358,18 @@ export function runScrub(
 ): ScrubResult {
   const cat = new CatalogIndex(catalogRows);
   const warnings: string[] = [];
-  const locOf = (l: DtLine) => locationNames.get(String(l.LocationId ?? '')) ?? '';
+  const rawLocOf = (l: DtLine) => locationNames.get(String(l.LocationId ?? '')) ?? '';
+  // Setup wizard map: fold a D-Tools location into its drawing location (the
+  // typical's dtools_location) and spot excluded ones.
+  const typicalLoc = new Map(log.typicals.map((t) => [t.id, (t.dtools_location ?? '').trim()]));
+  const mapByLoc = new Map((log.locationMap ?? []).map((m) => [m.dtools_location.trim().toUpperCase(), m]));
+  const mapOf = (raw: string) => mapByLoc.get(raw.trim().toUpperCase());
+  const locOf = (l: DtLine) => {
+    const raw = rawLocOf(l);
+    const m = mapOf(raw);
+    return (m && m.status !== 'excluded' && m.typical_id && typicalLoc.get(m.typical_id)) || raw;
+  };
+  const isExcludedLoc = (l: DtLine) => mapOf(rawLocOf(l))?.status === 'excluded';
 
   const sheetsById = new Map(log.sheets.map((s) => [s.id, s]));
   const sheetsDone = log.sheets.filter((s) => s.work_status === 'done').length;
@@ -372,7 +394,9 @@ export function runScrub(
     const s = sheetsById.get(ps.sheet_id);
     if (s) sheetsByPlacement.set(ps.placement_id, [...(sheetsByPlacement.get(ps.placement_id) ?? []), s.number]);
   }
-  const marksByKey = new Map(log.marks.map((m) => [itemKey(m.manufacturer, m.model), m]));
+  const marksByKey = new Map(log.marks.filter((m) => !(m.location ?? '').trim()).map((m) => [itemKey(m.manufacturer, m.model), m]));
+  const marksByLocKey = new Map(log.marks.filter((m) => (m.location ?? '').trim())
+    .map((m) => [`${m.location!.trim().toUpperCase()}||${itemKey(m.manufacturer, m.model)}`, m]));
   const decisionsByKey = new Map(log.decisions.map((d) => [d.line_key, d]));
 
   /** D-Tools locations a placement stands for (null when it can't be mapped). */
@@ -459,6 +483,15 @@ export function runScrub(
     const row = cat.get(it.catalog_product_id) ?? cat.resolve(it.manufacturer, it.model);
     drawnKeys.add(keyFor(row, it.manufacturer, it.model));
   }
+  // What each raw D-Tools location holds (setup wizard step 1).
+  const locSummary = new Map<string, ScrubResult['locationSummary'][number]>();
+  const summaryOf = (l: DtLine) => {
+    const raw = rawLocOf(l);
+    let e = locSummary.get(raw);
+    if (!e) { e = { location: raw, products: 0, labor: 0, misc: 0, excluded: isExcludedLoc(l) }; locSummary.set(raw, e); }
+    return e;
+  };
+  for (const l of laborLines) summaryOf(l).labor++;
   for (const line of dtLines) {
     const manufacturer = String(line.Manufacturer ?? '').trim();
     const model = String(line.Model ?? '').trim();
@@ -468,9 +501,16 @@ export function runScrub(
     const row = cat.resolve(manufacturer, model, line.PartNumber);
     const key = keyFor(row, manufacturer, model);
 
+    const misc = isMiscLine(model, description);
+    summaryOf(line)[misc ? 'misc' : 'products']++;
+    // A location ✗'d in the setup wizard: out of the comparison.
+    if (isExcludedLoc(line)) { excludedLines.push({ line, reason: 'location', note: rawLocOf(line) }); continue; }
+
     // Misc allocations: one per location + misc product.
-    if (isMiscLine(model, description)) {
+    if (misc) {
       const loc = locOf(line);
+      const locMark = marksByLocKey.get(`${loc.trim().toUpperCase()}||${ik}`);
+      if (locMark?.mark === 'not_drawn_keep') { excludedLines.push({ line, reason: 'keep', note: locMark.note }); continue; }
       const k = `${loc}||${ik}`;
       const a = miscAllocMap.get(k) ?? {
         location: loc, key: ik, manufacturer, model, description, qty: 0, amount: 0, claimedByRefId: allocClaim.get(k)?.id ?? null,
@@ -764,9 +804,9 @@ export function runScrub(
   for (const { line, reason, note } of excludedLines) {
     const manufacturer = String(line.Manufacturer ?? '').trim();
     const model = String(line.Model ?? '').trim();
-    const k = `${itemKey(manufacturer, model)}|${reason}`;
+    const loc = reason === 'location' ? rawLocOf(line) : locOf(line);
+    const k = `${itemKey(manufacturer, model)}|${reason}${reason === 'location' ? `|${loc}` : ''}`;
     const existing = excludedByKey.get(k);
-    const loc = locOf(line);
     if (existing) {
       existing.dtoolsQty = round(existing.dtoolsQty + num(line.Quantity));
       existing.dtoolsSiItemIds.push(String(line.SIItemId));
@@ -782,7 +822,7 @@ export function runScrub(
       });
     }
     const l: ScrubLine = {
-      lineKey: `${itemKey(manufacturer, model)}|EXCLUDED`,
+      lineKey: `${itemKey(manufacturer, model)}|EXCLUDED${reason === 'location' ? `|${loc}` : ''}`,
       category: 'not_drawn_keep', code: null, excluded: reason,
       manufacturer, model, description: String(line.Description ?? '').trim(),
       catalogProductId: row?.id ?? null, discontinued: !!row?.discontinued, isOfe: !!line.IsOfe,
@@ -816,6 +856,8 @@ export function runScrub(
       .map((a) => ({ ...a, qty: round(a.qty), amount: money(a.amount) }))
       .sort((a, b) => a.location.localeCompare(b.location, undefined, { numeric: true })),
     dtoolsLocations: sortNat(uniq([...locationNames.values()].filter(Boolean))),
+    locationSummary: [...locSummary.values()].filter((e) => e.location)
+      .sort((a, b) => a.location.localeCompare(b.location, undefined, { numeric: true })),
     unplaced,
   };
 }

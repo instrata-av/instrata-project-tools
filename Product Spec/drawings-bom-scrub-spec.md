@@ -224,6 +224,34 @@ Initial list, agreed for beta (2026-12-15); expect tuning.
 
 New post-sales tool **Drawings** at `projects/:projectId/drawings`, behind `FEATURES.drawings`. Added to `postsalesTools`, the overview `postItems` and `App.tsx` routes, with `<PhaseRibbon phase="Post-Sales">`.
 
+### 7.0 Setup wizard (round 3, Seth 2026-12-15)
+
+Pressing **Start** opens a four-step wizard. The set stays in a `setup` state, and the main tabs stay hidden, until **Generate**. The wizard can be closed and resumed. **D-Tools is the only source of locations**: the project wiki pull is removed from every Drawings screen. The wiki comes back later as the place scrub notes are written to (when and why a product changed).
+
+**Step 1: Locations.** The wizard reads the D-Tools location tree (base location + up to 5 sublocations) and lists every location that holds lines.
+- Each path level gets a role: **Building**, **Room**, **Inside room** (folds into the room above it), or **Ignore**. Exactly one level is the Room. Levels above it are Building or Ignore. Levels below it are Inside room or Ignore. There is no separate Floor role: extra levels above the room join the building label ("Bldg A · Level 2").
+- The app guesses the roles. A level named like a spot in a room (Display, Rack, Ceiling, Table, Credenza, Lectern, Wall, Floor box, Head end…) is guessed Inside room, so `Large Conference\Display` and `Large Conference\Rack` fold into one **Large Conference** location.
+- D-Tools locations that fold together form one **drawing location**, which becomes one typical. Each has a prefix (LCR, editable), a name, a building and a **Typical of N**. N is read from the name when it is spelled out ("(Typical of 5)"); other forms ("Typ. 5", "(x5)") are a guess marked *verify*; with nothing, N = 1.
+- **✓ / ✗ on every drawing location.** ✓ validates it and creates its typical. ✗ moves it to **Excluded locations** (Labor and Services, Technical Services…); its lines drop out of the BoM steps and the scrub (excluded reason `location`) and it can be restored at any time. Nothing is pre-checked; a "Verify all spelled-out matches" button checks the exact ones. **Next** needs a ✓ or ✗ on every location.
+- **Add location** needs a D-Tools target: an existing D-Tools location (sublocations included) or a new path of up to 5 levels, saved for the Phase 2 push (`dw_typicals.dtools_is_new`) so new items don't land unassigned.
+- **Rooms are generated, never entered here.** Typical of 5 with prefix LCR → typical `LCR` and rooms `LCR1`–`LCR5` (Typical of 1 → one room named after the location). Rooms & Typicals groups rooms under their typical, where engineers type the real room numbers and names.
+
+**Step 2: BoM.** The BoM lines module (create references from lines, tag prefixes, keep / remove, excluded list), without placing: placements are written at Generate.
+
+**Step 3: Misc.** Each D-Tools misc line, with its location mapped automatically through step 1 (changeable). ✓ makes a misc group in that location at Generate. ✗ keeps it out of the scrub for that location only (a location-scoped `not_drawn_keep` mark).
+
+**Step 4: Verify / Generate.** One block per drawing location: the rooms to create, each reference with the quantity it will be placed with next to the D-Tools quantity there, the misc groups, and the D-Tools lines in that location that were not turned into references. **Generate** writes the rooms, placements (D-Tools qty per location ÷ the typical's rooms, exact shares allowed) and misc groups, sets the set to `in_progress` and opens the Log.
+
+**Re-running setup.** A **Setup** button reopens the wizard after Generate. D-Tools locations that are new since the last run show up as unverified and must be ✓ / ✗ before Generate. Generate only adds (missing rooms when N grew, placements for references that have none, new misc groups); it never deletes what is already placed.
+
+**Why it matters for the scrub:** every placement now maps to a D-Tools location by construction, so the per-location breakdown (D-4) is always available.
+
+**Data (`add_drawings_setup_wizard.sql`):**
+- `dw_sets.status` gains `setup`; `dw_sets.setup` (jsonb: wizard step, misc ✓ / ✗, last generated) and `generated_at`.
+- `dw_location_map`: one row per D-Tools location in the set: `dtools_location` (FullName), `segment_roles` (text[]), `status` (`pending` / `verified` / `excluded`), `typical_id`. The scrub reads it to fold lines into their drawing location and to exclude ✗'d locations.
+- `dw_typicals.dtools_is_new`: the D-Tools target is a path that doesn't exist in D-Tools yet.
+- `dw_dtools_line_marks.location`: a mark that applies only in one D-Tools location (misc ✗).
+
 ### 7.1 Log (default tab) — proposed layout to vet
 
 The replacement for the engineer's spreadsheet.
@@ -249,7 +277,7 @@ The replacement for the engineer's spreadsheet.
 
 - Typicals list (code, name, room count).
 - Room schedule grid: building, room number, room name, typical, plan / RCP / schematic refs ("01 - AV115"), D-Tools location, remarks.
-- Seed rooms from D-Tools locations or from `wiki_rooms`; paste from Excel.
+- Typicals and rooms come from the setup wizard (§7.0); rooms are grouped under their typical to fill in real room numbers and names. Paste from Excel still works. (The `wiki_rooms` seed was removed in round 3.)
 - "Typical of 1" toggle for room-by-room projects: creates one single typical per room automatically.
 
 ### 7.3 Sheets & Revisions
