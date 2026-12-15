@@ -295,12 +295,18 @@ A **BoM Scrub** card on `ProjectWiki.tsx` showing the latest run's counts, statu
 
 Depends on the sandbox test in §12.
 
+**Approved-only guard (Seth, 2026-12-15).** D-Tools only allows change orders on an **Approved** project. On a project that isn't approved (Budgetary, Quoted…), a published deletion removes the line **immediately**, with no revision and no one reviewing it. On an approved project, a pending change order shows the line struck through until a person approves the CO in SI. Approval is usually set well before the scrub, but it can be forgotten or skipped. So:
+- `dtools-scrub-co` re-reads the live project (`GET /SI/Subscribe/Projects`) immediately before publishing and refuses unless `Project.Approved === true`. A missing or unreadable field counts as not approved (fail closed). It never trusts the run's snapshot or our `projects.phase`.
+- The refusal is shown on the Scrub tab: "D-Tools project isn't Approved. Mark it Approved in D-Tools, then push again." Nothing is sent, not even the CO header.
+- The scrub run records the D-Tools approval state it saw (`result.meta.dtoolsApproved`, built in Phase 1), and the Scrub tab warns before **Send to pre-sales** when it's false, so the gap is caught early.
+- No path ever publishes a removal (`COChangeTypeId: 2`, or a quantity reduction) outside a change order, including the fallback below.
+
 - Edge function **`dtools-scrub-co`**:
   1. `NewChangeOrder` with `TypeId: 1` (Internal), `IntegrationChangeOrderId = scrub-{set_id}` (one CO per set, updated on each run), `Name = "BoM Scrub — {set name} — Run {n}"`, `Notes` = summary counts + link to the run in Project Tools.
   2. `Publish/Projects/Update` with `NewProjectItems` for ADD / REP-add / QTY-up / MISC (`COChangeTypeId: 1`) and deletes for REM / REP-remove / QTY-down (`COChangeTypeId: 2`, `OriginalApprovedItemId` where the item is approved), each carrying the scrub note in a line custom field (`[SCRUB] TV1 · AV115, AV402 · MR1 ×12 · replaces X (discontinued) · note`).
   3. Save `co_message_id`; poll `PublishedMessageStatus` on page load, as Auto-Review does.
 - Pre-sales reviews the change order in SI ("Update from Integration", then the CO). The pre-sales review screen becomes read-mostly and shows status from the synced `change_orders` / `change_order_items`.
-- **Fallback if items can't be attached to the CO:** publish the CO header with the full line list in `Notes` (2,000 chars, truncated with a link) and push the new items through `Update` flagged in the scrub custom field; pre-sales moves them into the CO in SI.
+- **Fallback if items can't be attached to the CO:** publish the CO header with the full line list in `Notes` (2,000 chars, truncated with a link) and push only the **new** items through `Update` flagged in the scrub custom field; pre-sales moves them into the CO in SI. Removals and quantity reductions are listed in the CO notes only and never published as deletions, since outside a CO they apply immediately. The approved-only guard applies here too.
 
 ### Phase 3: Exports for CAD and Excel
 
@@ -373,6 +379,7 @@ Depends on the sandbox test in §12.
 - **Adoption.** If logging feels slower than the private spreadsheet, engineers won't use it. Mitigation: keyboard-first grid, paste from Excel, the side panel doing the BoM cross-check for them, and a beta with one engineer on a live project.
 - **Published changes require a check-in in SI** before they show (`dtools-review-notes/index.ts:9-12`). Pre-sales needs to know to open the project's "Update from Integration" screen.
 - **Approved / locked projects**: `Update` behavior on approved projects is untested (open item in `dtools-price-pushback-feasibility.md`). Post-sales projects are usually approved, which is exactly why the CO route matters.
+- **Project not marked Approved in D-Tools** (forgotten or skipped): deletions would apply immediately with no revision. Mitigation: the approved-only guard in Phase 2 (fail closed, live check right before publishing) and an early warning on the Scrub tab.
 
 ---
 
@@ -387,6 +394,8 @@ D-Tools sandbox test, on **Test Review Flow** (projects.id `610f09f5-b4ad-48d6-b
 5. Re-send step 1 with the same `IntegrationChangeOrderId`. Confirm it updates, not duplicates.
 6. Confirm the scrub note custom field (D-3) shows on CO lines in SI.
 7. Confirm our sync reads the CO back into `change_orders` / `change_order_items` with Internal category and Added/Removed types.
+8. On a project that is **not** Approved (e.g. Test Review Flow, currently Budgetary): send `NewChangeOrder` and record the exact error D-Tools returns, so the guard's message can match it. Do **not** send any removal there: per Seth, it would delete the line immediately.
+9. Confirm `Project.Approved` in the `Subscribe/Projects` payload flips when the project is marked Approved in SI (after check-in), so the guard reads the real state.
 
 Also before Phase 1:
 - Vet §7.1 with the post-sales engineering manager.

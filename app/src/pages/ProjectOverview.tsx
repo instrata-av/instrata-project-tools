@@ -4,7 +4,7 @@ import {
   FileText, MessageSquareWarning, ClipboardCheck, BookOpen,
   Upload, Plus, Package, RefreshCw, Loader2, Check,
   ScanLine, Scale, ChevronRight, Users, ChevronDown,
-  Calendar, Truck, ShieldCheck, MapPin, Download,
+  Calendar, Truck, ShieldCheck, MapPin, Download, PencilRuler,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +25,7 @@ import { fileGeneratedFile } from '../lib/projectFiles';
 import { generateBoMWorkbook, downloadBoM, XLSX_MIME } from '../utils/exportBoMExcel';
 import { FEATURES } from '../config/featureFlags';
 import { fetchScheduleItems, healthOf, isDone, type ScheduleItem } from '../lib/projectSchedule';
+import { fetchLatestProjectRun, RUN_STATUS, type ScrubRun } from '../lib/drawingScrub';
 import type {
   ItemCategory, SubmittalItemLocation, ProjectPhase, ProjectStatus,
   ProjectChangeOrder, ChangeOrderStatus, ChangeOrderItem, BomItemType, DToolsSyncDelta,
@@ -55,6 +56,8 @@ export function ProjectOverview() {
   const addSelfToProject = useStore((s) => s.addSelfToProject);
   const { isAdmin } = useAuth();
   const scheduleItems = useScheduleItems(FEATURES.schedule ? projectId : undefined);
+  const showDrawings = FEATURES.drawings || isAdmin;
+  const latestScrub = useLatestScrub(showDrawings ? projectId : undefined);
 
   const submittals = useMemo(() => allSubmittals.filter((x) => x.projectId === projectId), [allSubmittals, projectId]);
   const rfis = useMemo(() => allRfis.filter((x) => x.projectId === projectId), [allRfis, projectId]);
@@ -243,6 +246,13 @@ export function ProjectOverview() {
   ];
   const postItems: ToolItem[] = [
     { tool: 'submittals',   icon: FileText,             label: 'Submittals',   value: submittals.length, sub: `${subsApproved} approved · ${subsPending} pending` },
+    ...(showDrawings ? [{
+      tool: 'drawings', icon: PencilRuler, label: 'Drawings',
+      value: latestScrub ? latestScrub.counts.changed : '—',
+      sub: latestScrub
+        ? `Scrub run ${latestScrub.runNumber}: ${latestScrub.counts.changed} changed · ${latestScrub.counts.pending} pending · ${RUN_STATUS[latestScrub.status].label.toLowerCase()}`
+        : 'No scrub yet',
+    } satisfies ToolItem] : []),
     { tool: 'closeout',     icon: ClipboardCheck,       label: 'Closeout',     value: closeout?.punchItems.length ?? 0, sub: closeout ? `${punchOpen} open punch items` : 'Not yet started' },
     FEATURES.ownerManual
       ? { tool: 'manual',   icon: BookOpen, label: 'Owner Manual', value: manuals.length, sub: manuals.length > 0 ? `${manuals[0].sections.length} sections` : 'Generated after closeout' }
@@ -1877,6 +1887,20 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
 
 /** The project's schedule rows, for the overview card. Errors (or a database
  *  without the table yet) just leave the card at zero. */
+/** Latest BoM scrub run on the project (Drawings tile). */
+function useLatestScrub(projectId: string | undefined): ScrubRun | null {
+  const [run, setRun] = useState<{ id: string | undefined; run: ScrubRun | null }>({ id: undefined, run: null });
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    fetchLatestProjectRun(projectId)
+      .then((r) => { if (live) setRun({ id: projectId, run: r }); })
+      .catch(() => { if (live) setRun({ id: projectId, run: null }); });
+    return () => { live = false; };
+  }, [projectId]);
+  return run.id === projectId ? run.run : null;
+}
+
 function useScheduleItems(projectId: string | undefined): ScheduleItem[] {
   const [items, setItems] = useState<{ id: string | undefined; rows: ScheduleItem[] }>({ id: undefined, rows: [] });
   useEffect(() => {
