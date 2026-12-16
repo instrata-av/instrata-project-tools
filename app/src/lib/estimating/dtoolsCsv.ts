@@ -13,10 +13,10 @@
 //   * Misc → Product row (Instrata / MHCC/SIF). S&H rows only when asked: the
 //     D-Tools template normally calculates S&H itself.
 //   * Engineering / Mobilization / Training → Labor rows in Labor and Services.
-//   * Fixed project costs, Premier Protect, workmanship warranty → Labor rows
-//     with a fixed labor cost/price.
+//   * Fixed project costs, travel, Premier Protect, workmanship warranty →
+//     "Item" Labor rows, quantity × unit cost / price (as D-Tools carries them).
 // Margin and markup are written as decimals (0.3 = 30%). Open questions for
-// the sandbox import test (spec T2): multi-labor rows, fixed-price rows, margin format.
+// the sandbox import test (spec T2): multi-labor rows, Item rows, margin format.
 import type { EstimateResult, ItemRole } from './calc.ts';
 import { dtoolsFullName, type CalcLocation } from './calc.ts';
 
@@ -90,9 +90,13 @@ export function buildDtoolsCsv(
     return { 'Item Type': 'Labor', Quantity: '1', Location: location, 'Labor Types': type, 'Unit Labor Hours': num(hours),
       'Labor Unit Cost': money2(r.cost), 'Labor Unit Price': money2(r.price), 'Fixed Labor Cost': '0', 'Fixed Labor Price': '0' };
   };
-  const fixedRow = (location: string, it: CsvItem, cost: number, price: number): CsvRow => ({
-    'Item Type': 'Labor', Manufacturer: it.manufacturer, Model: it.model, Quantity: '1', Location: location,
-    'Fixed Labor Cost': money2(cost), 'Fixed Labor Price': money2(price), 'Unit Labor Hours': '0',
+  // D-Tools carries travel, rentals, subcontractors and Premier Protect as
+  // "Item" labor lines: quantity × unit cost / price (e.g. Hotel 12 × $2,000).
+  const itemRow = (location: string, it: CsvItem, qty: number, cost: number, price: number): CsvRow => ({
+    'Item Type': 'Labor', Manufacturer: it.manufacturer, Model: it.model, Quantity: num(qty), Location: location,
+    'Short Description': it.description, 'Unit Cost': num(cost), 'Unit Price': num(price),
+    Margin: num(marginOf(cost, price)), Markup: num(markupOf(cost, price)),
+    'Fixed Labor Cost': '0', 'Fixed Labor Price': '0', 'Unit Labor Hours': '0',
   });
 
   for (const it of sorted) {
@@ -129,8 +133,8 @@ export function buildDtoolsCsv(
         if (it.laborType && rates.labor[it.laborType]) {
           out.push(laborRow(location, it.laborType, totalQty));
         } else {
-          out.push(fixedRow(location, it, it.unitCost ?? 0, it.unitPrice ?? 0));
-          notes.add('Fixed-cost lines (equipment rental, subcontractors, Premier Protect) are Labor rows with a fixed labor cost and price.');
+          out.push(itemRow(location, it, it.qty, it.unitCost ?? 0, it.unitPrice ?? 0));
+          notes.add('Rental, subcontractor, warranty and travel lines are "Item" Labor rows (quantity × unit cost and price), the way D-Tools projects carry them.');
         }
         break;
       }
@@ -157,14 +161,15 @@ export function buildDtoolsCsv(
       case 'warranty_protect': {
         if (!it.included) { notes.add('Premier Protect is switched off, so it is not in the file.'); break; }
         const m = result.calcValues.get(it.id) ?? { cost: 0, price: 0 };
-        out.push(fixedRow(location, it, m.cost, m.price));
+        out.push(itemRow(location, it, 1, m.cost, m.price));
         break;
       }
       case 'warranty_workmanship':
-        out.push(fixedRow(location, it, 0, 0));
+        out.push(itemRow(location, it, 1, 0, 0));
         break;
       case 'travel':
-        out.push(fixedRow(location, it, (it.unitCost ?? 0) * it.qty, (it.unitPrice ?? 0) * it.qty));
+        out.push(itemRow(location, it, it.qty, it.unitCost ?? 0, it.unitPrice ?? 0));
+        notes.add('Rental, subcontractor, warranty and travel lines are "Item" Labor rows (quantity × unit cost and price), the way D-Tools projects carry them.');
         break;
     }
   }

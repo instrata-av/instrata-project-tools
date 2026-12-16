@@ -1,8 +1,8 @@
 // Estimating (pre-sales). Spec: Product Spec/estimating-spec.md.
 // Start a new estimate opens the wizard (project information → locations →
-// Generate); after that the tabs open the estimate's sections. Phase 1:
-// Equipment and Locations; the other tabs arrive in later phases. Nothing
-// here writes to D-Tools or Salesforce yet.
+// Generate); after that the tabs open the estimate's sections:
+// Equipment, Labor, Locations, Calculated Items, Travel, Project Labor and
+// Warranty. Nothing here writes to D-Tools or Salesforce yet.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Calculator, CloudDownload, Loader2, Plus, UserCheck, X } from 'lucide-react';
@@ -24,6 +24,7 @@ import { LaborTab } from '../components/estimating/LaborTab';
 import { CalculatedTab } from '../components/estimating/CalculatedTab';
 import { ProjectLaborTab } from '../components/estimating/ProjectLaborTab';
 import { WarrantyTab } from '../components/estimating/WarrantyTab';
+import { TravelTab } from '../components/estimating/TravelTab';
 import { ReviewSummary } from '../components/estimating/ReviewSummary';
 import { ExportCsvButton } from '../components/estimating/ExportCsv';
 import { reviewEstimate } from '../lib/estimating/review';
@@ -31,19 +32,16 @@ import { locationPath } from '../lib/estimating/tree';
 import { loadEstimateData } from '../lib/estimating/data';
 
 const TABS = [
-  { key: 'equipment', label: 'Equipment', phase: 1 },
-  { key: 'labor', label: 'Labor', phase: 1 },
-  { key: 'locations', label: 'Locations', phase: 1 },
-  { key: 'calculated', label: 'Calculated Items', phase: 1 },
-  { key: 'travel', label: 'Travel', phase: 3 },
-  { key: 'project-labor', label: 'Project Labor', phase: 1 },
-  { key: 'warranty', label: 'Warranty', phase: 1 },
+  { key: 'equipment', label: 'Equipment' },
+  { key: 'labor', label: 'Labor' },
+  { key: 'locations', label: 'Locations' },
+  { key: 'calculated', label: 'Calculated Items' },
+  { key: 'travel', label: 'Travel' },
+  { key: 'project-labor', label: 'Project Labor' },
+  { key: 'warranty', label: 'Warranty' },
 ] as const;
 type TabKey = typeof TABS[number]['key'];
 
-const COMING: Record<string, string> = {
-  travel: 'The GSA-based travel calculator (hotel and per diem by site ZIP, mileage, airfare, rental car, travel hours) arrives in Phase 3.',
-};
 
 export function EstimatingPage() {
   const { projectId = '' } = useParams();
@@ -192,7 +190,7 @@ export function EstimatingPage() {
                     <button key={t.key} onClick={() => setTab(t.key)}
                       className={`px-3.5 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
                         tab === t.key ? 'border-orange text-accent' : 'border-transparent text-fg-2 hover:text-accent'}`}>
-                      {t.label}{t.phase > 1 && <span className="ml-1 text-[9px] align-top text-fg-3">soon</span>}
+                      {t.label}
                     </button>
                   ))}
                 </div>
@@ -209,6 +207,7 @@ export function EstimatingPage() {
               {tab === 'calculated' && <CalculatedTab />}
               {tab === 'project-labor' && <ProjectLaborTab />}
               {tab === 'warranty' && <WarrantyTab />}
+              {tab === 'travel' && <TravelTab />}
               {tab === 'locations' && (
                 <div className="bg-surface-2 border border-border rounded-xl p-5 space-y-3">
                   <p className="text-xs text-fg-2 m-0">
@@ -219,9 +218,6 @@ export function EstimatingPage() {
                     onChange={async (next) => { const d = { ...state.data, locations: next }; state.setData(d); await resyncSeeds(d); }}
                     onError={setPageError} />
                 </div>
-              )}
-              {COMING[tab] && (
-                <div className="bg-surface-2 border border-border rounded-xl p-6 text-sm text-fg-2">{COMING[tab]}</div>
               )}
             </>
           )}

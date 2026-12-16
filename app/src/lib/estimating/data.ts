@@ -6,6 +6,7 @@
 // Nothing here writes to D-Tools or Salesforce.
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { DEFAULT_CALC, type CalcDefaults, type CalcRule, type EstimateRates, type ItemRole, type LaborRate, type LocationKind } from './calc';
+import type { TravelInputs, TravelLine, TravelRates } from './travel';
 
 // ── Records ───────────────────────────────────────────────────────────────────
 export interface Address { street1: string; street2: string; city: string; state: string; zip: string; country: string }
@@ -40,6 +41,8 @@ export interface Estimate extends Stamped {
   dtoolsProjectId: string | null;
   generatedAt: string | null;
   notes: string | null;
+  /** One-way drive miles from the branch office to the site (typed, D-11). */
+  branchMiles: number | null;
 }
 
 export interface EstLocation extends Stamped {
@@ -88,6 +91,8 @@ export interface EstItem extends Stamped {
   notes: string | null;
   sortOrder: number;
   dtoolsSiItemId: string | null;
+  /** Travel block that generated this line (role 'travel'). */
+  travelRef: string | null;
 }
 
 export interface EstItemLabor extends Stamped {
@@ -98,8 +103,19 @@ export interface EstItemLabor extends Stamped {
   sortOrder: number;
 }
 
-export interface EstimateData { locations: EstLocation[]; items: EstItem[]; labor: EstItemLabor[] }
-export const emptyEstimateData = (): EstimateData => ({ locations: [], items: [], labor: [] });
+/** GSA rates a travel block used. */
+export interface GsaInfo { zip: string; fiscalYear: number; city: string | null; county: string | null; state: string | null; standardRate: boolean; lodging: Record<string, number>; mie: number; fetchedAt: string }
+
+export interface EstTravel extends Stamped {
+  estimateId: string;
+  label: string;
+  inputs: TravelInputs;
+  gsa: GsaInfo | null;
+  sortOrder: number;
+}
+
+export interface EstimateData { locations: EstLocation[]; items: EstItem[]; labor: EstItemLabor[]; travel: EstTravel[] }
+export const emptyEstimateData = (): EstimateData => ({ locations: [], items: [], labor: [], travel: [] });
 
 export interface Region { key: string; label: string; ptBusinessUnit: string | null; laborAdjustmentPct: number; sortOrder: number }
 
@@ -107,7 +123,7 @@ export interface Region { key: string; label: string; ptBusinessUnit: string | n
 type Row = Record<string, unknown>;
 const toCamelKey = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const toSnakeKey = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-const NUMERIC = new Set(['qty', 'unitCost', 'unitPrice', 'hoursPerUnit', 'typicalCount', 'depth', 'sortOrder', 'revision', 'laborAdjustmentPct', 'dtoolsTypeId']);
+const NUMERIC = new Set(['qty', 'unitCost', 'unitPrice', 'hoursPerUnit', 'typicalCount', 'depth', 'sortOrder', 'revision', 'laborAdjustmentPct', 'dtoolsTypeId', 'branchMiles']);
 function camel<T>(row: Row): T {
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) {
@@ -126,7 +142,7 @@ function snake(patch: Row): Row {
   return out;
 }
 
-export type EstTable = 'est_estimates' | 'est_locations' | 'est_items' | 'est_item_labor';
+export type EstTable = 'est_estimates' | 'est_locations' | 'est_items' | 'est_item_labor' | 'est_travel';
 
 function fail(what: string, error: { message: string; code?: string }): never {
   if (error.code === '23505') throw new Error(`${what}: that already exists.`);
@@ -189,7 +205,11 @@ export async function loadEstimateData(estimateId: string): Promise<EstimateData
     if (error) throw new Error(`Labor: ${error.message}`);
     labor.push(...(data ?? []).map((r) => camel<EstItemLabor>(r as Row)));
   }
-  return { locations: (locs.data ?? []).map((r) => camel<EstLocation>(r as Row)), items: itemRows, labor };
+  // est_travel arrives with add_estimating_travel.sql; until then there is no travel.
+  const trav = await supabase.from('est_travel').select('*').eq('estimate_id', estimateId).order('sort_order').order('created_at');
+  if (trav.error && trav.error.code !== '42P01' && trav.error.code !== 'PGRST205') throw new Error(`Travel: ${trav.error.message}`);
+  const travel = (trav.data ?? []).map((r) => camel<EstTravel>(r as Row));
+  return { locations: (locs.data ?? []).map((r) => camel<EstLocation>(r as Row)), items: itemRows, labor, travel };
 }
 
 export async function canEditEstimate(projectId: string): Promise<boolean> {
@@ -305,6 +325,45 @@ export async function catalogDefaultLabor(productId: string): Promise<{ laborTyp
   if (!types.length || !Number.isFinite(hours) || hours <= 0) return [];
   // D-Tools exports one hours figure for the item; it goes on the first labor type.
   return [{ laborType: types[0], hours }];
+}
+
+// ── Travel (Phase 3) ──────────────────────────────────────────────────────────
+/** Travel settings (review_config) plus the estimate's Travel Hours rate and travel margin. */
+export async function fetchTravelRates(est: Estimate): Promise<TravelRates> {
+  const { data, error } = await supabase.from('review_config').select('key, value')
+    .in('key', ['est_mileage_rate', 'est_airfare_east', 'est_airfare_west', 'est_rental_car_day']);
+  if (error) throw new Error(`Failed to load travel settings: ${error.message}`);
+  const v = new Map((data ?? []).map((r) => [r.key as string, Number(r.value)]));
+  const num = (k: string, d: number) => (Number.isFinite(v.get(k)) ? (v.get(k) as number) : d);
+  const th = est.rates?.labor['Travel Hours'] ?? { cost: 50.05, price: 95 };
+  return {
+    marginPct: est.rates?.calc.travelMarginPct ?? 20,
+    mileageRate: num('est_mileage_rate', 0.76),
+    airfareEast: num('est_airfare_east', 300),
+    airfareWest: num('est_airfare_west', 600),
+    rentalCarDay: num('est_rental_car_day', 55),
+    travelHours: { cost: th.cost, price: th.price },
+  };
+}
+
+export async function lookupGsaPerDiem(zip: string, fiscalYear: number): Promise<GsaInfo> {
+  const { data, error } = await supabase.functions.invoke('gsa-perdiem', { body: { zip, fiscalYear } });
+  if (error) {
+    let msg = error.message;
+    try { const ctx = (error as { context?: Response }).context; if (ctx) msg = (await ctx.json()).error ?? msg; } catch { /* keep */ }
+    throw new Error(`GSA lookup failed: ${msg}`);
+  }
+  return data as GsaInfo;
+}
+
+/** Replace a travel block's lines in Technical Services with freshly calculated ones. */
+export async function saveTravelLines(estimateId: string, locationId: string, travelId: string, lines: TravelLine[], sortBase: number): Promise<EstItem[]> {
+  const { error } = await supabase.from('est_items').delete().eq('travel_ref', travelId);
+  if (error) fail('Save failed', error);
+  return estInsert<EstItem>('est_items', lines.map((l, k) => ({
+    estimateId, locationId, role: 'travel', dtoolsTypeId: 2, manufacturer: COMPANY, model: l.model, description: l.description,
+    qty: l.qty, unitCost: l.unitCost, unitPrice: l.unitPrice, travelRef: travelId, sortOrder: sortBase + k,
+  })));
 }
 
 // ── Addresses ─────────────────────────────────────────────────────────────────

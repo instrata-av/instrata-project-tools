@@ -28,6 +28,7 @@ const locs: CalcLocation[] = [
   { id: 'B', parentId: null, typicalCount: 1, kind: 'room', name: 'Building A' },
   { id: 'C', parentId: 'B', typicalCount: 4, kind: 'room', name: '236 - Conference' },
   { id: 'LS', parentId: null, typicalCount: 1, kind: 'labor_services', name: 'Labor and Services' },
+  { id: 'TS', parentId: null, typicalCount: 1, kind: 'technical_services', name: 'Technical Services' },
 ];
 const base = { partNumber: null, description: '', pricedFrom: null, pricedOn: null, isOfe: false, isOptional: false, nonBillable: false, included: true, laborType: null, unitCost: null, unitPrice: null, sortOrder: 0 };
 const items: CsvItem[] = [
@@ -41,6 +42,7 @@ const items: CsvItem[] = [
   { ...base, id: 'rent', locationId: 'LS', role: 'project_labor', manufacturer: 'Instrata', model: 'Equipment Rental', qty: 1, unitCost: 1800, unitPrice: 2571.43, sortOrder: 20 },
   { ...base, id: 'wm', locationId: 'LS', role: 'warranty_workmanship', manufacturer: 'Instrata', model: 'Workmanship Warranty', qty: 1, unitCost: 0, unitPrice: 0, sortOrder: 100 },
   { ...base, id: 'pp', locationId: 'LS', role: 'warranty_protect', manufacturer: 'Instrata', model: 'Premier Protect', qty: 1, sortOrder: 101 },
+  { ...base, id: 'hotel', locationId: 'TS', role: 'travel', manufacturer: 'Instrata', model: 'Hotel', qty: 8, unitCost: 131, unitPrice: 163.75, description: '2 people × 1 trip × 4 nights', sortOrder: 100 },
 ];
 const labor = [
   { itemId: 'tv', laborType: 'Install', hoursPerUnit: 6, sortOrder: 0 },
@@ -82,10 +84,12 @@ check('S&H included when asked', withSh.some((r) => r[head.indexOf('Model')] ===
 const eng = find((r) => get(r, 'Labor Types') === 'Engineering')!;
 check('Engineering in Labor and Services', get(eng, 'Location') === 'Labor and Services' && get(eng, 'Unit Labor Hours') === '8');
 const rent = find((r) => get(r, 'Model') === 'Equipment Rental')!;
-check('fixed cost line → fixed labor cost/price', get(rent, 'Fixed Labor Cost') === '1800.00' && get(rent, 'Fixed Labor Price') === '2571.43');
+check('fixed cost line → Item row, qty × unit', get(rent, 'Item Type') === 'Labor' && get(rent, 'Quantity') === '1' && get(rent, 'Unit Cost') === '1800' && get(rent, 'Unit Price') === '2571.43');
 const pp = find((r) => get(r, 'Model') === 'Premier Protect')!;
-check('Premier Protect at its calculated value', get(pp, 'Fixed Labor Price') === (0.1917 * 4 * 1428.5714).toFixed(2), get(pp, 'Fixed Labor Price'));
+check('Premier Protect at its calculated value', Number(get(pp, 'Unit Price')).toFixed(2) === (0.1917 * 4 * 1428.5714).toFixed(2), get(pp, 'Unit Price'));
 const off = parse(buildDtoolsCsv(locs, items.map((i) => (i.id === 'pp' ? { ...i, included: false } : i)), labor, rates, result, { includeShipping: false }).csv);
+const hotel = find((r) => get(r, 'Model') === 'Hotel')!;
+check('travel: Item row in Technical Services, qty × unit', get(hotel, 'Location') === 'Technical Services' && get(hotel, 'Quantity') === '8' && get(hotel, 'Unit Cost') === '131' && get(hotel, 'Unit Price') === '163.75' && get(hotel, 'Margin') === '0.2');
 check('Premier Protect off → not in the file', !off.some((r) => r[head.indexOf('Model')] === 'Premier Protect'));
 check('no legacy company names', !/Premiere|Net100|Kane|Cable Solutions/.test(out.csv));
 check('rooms before Labor and Services', rows.findIndex((r) => get(r, 'Location') === 'Labor and Services') > rows.findIndex((r) => get(r, 'Model') === 'FW-85BZ40P'));

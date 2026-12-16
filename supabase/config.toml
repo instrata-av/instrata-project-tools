@@ -69,3 +69,9 @@ verify_jwt = true
 # inside the function.
 [functions.vendor-price-sync]
 verify_jwt = false
+
+[functions.sf-opportunity]
+verify_jwt = true
+
+[functions.gsa-perdiem]
+verify_jwt = true
