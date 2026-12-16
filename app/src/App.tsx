@@ -29,6 +29,7 @@ import { DirectoryPage } from './pages/DirectoryPage';
 import { EffortSurveyPage } from './pages/EffortSurvey';
 import { ScheduleMilestonesPage } from './pages/operations/ScheduleMilestones';
 import { DrawingsPage } from './pages/DrawingsPage';
+import { EstimatingPage } from './pages/EstimatingPage';
 import { PurchasingListPage } from './pages/operations/PurchasingList';
 import { PurchasingDetailPage } from './pages/operations/PurchasingDetail';
 import { DocumentationPage } from './pages/DocumentationPage';
@@ -92,6 +93,13 @@ function DrawingsRoute() {
   return FEATURES.drawings || isAdmin ? <DrawingsPage /> : <FeatureOffRedirect />;
 }
 
+/** Estimating: on with its own flag; admins always see it (beta). */
+function EstimatingRoute() {
+  const { isAdmin, loading } = useAuth();
+  if (loading) return null;
+  return FEATURES.estimating || isAdmin ? <EstimatingPage /> : <FeatureOffRedirect />;
+}
+
 /**
  * Sits between auth confirmation and the child routes.
  * Fetches all Supabase data into the Zustand store before rendering.
@@ -136,6 +144,7 @@ export default function App() {
                 <Route path="rfis" element={<RFIList />} />
                 <Route path="closeout" element={<CloseoutDashboard />} />
                 <Route path="drawings" element={<DrawingsRoute />} />
+                <Route path="estimating" element={<EstimatingRoute />} />
                 <Route path="manual" element={FEATURES.ownerManual ? <OwnerManualPage /> : <FeatureOffRedirect />} />
                 <Route path="bid-leveling" element={FEATURES.bidLeveling ? <BidLevelingPage /> : <FeatureOffRedirect />} />
                 <Route path="pre-survey" element={<EffortSurveyPage kind="pre-sales" />} />

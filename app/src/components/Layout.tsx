@@ -4,6 +4,7 @@ import {
   LayoutDashboard, FolderOpen, FileText, MessageSquareWarning,
   ClipboardCheck, BookOpen, Settings, LogOut, Scale,
   Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon, PencilRuler,
+  Calculator,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -23,6 +24,7 @@ const PROJECTS_NAV = { to: '/projects', icon: FolderOpen, label: 'Projects' };
 const PRODUCTS_NAV = { to: '/products', icon: Package, label: 'Products' };
 
 const presalesTools = [
+  { to: 'estimating', icon: Calculator, label: 'Estimating', enabled: FEATURES.estimating, adminPreview: true },
   { to: 'review', icon: ScanLine, label: 'Auto-Review', enabled: FEATURES.autoReview },
   { to: 'bid-leveling', icon: Scale, label: 'Bid Leveling', enabled: FEATURES.bidLeveling },
   { to: 'rfis', icon: MessageSquareWarning, label: 'RFIs', enabled: true },
@@ -139,7 +141,7 @@ export function Layout() {
               {/* Pre-Sales group */}
               <PhaseGroup label="Pre-Sales" accent="#6FB6FF">
                 {presalesTools.map((item) => (
-                  item.enabled ? (
+                  item.enabled || (isAdmin && 'adminPreview' in item && item.adminPreview) ? (
                     <SidebarLink
                       key={`pre-${item.to}`}
                       to={`/projects/${project.id}/${item.to}`}

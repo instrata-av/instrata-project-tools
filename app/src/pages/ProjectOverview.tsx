@@ -4,7 +4,7 @@ import {
   FileText, MessageSquareWarning, ClipboardCheck, BookOpen,
   Upload, Plus, Package, RefreshCw, Loader2, Check,
   ScanLine, Scale, ChevronRight, Users, ChevronDown,
-  Calendar, Truck, ShieldCheck, MapPin, Download, PencilRuler,
+  Calendar, Truck, ShieldCheck, MapPin, Download, PencilRuler, Calculator,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,6 +26,7 @@ import { generateBoMWorkbook, downloadBoM, XLSX_MIME } from '../utils/exportBoME
 import { FEATURES } from '../config/featureFlags';
 import { fetchScheduleItems, healthOf, isDone, type ScheduleItem } from '../lib/projectSchedule';
 import { fetchLatestProjectRun, RUN_STATUS, type ScrubRun } from '../lib/drawingScrub';
+import { fetchEstimate, type Estimate } from '../lib/estimating/data';
 import { fetchProjectRoles, fetchRoleHolders, missingRoles, type ProjectRole, type RoleHolder } from '../lib/projectRoles';
 import type {
   ItemCategory, SubmittalItemLocation, ProjectPhase, ProjectStatus,
@@ -59,6 +60,8 @@ export function ProjectOverview() {
   const scheduleItems = useScheduleItems(FEATURES.schedule ? projectId : undefined);
   const showDrawings = FEATURES.drawings || isAdmin;
   const latestScrub = useLatestScrub(showDrawings ? projectId : undefined);
+  const showEstimating = FEATURES.estimating || isAdmin;
+  const estimate = useEstimateSummary(showEstimating ? projectId : undefined);
 
   const submittals = useMemo(() => allSubmittals.filter((x) => x.projectId === projectId), [allSubmittals, projectId]);
   const rfis = useMemo(() => allRfis.filter((x) => x.projectId === projectId), [allRfis, projectId]);
@@ -237,6 +240,13 @@ export function ProjectOverview() {
   const rfisOpen = rfis.filter((r) => r.status === 'Open').length;
 
   const preItems: ToolItem[] = [
+    ...(showEstimating ? [{
+      tool: 'estimating', icon: Calculator, label: 'Estimating',
+      value: estimate ? (estimate.status === 'setup' ? 'Setup' : estimate.estimateNumber || 'Draft') : '—',
+      sub: estimate
+        ? estimate.status === 'setup' ? 'New estimate in setup' : `Draft${estimate.generatedAt ? ` · generated ${new Date(estimate.generatedAt).toLocaleDateString()}` : ''}`
+        : 'Start a new estimate',
+    } satisfies ToolItem] : []),
     FEATURES.autoReview
       ? { tool: 'review',   icon: ScanLine, label: 'Auto-Review',  value: reviewsOpen, sub: reviewsOpen ? `${reviewsOpen} run${reviewsOpen === 1 ? '' : 's'} awaiting review` : 'Nothing in queue' }
       : { tool: 'review',   icon: ScanLine, label: 'Auto-Review',  value: '—', sub: 'Coming soon', enabled: false },
@@ -1906,6 +1916,19 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
 /** The project's schedule rows, for the overview card. Errors (or a database
  *  without the table yet) just leave the card at zero. */
 /** Latest BoM scrub run on the project (Drawings tile). */
+function useEstimateSummary(projectId: string | undefined): Estimate | null {
+  const [est, setEst] = useState<{ id: string | undefined; est: Estimate | null }>({ id: undefined, est: null });
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    fetchEstimate(projectId)
+      .then((e) => { if (live) setEst({ id: projectId, est: e }); })
+      .catch(() => { if (live) setEst({ id: projectId, est: null }); });
+    return () => { live = false; };
+  }, [projectId]);
+  return est.id === projectId ? est.est : null;
+}
+
 function useLatestScrub(projectId: string | undefined): ScrubRun | null {
   const [run, setRun] = useState<{ id: string | undefined; run: ScrubRun | null }>({ id: undefined, run: null });
   useEffect(() => {
