@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, FolderOpen, FileText, MessageSquareWarning,
   ClipboardCheck, BookOpen, Settings, LogOut, Scale,
-  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon,
+  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon, PencilRuler,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -29,6 +29,8 @@ const presalesTools = [
 ];
 const postsalesTools = [
   { to: 'submittals', icon: FileText, label: 'Submittals', enabled: true },
+  // Drawings + BoM Scrub: beta, open to admins while it's tested (adminPreview).
+  { to: 'drawings', icon: PencilRuler, label: 'Drawings', enabled: FEATURES.drawings, adminPreview: true },
   // RFIs persist into Post-Sales — answered RFIs from pre-sales remain visible
   { to: 'rfis', icon: MessageSquareWarning, label: 'RFIs', enabled: true },
   { to: 'closeout', icon: ClipboardCheck, label: 'Closeout', enabled: true },
@@ -159,7 +161,7 @@ export function Layout() {
               {/* Post-Sales group */}
               <PhaseGroup label="Post-Sales" accent="var(--color-orange)">
                 {postsalesTools.map((item) => (
-                  item.enabled ? (
+                  item.enabled || (isAdmin && 'adminPreview' in item && item.adminPreview) ? (
                     <SidebarLink
                       key={`post-${item.to}`}
                       to={`/projects/${project.id}/${item.to}`}

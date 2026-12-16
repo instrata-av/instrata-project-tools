@@ -14,6 +14,8 @@ import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { WikiRoomDetail } from '../components/wiki/WikiRoomDetail';
 import { ProjectNotesCard } from '../components/wiki/ProjectNotesCard';
+import { BomScrubCard } from '../components/wiki/BomScrubCard';
+import { FEATURES } from '../config/featureFlags';
 import { RoomStatusChip, WikiStatusChip, SeverityChip, QuestionStatusChip, OriginTag, Field, MarkdownText } from '../components/wiki/wikiUi';
 import {
   WIKI_STATUSES, ROOM_STATUSES, ENTRY_KINDS, QUESTION_SEVERITIES, labelFor, isBlocking, splitSnippet, fmtDate,
@@ -141,6 +143,7 @@ export function ProjectWiki() {
             </div>
             <div className="space-y-5">
               <OpenItemsCard items={openItems} blockingRooms={blockingRooms} onOpenRoom={(id) => selectRoom(id)} />
+              {(FEATURES.drawings || isAdmin) && <BomScrubCard projectId={projectId} />}
               <SearchCard projectId={projectId} onOpenRoom={(id) => selectRoom(id)} />
             </div>
           </div>

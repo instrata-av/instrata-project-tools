@@ -4,7 +4,7 @@ import {
   FileText, MessageSquareWarning, ClipboardCheck, BookOpen,
   Upload, Plus, Package, RefreshCw, Loader2, Check,
   ScanLine, Scale, ChevronRight, Users, ChevronDown,
-  Calendar, Truck, ShieldCheck, MapPin, Download,
+  Calendar, Truck, ShieldCheck, MapPin, Download, PencilRuler,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +25,8 @@ import { fileGeneratedFile } from '../lib/projectFiles';
 import { generateBoMWorkbook, downloadBoM, XLSX_MIME } from '../utils/exportBoMExcel';
 import { FEATURES } from '../config/featureFlags';
 import { fetchScheduleItems, healthOf, isDone, type ScheduleItem } from '../lib/projectSchedule';
+import { fetchLatestProjectRun, RUN_STATUS, type ScrubRun } from '../lib/drawingScrub';
+import { fetchProjectRoles, fetchRoleHolders, missingRoles, type ProjectRole, type RoleHolder } from '../lib/projectRoles';
 import type {
   ItemCategory, SubmittalItemLocation, ProjectPhase, ProjectStatus,
   ProjectChangeOrder, ChangeOrderStatus, ChangeOrderItem, BomItemType, DToolsSyncDelta,
@@ -55,6 +57,8 @@ export function ProjectOverview() {
   const addSelfToProject = useStore((s) => s.addSelfToProject);
   const { isAdmin } = useAuth();
   const scheduleItems = useScheduleItems(FEATURES.schedule ? projectId : undefined);
+  const showDrawings = FEATURES.drawings || isAdmin;
+  const latestScrub = useLatestScrub(showDrawings ? projectId : undefined);
 
   const submittals = useMemo(() => allSubmittals.filter((x) => x.projectId === projectId), [allSubmittals, projectId]);
   const rfis = useMemo(() => allRfis.filter((x) => x.projectId === projectId), [allRfis, projectId]);
@@ -243,6 +247,13 @@ export function ProjectOverview() {
   ];
   const postItems: ToolItem[] = [
     { tool: 'submittals',   icon: FileText,             label: 'Submittals',   value: submittals.length, sub: `${subsApproved} approved · ${subsPending} pending` },
+    ...(showDrawings ? [{
+      tool: 'drawings', icon: PencilRuler, label: 'Drawings',
+      value: latestScrub ? latestScrub.counts.changed : '—',
+      sub: latestScrub
+        ? `Scrub run ${latestScrub.runNumber}: ${latestScrub.counts.changed} changed · ${latestScrub.counts.pending} pending · ${RUN_STATUS[latestScrub.status].label.toLowerCase()}`
+        : 'No scrub yet',
+    } satisfies ToolItem] : []),
     { tool: 'closeout',     icon: ClipboardCheck,       label: 'Closeout',     value: closeout?.punchItems.length ?? 0, sub: closeout ? `${punchOpen} open punch items` : 'Not yet started' },
     FEATURES.ownerManual
       ? { tool: 'manual',   icon: BookOpen, label: 'Owner Manual', value: manuals.length, sub: manuals.length > 0 ? `${manuals[0].sections.length} sections` : 'Generated after closeout' }
@@ -308,7 +319,7 @@ export function ProjectOverview() {
           </div>
         </div>
 
-        <TeamCard ownerId={project.ownerId} />
+        <TeamCard projectId={project.id} phase={project.phase} />
       </div>
 
       {/* Tool group cards — Pre-Sales / Post-Sales / Operations */}
@@ -522,10 +533,22 @@ function PhaseTimeline({ status, phase }: { status: ProjectStatus; phase: Projec
 import { Fragment } from 'react';
 
 // =============================================================================
-// Team — placeholder until project_members lands in the central store
+// Team — project role holders (project_member_roles). Manage them with the
+// Team button in the project header.
 // =============================================================================
 
-function TeamCard({ ownerId }: { ownerId?: string }) {
+function TeamCard({ projectId, phase }: { projectId: string; phase: ProjectPhase }) {
+  const [state, setState] = useState<{ id: string; roles: ProjectRole[]; holders: RoleHolder[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([fetchProjectRoles(), fetchRoleHolders(projectId)])
+      .then(([roles, holders]) => { if (live) setState({ id: projectId, roles, holders }); })
+      .catch(() => { if (live) setState({ id: projectId, roles: [], holders: [] }); });
+    return () => { live = false; };
+  }, [projectId]);
+  const loaded = state && state.id === projectId ? state : null;
+  const missing = loaded ? missingRoles(phase, loaded.holders, loaded.roles) : [];
+
   return (
     <div className="bg-surface-2 border border-border rounded-xl shadow-sm">
       <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
@@ -535,21 +558,26 @@ function TeamCard({ ownerId }: { ownerId?: string }) {
         </div>
         <Users size={16} className="text-fg-2" />
       </div>
-      <div className="px-5 py-4">
-        {ownerId ? (
-          <div className="text-sm text-fg-2">
-            Owner assignment recorded.
-            <div className="text-xs text-fg-2 mt-2">
-              Open the project settings to manage team members.
-            </div>
-          </div>
+      <div className="px-5 py-4 space-y-2">
+        {!loaded ? (
+          <div className="flex items-center gap-2 text-sm text-fg-2"><Loader2 size={14} className="animate-spin" /> Loading team…</div>
         ) : (
-          <div className="text-sm text-fg-2">
-            No owner assigned yet.
-            <div className="text-xs text-fg-2 mt-2">
-              Assign an engineer in project settings.
-            </div>
-          </div>
+          <>
+            {loaded.roles.filter((r) => loaded.holders.some((h) => h.roleKey === r.key)).map((r) => (
+              <div key={r.key} className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="text-fg-2 shrink-0">{r.label}</span>
+                <span className="text-fg text-right truncate">
+                  {loaded.holders.filter((h) => h.roleKey === r.key).map((h) => h.name).join(', ')}
+                </span>
+              </div>
+            ))}
+            {loaded.holders.length === 0 && <div className="text-sm text-fg-2">No roles assigned yet.</div>}
+            {missing.length > 0 && (
+              <div className="text-xs rounded-lg bg-status-warn-bg text-status-warn-fg px-3 py-2">
+                Needs a {missing.join(' and a ').toLowerCase()}. Use <strong>Team</strong> at the top of the project to assign one.
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -1877,6 +1905,20 @@ function MilestoneSummaryCard({ milestones, onOpen }: { milestones: MilestoneRow
 
 /** The project's schedule rows, for the overview card. Errors (or a database
  *  without the table yet) just leave the card at zero. */
+/** Latest BoM scrub run on the project (Drawings tile). */
+function useLatestScrub(projectId: string | undefined): ScrubRun | null {
+  const [run, setRun] = useState<{ id: string | undefined; run: ScrubRun | null }>({ id: undefined, run: null });
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    fetchLatestProjectRun(projectId)
+      .then((r) => { if (live) setRun({ id: projectId, run: r }); })
+      .catch(() => { if (live) setRun({ id: projectId, run: null }); });
+    return () => { live = false; };
+  }, [projectId]);
+  return run.id === projectId ? run.run : null;
+}
+
 function useScheduleItems(projectId: string | undefined): ScheduleItem[] {
   const [items, setItems] = useState<{ id: string | undefined; rows: ScheduleItem[] }>({ id: undefined, rows: [] });
   useEffect(() => {

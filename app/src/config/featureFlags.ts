@@ -9,4 +9,5 @@ export const FEATURES = {
   ownerManual: false,
   schedule:    true,  // schedule & milestones (project_schedule_items)
   operations:  false, // purchasing, inventory
+  drawings:    false, // post-sales Drawings + BoM Scrub (beta; admins always see it)
 } as const;
