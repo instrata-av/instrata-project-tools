@@ -6,7 +6,7 @@
  *      what it replaces, the engineer's note and the pre-sales decision
  *   4. Pending, with why
  *   5. Validated
- *   6. Not drawn, kept
+ *   6. Excluded
  * Landscape Letter, same brand band as exportCatalogCheckPDF.ts.
  */
 import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes, type RGB, type PDFImage } from 'pdf-lib';
@@ -185,7 +185,9 @@ export async function exportScrubPDF(result: ScrubResult, run?: ScrubRunInfo): P
     ['D-Tools project', meta.dtoolsProjectName || '-'],
     ['Generated', ranAtLabel],
     ['Engineer', meta.ranBy || '-'],
-    ['Sheets done', `${meta.sheetsDone} of ${meta.sheetsTotal}`],
+    ...(meta.snapshot
+      ? [['Drawing snapshot', `${new Date(meta.snapshot.takenAt).toLocaleString()}${meta.snapshot.file ? ` · ${meta.snapshot.file}` : ''}`], ['Set complete', meta.setComplete ? 'Yes' : 'No']] as [string, string][]
+      : [['Sheets done', `${meta.sheetsDone} of ${meta.sheetsTotal}`]] as [string, string][]),
     ...(run ? [['Status', RUN_STATUS[run.status].label] as [string, string]] : []),
   ];
   const dColW = CONTENT_W / details.length;
@@ -200,7 +202,7 @@ export async function exportScrubPDF(result: ScrubResult, run?: ScrubRunInfo): P
     { value: String(counts.changed), label: 'Changed (to pre-sales)', color: AMBER },
     { value: String(counts.pending), label: 'Pending', color: BLUE },
     { value: String(counts.validated), label: 'Validated', color: GREEN },
-    { value: String(counts.not_drawn_keep), label: 'Not drawn, kept', color: MID_GRAY },
+    { value: String(counts.not_drawn_keep), label: 'Excluded', color: MID_GRAY },
     { value: String(counts.discontinuedOpen), label: 'Discontinued to resolve', color: counts.discontinuedOpen ? RED : MID_GRAY },
   ];
   const gap = 8;
@@ -344,7 +346,7 @@ export async function exportScrubPDF(result: ScrubResult, run?: ScrubRunInfo): P
     y -= 10;
   }
 
-  // ════ Not drawn, kept ════
+  // ════ Excluded ════
   const kept = result.lines.filter((l) => l.category === 'not_drawn_keep');
   if (kept.length) {
     const KC: Col[] = [
@@ -353,7 +355,7 @@ export async function exportScrubPDF(result: ScrubResult, run?: ScrubRunInfo): P
       { key: 'note', label: 'Why it is not drawn', w: CONTENT_W - 380 },
     ];
     ensure(90);
-    section('Not drawn, kept', `${kept.length} line${kept.length === 1 ? '' : 's'} excluded from the comparison`, MID_GRAY);
+    section('Excluded from the comparison', `${kept.length} line${kept.length === 1 ? '' : 's'}: S&H, Technical Services, misc allocations, kept lines`, MID_GRAY);
     repeatHeader = () => tableHeader(KC);
     tableHeader(KC);
     kept.forEach((l, i) => tableRow(KC, {

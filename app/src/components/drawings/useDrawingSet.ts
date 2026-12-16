@@ -86,7 +86,7 @@ export interface DrawingsContextValue extends DrawingSetState {
   perms: DrawingPermissions;
   dtoolsLinked: boolean;
   /** Save fields on the set itself (status, setup state) and update the page's copy. */
-  patchSet: (patch: Partial<Pick<DrawingSet, 'status' | 'setup' | 'generatedAt'>>) => Promise<DrawingSet | undefined>;
+  patchSet: (patch: Partial<Pick<DrawingSet, 'status' | 'setup' | 'generatedAt' | 'completeAt' | 'completeBy'>>) => Promise<DrawingSet | undefined>;
 }
 
 export const DrawingsContext = createContext<DrawingsContextValue | null>(null);

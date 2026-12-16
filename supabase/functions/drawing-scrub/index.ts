@@ -33,6 +33,7 @@ import {
   runScrub, catalogKeys, productLines,
   type CatalogRow, type DrawingLog, type DtLine, type ScrubLine, type ScrubResult,
 } from './compare.ts';
+import { snapshotToLog, type LineNote, type SnapshotDrawingLine } from './snapshotLog.ts';
 
 const DTOOLS_BASE = 'https://api.d-tools.com/SI';
 
@@ -126,18 +127,41 @@ interface Ctx {
   userName: string;
   isAdmin: boolean;
   project: { id: string; number: string; name: string; dtools_project_id: string | null; owner_id: string | null; legacy_engineer_id: string | null; created_by: string | null };
-  set: { id: string; name: string; status: string };
+  set: { id: string; name: string; status: string; complete_at: string | null };
 }
 
-async function compare(ctx: Ctx): Promise<{ result: ScrubResult; snapshot: unknown[] }> {
+interface SnapshotRow { id: string; taken_at: string; files: { name?: string }[]; data: { drawingLines?: SnapshotDrawingLine[] }; stats: { errors?: number; warnings?: number } }
+
+/** v0.2: the set's latest CAD snapshot and line notes, when it has one. */
+async function loadSnapshot(supabase: SupabaseClient, setId: string): Promise<{ snap: SnapshotRow; notes: LineNote[] } | null> {
+  const { data: snap, error } = await supabase.from('dw_snapshots')
+    .select('id, taken_at, files, data, stats').eq('set_id', setId).order('taken_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(`dw_snapshots: ${error.message}`);
+  if (!snap) return null;
+  const { data: notes, error: nErr } = await supabase.from('dw_line_notes')
+    .select('line_key, code, reason, replaces_item_key, note').eq('set_id', setId);
+  if (nErr) throw new Error(`dw_line_notes: ${nErr.message}`);
+  return { snap: snap as SnapshotRow, notes: (notes ?? []) as LineNote[] };
+}
+
+async function compare(ctx: Ctx): Promise<{ result: ScrubResult; snapshot: unknown[]; snapshotId: string | null }> {
   const { supabase, apiKey, project, set } = ctx;
   if (!project.dtools_project_id) throw new HttpError(400, 'Project is not linked to D-Tools yet — run a D-Tools sync first.');
-  const [raw, log] = await Promise.all([
+  const [raw, typedLog, cad] = await Promise.all([
     dtoolsGet(apiKey, `/Subscribe/Projects?id=${encodeURIComponent(project.dtools_project_id)}`),
     loadLog(supabase, set.id),
+    loadSnapshot(supabase, set.id),
   ]);
   const dtProject = raw?.Project ?? raw;
   const items: DtLine[] = dtProject?.Items ?? [];
+  // v0.2: the latest CAD snapshot is the drawing; sets without one use the typed v0.1 log.
+  const log: DrawingLog = cad
+    ? snapshotToLog({
+        lines: cad.snap.data?.drawingLines ?? [], takenAt: cad.snap.taken_at, setComplete: !!set.complete_at,
+        notes: cad.notes, dtLines: items,
+        base: { marks: typedLog.marks, decisions: typedLog.decisions, locationMap: typedLog.locationMap },
+      }).log
+    : typedLog;
   const locations = new Map<string, string>();
   for (const l of dtProject?.Locations ?? []) locations.set(String(l.Id), l.FullName || l.Name);
   const catalog = await loadCatalog(supabase, items, log);
@@ -152,6 +176,11 @@ async function compare(ctx: Ctx): Promise<{ result: ScrubResult; snapshot: unkno
     dtoolsApproved: typeof dtProject?.Approved === 'boolean' ? dtProject.Approved : null,
     ranAt: new Date().toISOString(),
     ranBy: ctx.userName,
+    snapshot: cad ? {
+      id: cad.snap.id, takenAt: cad.snap.taken_at, file: cad.snap.files?.[0]?.name ?? null,
+      errors: Number(cad.snap.stats?.errors ?? 0), warnings: Number(cad.snap.stats?.warnings ?? 0),
+    } : null,
+    setComplete: !!set.complete_at,
   });
   // Snapshot: only the fields the scrub used, so runs stay small.
   const snapshot = productLines(items).map((l) => ({
@@ -159,7 +188,7 @@ async function compare(ctx: Ctx): Promise<{ result: ScrubResult; snapshot: unkno
     Description: l.Description, Quantity: l.Quantity, IsOfe: !!l.IsOfe,
     Location: locations.get(String(l.LocationId ?? '')) ?? null,
   }));
-  return { result, snapshot };
+  return { result, snapshot, snapshotId: cad?.snap.id ?? null };
 }
 
 // ── Notifications (service role: the notifications table only lets admins insert) ──
@@ -184,7 +213,7 @@ const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).re
 // ── Actions ─────────────────────────────────────────────────────────────────
 
 async function actionRun(ctx: Ctx) {
-  const { result, snapshot } = await compare(ctx);
+  const { result, snapshot, snapshotId } = await compare(ctx);
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: last } = await ctx.supabase
       .from('dw_scrub_runs').select('run_number').eq('set_id', ctx.set.id)
@@ -193,7 +222,7 @@ async function actionRun(ctx: Ctx) {
     const { data: run, error } = await ctx.supabase.from('dw_scrub_runs').insert({
       project_id: ctx.project.id, set_id: ctx.set.id, run_number: runNumber,
       run_by: ctx.userId, run_by_name: ctx.userName, status: 'draft',
-      dtools_snapshot: snapshot, result, counts: result.counts,
+      dtools_snapshot: snapshot, result, counts: result.counts, snapshot_id: snapshotId,
     }).select('id, set_id, run_number, run_at, run_by_name, status, counts, sent_at').single();
     if (!error) return { run, result };
     if (error.code !== '23505') throw new Error(`dw_scrub_runs: ${error.message}`);   // retry a run_number race
@@ -233,7 +262,10 @@ async function actionSend(ctx: Ctx, runId: string, force: boolean, continueWitho
     throw new HttpError(409, `Resolve ${open.length} discontinued product${open.length === 1 ? '' : 's'} first (replace it, or add a keep note): ` +
       open.map((d) => `${d.manufacturer} ${d.model}`).join(', '));
   }
-  if (!force && r.meta.sheetsDone < r.meta.sheetsTotal) {
+  if (!force && r.meta.snapshot && !r.meta.setComplete) {
+    return { warning: "The set isn't marked complete, so D-Tools lines not on the drawings stay Pending. Send anyway?" };
+  }
+  if (!force && !r.meta.snapshot && r.meta.sheetsDone < r.meta.sheetsTotal) {
     return { warning: `${r.meta.sheetsTotal - r.meta.sheetsDone} of ${r.meta.sheetsTotal} sheets aren't marked done. D-Tools lines not on the drawings stay Pending. Send anyway?` };
   }
 
@@ -377,7 +409,7 @@ serve(async (req) => {
     const { data: project } = await supabase.from('projects')
       .select('id, number, name, dtools_project_id, owner_id, legacy_engineer_id, created_by').eq('id', projectId).maybeSingle();
     if (!project) return json({ error: 'Project not found' }, 404);
-    const { data: set } = await supabase.from('dw_sets').select('id, project_id, name, status').eq('id', setId).maybeSingle();
+    const { data: set } = await supabase.from('dw_sets').select('id, project_id, name, status, complete_at').eq('id', setId).maybeSingle();
     if (!set || set.project_id !== projectId) return json({ error: 'Drawing set not found for this project' }, 404);
 
     // Anyone who can edit, send or review may compare.

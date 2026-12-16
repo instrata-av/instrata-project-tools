@@ -69,7 +69,11 @@ export interface SetupState {
   /** Misc allocations by `${location}||${key}`: ✓ into a typical, or ✗. */
   misc?: Record<string, { status: 'verified' | 'excluded'; typicalId: string | null }>;
 }
-export interface DrawingSet extends Stamped { name: string; status: SetStatus; notes: string | null; setup: SetupState | null; generatedAt: string | null }
+export interface DrawingSet extends Stamped {
+  name: string; status: SetStatus; notes: string | null; setup: SetupState | null; generatedAt: string | null;
+  /** v0.2: the engineer marked the set complete (undrawn D-Tools lines become REM). */
+  completeAt: string | null; completeBy: string | null;
+}
 export interface Sheet extends Stamped {
   setId: string; number: string; title: string; sheetType: SheetType; sortOrder: number;
   workStatus: WorkStatus; doneBy: string | null; doneAt: string | null;
@@ -195,9 +199,9 @@ export async function fetchSets(projectId: string): Promise<DrawingSet[]> {
   return (data ?? []).map((r) => camel<DrawingSet>(r as Row));
 }
 
-/** A new set starts in the setup wizard. */
+/** A new set (v0.2): its drawing comes from CAD snapshots, so there's no setup wizard. */
 export async function createSet(projectId: string, name: string): Promise<DrawingSet> {
-  const { data, error } = await supabase.from('dw_sets').insert({ project_id: projectId, name: name.trim(), status: 'setup' }).select('*').single();
+  const { data, error } = await supabase.from('dw_sets').insert({ project_id: projectId, name: name.trim(), status: 'in_progress' }).select('*').single();
   if (error) fail('Could not create the drawing set', error);
   return camel<DrawingSet>(data as Row);
 }

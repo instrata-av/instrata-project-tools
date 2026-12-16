@@ -24,7 +24,7 @@ import { CategoryChip } from './ScrubChip';
 const isMiscModel = (model: string, description: string) =>
   /\bmisc(ellaneous)?\b.*\b(hardware|cables?|connectors?)\b/i.test(`${model} ${description}`);
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const EXCLUDED_LABEL = { shipping: 'S&H', services: 'Technical Services', keep: 'Kept, not drawn', location: 'Excluded location' } as const;
+const EXCLUDED_LABEL = { shipping: 'S&H', services: 'Technical Services', keep: 'Kept, not drawn', location: 'Excluded location', misc: 'Misc allocation', discount: 'Discount' } as const;
 
 export function BomLinesModal({ preview, loading, error, onRefresh, onClose, embedded = false }: {
   preview: ScrubResult | null;

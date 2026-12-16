@@ -140,10 +140,10 @@ export function SetupLocationsStep({ preview, loading }: { preview: ScrubResult 
       <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-border">
           <div className="flex-1 min-w-[280px]">
-            <h3 className="text-sm font-semibold text-accent m-0">Step 1 · Locations <span className="text-fg-3 font-normal">{verifiedCount} of {groups.length} verified</span></h3>
+            <h3 className="text-sm font-semibold text-accent m-0">Locations <span className="text-fg-3 font-normal">{verifiedCount} of {groups.length} verified</span></h3>
             <p className="text-xs text-fg-3 m-0 mt-0.5">
               Set what each level of a D-Tools location means. Levels marked <strong>Inside room</strong> fold into the room (Display, Rack…).
-              ✓ each location, or ✗ it to leave its lines out (labor, technical services). Rooms are created from Typical of N at Generate.
+              ✓ each location, or ✗ it to leave its lines out (labor, technical services).
             </p>
           </div>
           {busy && <Loader2 size={14} className="animate-spin text-fg-3" />}

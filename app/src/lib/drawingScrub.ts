@@ -10,7 +10,7 @@ import type { ScrubCode } from './drawings';
 // ── Result types: mirror of supabase/functions/drawing-scrub/compare.ts ──────
 export type ScrubCategory = 'changed' | 'pending' | 'validated' | 'not_drawn_keep';
 export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued' | 'not_placed';
-export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location';
+export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location' | 'misc' | 'discount';
 export type Decision = 'approved' | 'rejected' | 'needs_info';
 
 export interface ScrubLine {
@@ -71,6 +71,10 @@ export interface ScrubResult {
     dtoolsProjectName: string; ranAt: string; ranBy: string; sheetsDone: number; sheetsTotal: number; perLocation: boolean;
     /** D-Tools Project.Approved as read by the run (absent on runs before 2026-12-15). */
     dtoolsApproved?: boolean | null;
+    /** v0.2: the CAD snapshot compared (absent when the typed v0.1 log was used). */
+    snapshot?: { id: string; takenAt: string; file: string | null; errors: number; warnings: number } | null;
+    /** v0.2: the set was marked complete when this ran. */
+    setComplete?: boolean;
   };
   counts: ScrubCounts;
   discontinued: DiscontinuedEntry[];

@@ -1,11 +1,11 @@
 // The BoM scrub report (spec §6.3), shared by the Scrub and Pre-sales review
 // tabs: discontinued products first (red), Changed grouped by code, Pending with
-// why, Validated (collapsed) and Not drawn, kept.
+// why, Validated (collapsed) and Excluded.
 import { Fragment, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { ScrubCode } from '../../lib/drawings';
 import { fmtQty, type LineChange, type ScrubLine, type ScrubResult } from '../../lib/drawingScrub';
-import { PENDING_REASON, SCRUB_CODES } from './scrubCodes';
+import { EXCLUDED_REASON, PENDING_REASON, SCRUB_CODES } from './scrubCodes';
 import { CategoryChip, ScrubChip } from './ScrubChip';
 
 const CODE_ORDER: ScrubCode[] = ['REP', 'ADD', 'REM', 'QTY', 'MISC', 'OFE', 'BBO', 'VAL'];
@@ -20,7 +20,7 @@ const DECISION = {
   needs_info: { label: 'Needs info', cls: 'text-status-warn-fg' },
 } as const;
 
-export function ScrubReport({ result, changes, resolved, only, renderAction }: {
+export function ScrubReport({ result, changes, resolved, only, renderAction, renderNote }: {
   result: ScrubResult;
   /** New / Still open per lineKey (run history). */
   changes?: Map<string, LineChange>;
@@ -30,6 +30,8 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
   only?: 'changed';
   /** Review controls per Changed line. */
   renderAction?: (line: ScrubLine) => ReactNode;
+  /** v0.2: the engineer's line note control (Changed and Pending lines). */
+  renderNote?: (line: ScrubLine) => ReactNode;
 }) {
   const { counts, meta } = result;
   const [showValidated, setShowValidated] = useState(false);
@@ -45,12 +47,12 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
     return c ? <span className={`ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded ${CHANGE_TAG[c].cls}`}>{CHANGE_TAG[c].label}</span> : null;
   };
   const item = (l: ScrubLine) => (
-    <div className="min-w-0">
+    <div className="min-w-[12rem] max-w-[24rem]">
       <div className={`font-semibold text-[13px] ${l.discontinued ? 'text-status-danger-fg' : 'text-fg'}`}>
         {l.manufacturer} {l.model}{l.discontinued && <span className="ml-1.5 text-[10px] uppercase font-bold">discontinued</span>}
         {l.isOfe && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-status-neutral-bg text-status-neutral-fg" title="Owner furnished">OFE</span>}{tag(l)}
       </div>
-      {l.description && <div className="text-xs text-fg-2 truncate">{l.description}</div>}
+      {l.description && <div className="text-xs text-fg-2 line-clamp-2" title={l.description}>{l.description}</div>}
     </div>
   );
   const detail = (l: ScrubLine) => (
@@ -89,7 +91,13 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-fg-2">
           <span><strong className="text-fg">{meta.setName}</strong> vs D-Tools “{meta.dtoolsProjectName || '—'}”</span>
           <span>Generated {new Date(meta.ranAt).toLocaleString()} by {meta.ranBy || '—'}</span>
-          <span>Sheets done <strong className="text-fg">{meta.sheetsDone} of {meta.sheetsTotal}</strong></span>
+          {meta.snapshot
+            ? <>
+                <span>Drawing snapshot <strong className="text-fg">{new Date(meta.snapshot.takenAt).toLocaleString()}</strong>{meta.snapshot.file ? ` · ${meta.snapshot.file}` : ''}
+                  {meta.snapshot.errors > 0 && <span className="text-status-danger-fg"> · {meta.snapshot.errors} CAD error{meta.snapshot.errors === 1 ? '' : 's'}</span>}</span>
+                <span>Set complete <strong className="text-fg">{meta.setComplete ? 'yes' : 'no'}</strong></span>
+              </>
+            : <span>Sheets done <strong className="text-fg">{meta.sheetsDone} of {meta.sheetsTotal}</strong></span>}
           <span>{meta.perLocation ? 'Project totals, with a per-location breakdown' : 'Project totals'}</span>
           {meta.dtoolsApproved !== undefined && (
             <span className={`font-semibold px-2 py-0.5 rounded-full ${meta.dtoolsApproved ? 'bg-status-success-bg text-status-success-fg' : 'bg-status-warn-bg text-status-warn-fg'}`}>
@@ -101,7 +109,7 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
           <Tile value={counts.changed} label="Changed" cls="text-status-warn-fg" />
           <Tile value={counts.pending} label="Pending" cls="text-status-info-fg" />
           <Tile value={counts.validated} label="Validated" cls="text-status-success-fg" />
-          <Tile value={counts.not_drawn_keep} label="Not drawn, kept" cls="text-fg-2" />
+          <Tile value={counts.not_drawn_keep} label="Excluded" cls="text-fg-2" />
           <Tile value={counts.discontinuedOpen} label="Discontinued to resolve" cls={counts.discontinuedOpen ? 'text-status-danger-fg' : 'text-fg-3'} />
         </div>
         {Object.keys(counts.byCode).length > 0 && (
@@ -124,7 +132,7 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
           <div className="flex items-center gap-2 text-sm font-semibold text-status-danger-fg"><AlertTriangle size={15} /> Discontinued: resolve before sending</div>
           <ul className="mt-1.5 mb-0 pl-5 text-xs text-status-danger-fg">
             {openDisc.map((d) => (
-              <li key={d.catalogProductId}>{d.manufacturer} {d.model} ({[d.onDrawings && 'on the drawings', d.inDtools && 'in D-Tools'].filter(Boolean).join(', ')}). Replace it in the log, or add a keep note.</li>
+              <li key={d.catalogProductId}>{d.manufacturer} {d.model} ({[d.onDrawings && 'on the drawings', d.inDtools && 'in D-Tools'].filter(Boolean).join(', ')}). {meta.snapshot ? 'Replace it in CAD (note it as REP), or add a KEEP note' : 'Replace it in the log, or add a keep note'}.</li>
             ))}
           </ul>
         </div>
@@ -149,7 +157,7 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
                     <td className="px-3 py-2 text-right tabular-nums font-semibold">{fmtQty(l.dtoolsQty)} → {fmtQty(l.drawingQty)}<div>{locToggle(l)}</div></td>
                     <td className="px-3 py-2 text-xs text-fg-2">{l.sheets.join(', ') || '—'}</td>
                     <td className="px-3 py-2 text-xs text-fg-2">{l.placedIn.join(', ') || l.dtoolsLocations.join(', ') || '—'}</td>
-                    <td className="px-3 py-2">{detail(l)}</td>
+                    <td className="px-3 py-2">{detail(l)}{renderNote?.(l)}</td>
                     <td className="px-3 py-2">
                       {l.decision && (
                         <div className={`text-xs mb-1 ${l.decision.lapsed ? 'text-fg-3' : DECISION[l.decision.decision].cls}`}>
@@ -177,6 +185,7 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
               <thead><tr className="text-left text-[11px] uppercase tracking-wide text-fg-3 border-b border-border">
                 <th className="px-3 py-2 w-20">Refs</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 w-20 text-right">D-Tools</th>
                 <th className="px-3 py-2 w-20 text-right">Drawings</th><th className="px-3 py-2 w-16">Code</th><th className="px-3 py-2 w-80">Why</th>
+                {renderNote && <th className="px-3 py-2 w-64">Note</th>}
               </tr></thead>
               <tbody>
                 {pending.map((l) => (
@@ -186,7 +195,11 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
                     <td className="px-3 py-2 text-right tabular-nums">{fmtQty(l.dtoolsQty)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{fmtQty(l.drawingQty)}</td>
                     <td className="px-3 py-2"><ScrubChip code={l.code} /></td>
-                    <td className="px-3 py-2 text-xs text-fg-2">{PENDING_REASON[l.pendingReason ?? ''] ?? '—'}</td>
+                    <td className="px-3 py-2 text-xs text-fg-2">{
+                      meta.snapshot && l.pendingReason === 'sheets_not_done'
+                        ? (l.drawingQty > 0 ? 'Fewer on the drawings than in D-Tools; the set isn\'t marked complete yet' : 'Not on the drawings; the set isn\'t marked complete yet')
+                        : PENDING_REASON[l.pendingReason ?? ''] ?? '—'}</td>
+                    {renderNote && <td className="px-3 py-2">{renderNote(l)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -230,14 +243,14 @@ export function ScrubReport({ result, changes, resolved, only, renderAction }: {
           <p className="text-xs text-status-warn-fg m-0">Not fully placed yet: {result.unplaced.map((u) => `${u.tag ?? 'Misc'} ${fmtQty(u.placed)} of ${fmtQty(u.target)}`).join(', ')}.</p>
         )}
         {kept.length > 0 && (
-          <Section title="Excluded from the comparison" sub="S&H, Technical Services, kept lines" count={kept.length}>
+          <Section title="Excluded from the comparison" sub="S&H, Technical Services, misc allocations, kept lines" count={kept.length}>
             <table className="w-full text-sm"><tbody>
               {kept.map((l) => (
                 <tr key={l.lineKey} className="border-b border-border-soft">
                   <td className="px-3 py-1.5">{item(l)}</td>
                   <td className="px-3 py-1.5 w-24 text-right tabular-nums">{fmtQty(l.dtoolsQty)}</td>
                   <td className="px-3 py-1.5 w-96 text-xs text-fg-2">
-                    {l.excluded === 'shipping' ? 'S&H' : l.excluded === 'services' ? 'Technical Services' : 'Kept, not drawn'}{l.engineerNote ? ` · ${l.engineerNote}` : ''}
+                    {EXCLUDED_REASON[l.excluded ?? 'keep'] ?? 'Kept, not drawn'}{l.engineerNote ? ` · ${l.engineerNote}` : ''}
                   </td>
                 </tr>
               ))}

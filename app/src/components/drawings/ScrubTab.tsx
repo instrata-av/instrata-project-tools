@@ -1,7 +1,8 @@
-// Scrub tab (spec §7.4): generate a run (any time; Pending shrinks as sheets are
-// marked done), run history with New / Still open / Resolved per line, send to
-// pre-sales (blocked while discontinued products are open, warns on unfinished
-// sheets), and the PDF. Phase 1 writes nothing to D-Tools.
+// Scrub tab (spec §7.4; v0.2 §7): generate a run from the latest CAD snapshot
+// (any time; undrawn D-Tools lines stay Pending until the set is marked
+// complete), run history with New / Still open / Resolved per line, line notes
+// on Changed and Pending lines (keyed by product), send to pre-sales (blocked
+// while discontinued products are open), and the PDF. Nothing is written to D-Tools.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Play, Send, FileDown, Loader2, Eye, ShieldAlert } from 'lucide-react';
@@ -12,6 +13,9 @@ import {
 } from '../../lib/drawingScrub';
 import { exportScrubPDF } from '../../utils/exportScrubPDF';
 import { NoPresalesDialog } from './NoPresalesDialog';
+import { LineNoteControl } from './LineNoteControl';
+import { SetCompleteToggle } from './SetCompleteToggle';
+import { fetchLineNotes, productKey, type LineNoteRow } from '../../lib/cadSnapshots';
 import { useDrawings } from './useDrawingSet';
 import { ScrubReport } from './ScrubReport';
 
@@ -26,6 +30,7 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
   const [notice, setNotice] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [askPresales, setAskPresales] = useState(false);
+  const [notes, setNotes] = useState<LineNoteRow[]>([]);
 
   const runId = params.get('run') ?? runs?.[0]?.id ?? null;
   const selected = runs?.find((r) => r.id === runId) ?? null;
@@ -33,8 +38,8 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
 
   const loadRuns = useCallback(async () => {
     try {
-      const [r, d] = await Promise.all([fetchRuns(set.id), fetchDecisions(set.id)]);
-      setRuns(r); setDecisions(d);
+      const [r, d, n] = await Promise.all([fetchRuns(set.id), fetchDecisions(set.id), fetchLineNotes(set.id)]);
+      setRuns(r); setDecisions(d); setNotes(n);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); setRuns([]); }
   }, [set.id, setError]);
   useEffect(() => { void loadRuns(); }, [loadRuns]);
@@ -107,6 +112,22 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
   };
 
   const canRun = perms.canEdit || perms.canSend;
+  const notesByKey = useMemo(() => new Map(notes.map((n) => [n.lineKey, n])), [notes]);
+  const dtoolsProducts = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const l of shown?.lines ?? []) if (l.dtoolsQty > 0) seen.set(productKey(l.manufacturer, l.model), `${l.manufacturer} ${l.model}`);
+    return [...seen].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [shown]);
+  /** A note changed: reload notes and show the live comparison so its effect is visible. */
+  const afterNote = async () => {
+    try { setNotes(await fetchLineNotes(set.id)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    await preview();
+  };
+  const renderNote = shown?.meta.snapshot ? (l: (typeof shown.lines)[number]) => (
+    <LineNoteControl key={`${l.lineKey}:${notesByKey.get(productKey(l.manufacturer, l.model))?.updatedAt ?? ''}`}
+      setId={set.id} line={l} note={notesByKey.get(productKey(l.manufacturer, l.model))} dtoolsProducts={dtoolsProducts}
+      readOnly={!perms.canEdit} onSaved={() => void afterNote()} onError={setError} />
+  ) : undefined;
   const discOpen = (result?.counts.discontinuedOpen ?? 0) > 0;
 
   return (
@@ -114,7 +135,7 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
       <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-4 flex flex-wrap items-center gap-3">
         {canRun && (
           <button className="btn-primary text-sm" onClick={generate} disabled={!!busy || !dtoolsLinked}
-            title={dtoolsLinked ? 'Compare the drawing log with the live D-Tools project and save a run' : 'Link the project to D-Tools first'}>
+            title={dtoolsLinked ? 'Compare the latest drawing snapshot with the live D-Tools project and save a run' : 'Link the project to D-Tools first'}>
             {busy === 'run' ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Generate scrub report
           </button>
         )}
@@ -133,6 +154,7 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
         )}
         {selected && !previewMode && <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${RUN_STATUS[selected.status].cls}`}>{RUN_STATUS[selected.status].label}</span>}
         <div className="ml-auto flex items-center gap-2">
+          <SetCompleteToggle onChanged={() => void preview()} />
           {perms.canSend && selected && !previewMode && selected.status === 'draft' && isLatest && (
             <button className="btn-orange text-sm disabled:opacity-50" onClick={() => send(false)} disabled={!!busy || discOpen}
               title={discOpen ? 'Resolve the discontinued products first' : 'Notify pre-sales to review the Changed lines'}>
@@ -179,10 +201,11 @@ export function ScrubTab({ onSetStatus }: { onSetStatus: (s: SetStatus) => void 
       {busy === 'load' && !shown && <div className="flex items-center gap-2 text-sm text-fg-2"><Loader2 size={14} className="animate-spin" /> Loading the run…</div>}
       {runs && runs.length === 0 && !previewMode && (
         <div className="bg-surface-2 border border-border rounded-xl p-6 text-sm text-fg-2">
-          No scrub runs yet. Generate one any time: lines not on the drawings stay Pending until their sheets are marked done.
+          No scrub runs yet. Take a snapshot of the drawing on the Snapshot tab, then generate a run any time:
+          D-Tools lines not on the drawings stay Pending until the set is marked complete.
         </div>
       )}
-      {shown && <ScrubReport result={shown} changes={diff?.change} resolved={diff?.resolved} />}
+      {shown && <ScrubReport result={shown} changes={diff?.change} resolved={diff?.resolved} renderNote={renderNote} />}
     </div>
   );
 }

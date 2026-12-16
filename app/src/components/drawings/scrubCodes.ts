@@ -42,7 +42,7 @@ export const CATEGORY_INFO: Record<ScrubCategory, { label: string; chip: string 
   changed:        { label: 'Changed',            chip: 'bg-status-warn-bg text-status-warn-fg' },
   pending:        { label: 'Pending',            chip: 'bg-status-info-bg text-status-info-fg' },
   validated:      { label: 'Validated',          chip: 'bg-status-success-bg text-status-success-fg' },
-  not_drawn_keep: { label: 'Not drawn, kept',    chip: 'bg-status-neutral-bg text-status-neutral-fg' },
+  not_drawn_keep: { label: 'Excluded',           chip: 'bg-status-neutral-bg text-status-neutral-fg' },
 };
 
 export const PENDING_REASON: Record<string, string> = {
@@ -50,4 +50,10 @@ export const PENDING_REASON: Record<string, string> = {
   sheets_not_done: 'Not on the drawings, and sheets are still in progress',
   discontinued: 'Discontinued: replace it or add a keep note',
   not_placed: 'Misc group not placed in a typical or room yet',
+};
+
+/** Why a line is left out of the comparison. */
+export const EXCLUDED_REASON: Record<string, string> = {
+  shipping: 'S&H', services: 'Technical Services', keep: 'Kept, not drawn', location: 'Excluded location',
+  misc: 'Misc allocation (not itemized in CAD)', discount: 'Discount',
 };

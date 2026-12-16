@@ -115,6 +115,8 @@ export interface DrawingLog {
   decisions: DwDecision[];
   /** Absent on sets made before the setup wizard. */
   locationMap?: DwLocationMap[];
+  /** Snapshot mode (v0.2): a misc allocation no misc group claims is excluded ('misc'), not compared as a product. */
+  unclaimedMiscExcluded?: boolean;
 }
 
 export interface ScrubMeta {
@@ -129,6 +131,10 @@ export interface ScrubMeta {
   dtoolsApproved: boolean | null;
   ranAt: string;
   ranBy: string;
+  /** v0.2: the CAD snapshot compared (absent when the typed v0.1 log was used). */
+  snapshot?: { id: string; takenAt: string; file: string | null; errors: number; warnings: number } | null;
+  /** v0.2: the engineer marked the set complete (undrawn D-Tools lines become REM). */
+  setComplete?: boolean;
 }
 
 // ── Output ──────────────────────────────────────────────────────────────────
@@ -137,7 +143,7 @@ export type Code = 'VAL' | 'ADD' | 'REP' | 'REM' | 'QTY' | 'OFE' | 'MISC' | 'BBO
 export type Category = 'changed' | 'pending' | 'validated' | 'not_drawn_keep';
 export type PendingReason = 'not_validated' | 'sheets_not_done' | 'discontinued' | 'not_placed';
 /** Why a line is left out of the comparison. */
-export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location';
+export type ExcludedReason = 'shipping' | 'services' | 'keep' | 'location' | 'misc' | 'discount';
 
 export interface ScrubDecision {
   decision: DwDecision['decision'];
@@ -256,9 +262,10 @@ const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 const sortNat = (xs: string[]) => [...xs].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
 // ── Exclusion rules (S&H, Technical Services). Edit here. ──────────────────
-export const EXCLUDE_RULES: { reason: Exclude<ExcludedReason, 'keep'>; test: (model: string, description: string) => boolean }[] = [
+export const EXCLUDE_RULES: { reason: Exclude<ExcludedReason, 'keep' | 'location' | 'misc'>; test: (model: string, description: string) => boolean }[] = [
   { reason: 'shipping', test: (m, d) => /^s\s*&\s*h\b/i.test(m) || /shipping\s*(and|&)\s*handling/i.test(`${m} ${d}`) },
   { reason: 'services', test: (m, d) => /technical\s+services/i.test(`${m} ${d}`) },
+  { reason: 'discount', test: (m, d) => /^discount$/i.test(m.trim()) || /^project discount$/i.test(d.trim()) },
 ];
 /** Misc allocation lines (same detection as catalogCheck's misc skip). */
 export const isMiscLine = (model: string, description: string) =>
@@ -519,6 +526,7 @@ export function runScrub(
       a.amount += num(line.Quantity) * num(line.UnitPrice);
       miscAllocMap.set(k, a);
       if (a.claimedByRefId) continue;   // claimed by a misc group: compared as an allocation below
+      if (log.unclaimedMiscExcluded) { excludedLines.push({ line, reason: 'misc', note: null }); continue; }
     }
 
     // Excluded by rule (S&H, Technical Services) unless put back, or kept by the engineer.
@@ -720,7 +728,10 @@ export function runScrub(
     const replaces = rep
       ? (() => {
           const [m, ...rest] = rep.replaces_item_key!.split('|');
-          return { manufacturer: m, model: rest.join('|'), reason: rep.replaces_reason };
+          const model = rest.join('|');
+          // The key is upper-cased; show the product as D-Tools / the catalog spell it.
+          const old = products.get(keyFor(cat.resolve(m, model), m, model));
+          return { manufacturer: old?.manufacturer || m, model: old?.model || model, reason: rep.replaces_reason };
         })()
       : undefined;
 
