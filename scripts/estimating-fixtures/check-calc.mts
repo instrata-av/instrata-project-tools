@@ -10,6 +10,7 @@ import {
   computeEstimate, DEFAULT_CALC, lineIssues, isCalcModified, dtoolsFullName, roomMultiplier, priceFromMargin, round2,
   type CalcItem, type CalcLocation, type EstimateRates,
 } from '../../app/src/lib/estimating/calc.ts';
+import { parseDuration, formatDuration } from '../../app/src/lib/estimating/format.ts';
 
 let pass = 0, fail = 0;
 const near = (a: number, b: number, tol = 0.005) => Math.abs(a - b) <= tol;
@@ -145,6 +146,18 @@ check('OFE custom line skips pricing checks', lineIssues({ ...base, role: 'custo
   check('TestProject: Premiere Protect ties to D-Tools', round2(calcPp.cost) === round2(dtPp.UnitCost) && round2(calcPp.price) === round2(dtPp.UnitPrice),
     `calc ${round2(calcPp.cost)}/${round2(calcPp.price)} vs D-Tools ${round2(dtPp.UnitCost)}/${round2(dtPp.UnitPrice)}`);
 }
+
+// ── Labor time entry (hours or minutes, no seconds) ──
+const dur: [string, number | null][] = [
+  ['1.5', 1.5], ['1h 30m', 1.5], ['1h30', 1.5], ['90m', 1.5], ['90 min', 1.5], ['1:30', 1.5], ['2 hrs', 2],
+  ['45m', 0.75], ['0.25', 0.25], ['6h', 6], ['', null], ['abc', null], ['-1', null], ['1h 61', null],
+];
+for (const [inp, want] of dur) {
+  const got = parseDuration(inp);
+  check(`parseDuration("${inp}") = ${want}`, want === null ? got === null : got !== null && near(got, want, 1e-9), String(got));
+}
+check('parseDuration rounds to the minute', near(parseDuration('0.01')!, 1 / 60, 1e-9));
+check('formatDuration', formatDuration(1.5) === '1h 30m' && formatDuration(6) === '6h' && formatDuration(0.75) === '45m' && formatDuration(0) === '0h');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

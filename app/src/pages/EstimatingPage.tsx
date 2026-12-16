@@ -3,7 +3,7 @@
 // Generate); after that the tabs open the estimate's sections. Phase 1:
 // Equipment and Locations; the other tabs arrive in later phases. Nothing
 // here writes to D-Tools or Salesforce yet.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Calculator, CloudDownload, Loader2, Plus, UserCheck, X } from 'lucide-react';
 import { useStore } from '../store';
@@ -20,25 +20,29 @@ import { EstimateWizard } from '../components/estimating/EstimateWizard';
 import { EquipmentTab } from '../components/estimating/EquipmentTab';
 import { LocationTree } from '../components/estimating/LocationTree';
 import { TotalsStrip } from '../components/estimating/TotalsStrip';
+import { LaborTab } from '../components/estimating/LaborTab';
+import { CalculatedTab } from '../components/estimating/CalculatedTab';
+import { ProjectLaborTab } from '../components/estimating/ProjectLaborTab';
+import { WarrantyTab } from '../components/estimating/WarrantyTab';
+import { ReviewSummary } from '../components/estimating/ReviewSummary';
+import { ExportCsvButton } from '../components/estimating/ExportCsv';
+import { reviewEstimate } from '../lib/estimating/review';
+import { locationPath } from '../lib/estimating/tree';
 import { loadEstimateData } from '../lib/estimating/data';
 
 const TABS = [
   { key: 'equipment', label: 'Equipment', phase: 1 },
-  { key: 'labor', label: 'Labor', phase: 2 },
+  { key: 'labor', label: 'Labor', phase: 1 },
   { key: 'locations', label: 'Locations', phase: 1 },
-  { key: 'calculated', label: 'Calculated Items', phase: 2 },
+  { key: 'calculated', label: 'Calculated Items', phase: 1 },
   { key: 'travel', label: 'Travel', phase: 3 },
-  { key: 'project-labor', label: 'Project Labor', phase: 2 },
-  { key: 'warranty', label: 'Warranty', phase: 2 },
+  { key: 'project-labor', label: 'Project Labor', phase: 1 },
+  { key: 'warranty', label: 'Warranty', phase: 1 },
 ] as const;
 type TabKey = typeof TABS[number]['key'];
 
 const COMING: Record<string, string> = {
-  labor: 'Item labor (labor type, summary and time for every line, with the quoting guidelines) and location labor (Bench, Cabling, Commissioning, Programming) arrive in Phase 2. Catalog lines already carry the catalog’s default install labor.',
-  calculated: 'Misc and S&H for every location are already seeded and counted in the totals (5% of equipment cost at 30% margin; 5% / 6.5% of equipment price). Editing them, with manager approval when changed, arrives in Phase 2.',
   travel: 'The GSA-based travel calculator (hotel and per diem by site ZIP, mileage, airfare, rental car, travel hours) arrives in Phase 3.',
-  'project-labor': 'Engineering, Mobilization, Training, Equipment Rental and Subcontractor lines arrive in Phase 2. Engineering, Mobilization and Training placeholders are already seeded at 0 hours.',
-  warranty: 'The included workmanship warranty and Premier Protect (5.75% / 19.17% of equipment price, on by default) are already seeded and counted in the totals. The on/off switch with manager approval arrives in Phase 2.',
 };
 
 export function EstimatingPage() {
@@ -115,6 +119,16 @@ export function EstimatingPage() {
   };
 
   const error = pageError ?? state.error;
+  const blockers = useMemo(() => {
+    if (!estimate) return 0;
+    const byId = new Map(state.data.locations.map((l) => [l.id, l]));
+    const labor = new Map<string, number>();
+    for (const l of state.data.labor) labor.set(l.itemId, (labor.get(l.itemId) ?? 0) + 1);
+    return reviewEstimate(
+      state.data.items.map((i) => { const loc = byId.get(i.locationId); return { ...i, locationName: loc ? locationPath(loc, byId) : '' }; }),
+      labor, estimate.rates,
+    ).filter((f) => f.level === 'fix').length;
+  }, [estimate, state.data]);
   const inSetup = estimate?.status === 'setup';
 
   return (
@@ -185,10 +199,16 @@ export function EstimatingPage() {
                 <div className="flex items-center gap-2 pb-1.5 text-xs text-fg-3">
                   {state.loading && <Loader2 size={14} className="animate-spin" />}
                   <span>{estimate.estimateNumber} · {estimate.businessUnit ?? '—'}</span>
+                  <ReviewSummary onOpenTab={(t) => setTab(t)} />
+                  <ExportCsvButton blockers={blockers} />
                 </div>
               </div>
               <TotalsStrip result={result} />
               {tab === 'equipment' && <EquipmentTab onOpenLabor={() => setTab('labor')} />}
+              {tab === 'labor' && <LaborTab />}
+              {tab === 'calculated' && <CalculatedTab />}
+              {tab === 'project-labor' && <ProjectLaborTab />}
+              {tab === 'warranty' && <WarrantyTab />}
               {tab === 'locations' && (
                 <div className="bg-surface-2 border border-border rounded-xl p-5 space-y-3">
                   <p className="text-xs text-fg-2 m-0">

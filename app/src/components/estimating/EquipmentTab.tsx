@@ -17,54 +17,10 @@ import { lineIssues, LINE_ISSUE_LABEL, marginPct, priceFromMargin, roomMultiplie
 import { money, pct } from '../../lib/estimating/format';
 import { buildTree, flattenTree, locationPath } from '../../lib/estimating/tree';
 import { EstCatalogSearch } from './EstCatalogSearch';
+import { Flag, NumCell, TextCell } from './shared';
 import { useEstimate } from './useEstimate';
 
 const isProduct = (i: EstItem) => i.role === 'equipment' || i.role === 'custom';
-
-// ── Inline cells: local while typing, saved on blur / Enter ──────────────────
-function TextCell({ value, onCommit, disabled, placeholder, invalid, className = '' }: {
-  value: string; onCommit: (v: string) => void; disabled: boolean; placeholder?: string; invalid?: boolean; className?: string;
-}) {
-  const [v, setV] = useState(value);
-  const [focused, setFocused] = useState(false);
-  const shown = focused ? v : value;
-  return (
-    <input className={`input-sm w-full ${invalid ? 'ring-1 ring-status-danger-fg/60' : ''} ${className}`} value={shown} disabled={disabled} placeholder={placeholder}
-      onFocus={() => { setV(value); setFocused(true); }}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => { setFocused(false); if (v !== value) onCommit(v); }}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setV(value); (e.target as HTMLInputElement).blur(); } }} />
-  );
-}
-
-function NumCell({ value, onCommit, disabled, decimals = 2, invalid, suffix, min = 0 }: {
-  value: number | null; onCommit: (v: number | null) => void; disabled: boolean; decimals?: number; invalid?: boolean; suffix?: string; min?: number;
-}) {
-  const fmt = (n: number | null) => (n === null ? '' : String(Number(n.toFixed(decimals))));
-  const [v, setV] = useState(fmt(value));
-  const [focused, setFocused] = useState(false);
-  return (
-    <div className="relative">
-      <input className={`input-sm w-full text-right tabular-nums ${suffix ? 'pr-5' : ''} ${invalid ? 'ring-1 ring-status-danger-fg/60' : ''}`}
-        inputMode="decimal" value={focused ? v : fmt(value)} disabled={disabled}
-        onFocus={() => { setV(fmt(value)); setFocused(true); }}
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => {
-          setFocused(false);
-          const t = v.replace(/[$,%\s]/g, '');
-          const n = t === '' ? null : Number(t);
-          if (n !== null && (!Number.isFinite(n) || n < min)) return;
-          if (n !== value) onCommit(n);
-        }}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-      {suffix && <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-fg-3 pointer-events-none">{suffix}</span>}
-    </div>
-  );
-}
-
-function Flag({ checked, onChange, disabled, title }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean; title: string }) {
-  return <input type="checkbox" className="accent-orange" checked={checked} disabled={disabled} title={title} onChange={(e) => onChange(e.target.checked)} />;
-}
 
 export function EquipmentTab({ onOpenLabor }: { onOpenLabor?: () => void }) {
   const { projectId, estimate, data, setData, result, canEdit, setError, resyncSeeds } = useEstimate();
@@ -330,7 +286,7 @@ export function EquipmentTab({ onOpenLabor }: { onOpenLabor?: () => void }) {
                             {!ro && (
                               <>
                                 {rooms.length > 1 && (
-                                  <select className="input-sm w-[64px] text-[11px] py-0.5 align-middle" value="" title="Move to another location"
+                                  <select className="input-sm w-[64px] align-middle" style={{ fontSize: 11, padding: '0.125rem 0.375rem' }} value="" title="Move to another location"
                                     onChange={(e) => e.target.value && void move(i, e.target.value)}>
                                     <option value="">Move…</option>
                                     {rooms.filter((x) => x.loc.id !== i.locationId).map((x) => <option key={x.loc.id} value={x.loc.id}>{locationPath(x.loc, byId)}</option>)}
