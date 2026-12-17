@@ -12,6 +12,12 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.100.1",
     "@tailwindcss/vite": "^4.2.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "exceljs": "^4.4.0",
     "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",

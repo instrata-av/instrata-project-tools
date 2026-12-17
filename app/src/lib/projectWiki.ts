@@ -9,7 +9,7 @@
 // potentially large, so it's fetched on demand by the Wiki page (same pattern
 // as projectFiles.ts).
 import { supabase, isSupabaseConfigured } from './supabase';
-import { fetchProjectNotes, noteDay } from './projectNotes';
+import { fetchProjectNotes, fetchActionItems, noteDay, dueLabel } from './projectNotes';
 
 // ── Vocabulary (twin of mcp-server/src/wikiTools.ts — keep in sync) ──────────
 export type WikiStatus = 'draft' | 'in_progress' | 'awaiting_review' | 'reviewed' | 'final';
@@ -721,11 +721,30 @@ export async function buildWikiMarkdown(project: { name: string; number: string;
   if (wiki?.scopeSummary) out.push('## Scope', '', wiki.scopeSummary, '');
   if (wiki?.designBasis) out.push('## Design basis', '', wiki.designBasis, '');
 
-  const notes = await fetchProjectNotes(projectId).catch(() => []);
+  const [notes, actions] = await Promise.all([
+    fetchProjectNotes(projectId).catch(() => []),
+    fetchActionItems(projectId).catch(() => []),
+  ]);
+  if (actions.length) {
+    out.push('## Open action items', '');
+    for (const a of actions) {
+      out.push(`- [ ] ${a.text}${a.ownerName ? ` — ${a.ownerName}` : ''}${a.dueDate ? `, due ${dueLabel(a.dueDate)}` : ''}`);
+    }
+    out.push('');
+  }
   if (notes.length) {
     out.push('## Notes', '');
     for (const n of notes) {
-      out.push(`- **${noteDay(n.notedAt)}, ${new Date(n.notedAt).getFullYear()}** — ${n.text} _(${n.notedByName})_${n.link ? ` [source](${n.link})` : ''}`);
+      const when = `${noteDay(n.notedAt)}, ${new Date(n.notedAt).getFullYear()}`;
+      if (n.bodyMd !== null) {
+        out.push(`### ${when}${n.title ? ` — ${n.title}` : ''}`, '');
+        out.push(`_${n.notedByName}${n.attendees ? ` · Attendees: ${n.attendees}` : ''}_`, '');
+        if (n.filingStatus === 'filed') out.push(`> ${n.text}`, '');
+        // Demote the note's own headings below this one.
+        out.push(n.bodyMd.replace(/^(#{1,4}) /gm, (_m, h: string) => `${'#'.repeat(Math.min(6, h.length + 3))} `), '');
+      } else {
+        out.push(`- **${when}** — ${n.text} _(${n.notedByName})_${n.link ? ` [source](${n.link})` : ''}`);
+      }
     }
     out.push('');
   }
