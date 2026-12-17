@@ -42,7 +42,9 @@ export interface ProjectNote {
   filedAt: string | null;
 }
 
-export type FilingAction = 'decision_added' | 'question_raised' | 'question_answered' | 'action_item_added' | 'room_appended';
+export type FilingAction =
+  | 'decision_added' | 'question_raised' | 'question_answered' | 'action_item_added' | 'room_appended'
+  | 'room_created' | 'context_filled';
 
 export interface NoteFiling {
   id: string;
@@ -226,10 +228,11 @@ function fullRow(input: FullNoteInput, fileIt: boolean) {
   };
 }
 
-export async function addFullNote(projectId: string, input: FullNoteInput, fileIt: boolean): Promise<ProjectNote> {
+/** id: optional client-chosen id, so a retried save (Field Notes queue) can't create a duplicate. */
+export async function addFullNote(projectId: string, input: FullNoteInput, fileIt: boolean, id?: string): Promise<ProjectNote> {
   const { data, error } = await supabase
     .from('project_notes')
-    .insert({ project_id: projectId, source: 'manual', text: provisionalLine(input), ...fullRow(input, fileIt) })
+    .insert({ ...(id ? { id } : {}), project_id: projectId, source: 'manual', text: provisionalLine(input), ...fullRow(input, fileIt) })
     .select(FULL_COLS)
     .single();
   if (noFullNotes(error)) throw new Error(NOT_SET_UP);
@@ -302,6 +305,8 @@ export function filingCounts(filings: NoteFiling[]): string {
   const c = (a: FilingAction) => applied.filter((f) => f.action === a).length;
   const part = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : null);
   return [
+    part(c('room_created'), 'new room', 'new rooms'),
+    part(c('context_filled'), 'context field', 'context fields'),
     part(c('decision_added'), 'decision', 'decisions'),
     part(c('question_raised'), 'question', 'questions'),
     part(c('question_answered'), 'answered', 'answered'),

@@ -22,11 +22,14 @@ export function NoteEditor({
   onChange,
   placeholder,
   autoFocus,
+  compact,
 }: {
   initialMarkdown: string;
   onChange: (markdown: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Phone layout (Field Notes): 16 px text so iOS doesn't zoom, grows with the note, fewer buttons. */
+  compact?: boolean;
 }) {
   const editor = useEditor({
     extensions: extensions(placeholder),
@@ -35,7 +38,9 @@ export function NoteEditor({
     autofocus: autoFocus ? 'end' : false,
     editorProps: {
       attributes: {
-        class: 'note-prose min-h-[280px] max-h-[60vh] overflow-y-auto px-4 py-3 outline-none text-sm text-fg',
+        class: compact
+          ? 'note-prose min-h-[38vh] px-3.5 py-3 outline-none text-base text-fg'
+          : 'note-prose min-h-[280px] max-h-[60vh] overflow-y-auto px-4 py-3 outline-none text-sm text-fg',
         'aria-label': 'Note',
       },
     },
@@ -44,13 +49,13 @@ export function NoteEditor({
 
   return (
     <div className="border border-border rounded-lg bg-surface-2 focus-within:border-accent transition-colors">
-      {editor && <Toolbar editor={editor} />}
+      {editor && <Toolbar editor={editor} compact={compact} />}
       <EditorContent editor={editor} />
     </div>
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, compact }: { editor: Editor; compact?: boolean }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -76,7 +81,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
-      className={`p-1.5 rounded-md transition-colors disabled:opacity-30 ${active ? 'bg-accent/10 text-accent' : 'text-fg-2 hover:bg-surface hover:text-fg'}`}
+      className={`${compact ? 'p-2' : 'p-1.5'} rounded-md transition-colors disabled:opacity-30 ${active ? 'bg-accent/10 text-accent' : 'text-fg-2 hover:bg-surface hover:text-fg'}`}
     >
       {icon}
     </button>
@@ -92,10 +97,10 @@ function Toolbar({ editor }: { editor: Editor }) {
       {btn('Bullet list', s.bullet, () => chain().toggleBulletList().run(), <List size={15} />)}
       {btn('Numbered list', s.ordered, () => chain().toggleOrderedList().run(), <ListOrdered size={15} />)}
       {btn('Checklist', s.task, () => chain().toggleTaskList().run(), <ListChecks size={15} />)}
-      {btn('Quote', s.quote, () => chain().toggleBlockquote().run(), <Quote size={15} />)}
+      {!compact && btn('Quote', s.quote, () => chain().toggleBlockquote().run(), <Quote size={15} />)}
       <span className="flex-1" />
       {btn('Undo (Ctrl+Z)', false, () => chain().undo().run(), <Undo2 size={15} />, !s.canUndo)}
-      {btn('Redo (Ctrl+Shift+Z)', false, () => chain().redo().run(), <Redo2 size={15} />, !s.canRedo)}
+      {!compact && btn('Redo (Ctrl+Shift+Z)', false, () => chain().redo().run(), <Redo2 size={15} />, !s.canRedo)}
     </div>
   );
 }
