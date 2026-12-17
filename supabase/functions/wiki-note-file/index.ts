@@ -15,6 +15,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.22.0';
+import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 import {
   FILING_MODEL, PLAN_SCHEMA, SYSTEM_PROMPT, buildUserMessage, sanitizePlan, countChanges, type FilingContext,
 } from './filing.ts';
@@ -32,6 +33,30 @@ function corsHeaders() {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } });
 
+const MAX_PHOTOS = 10;
+
+interface PhotoBlock { label: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }
+
+/** The note's photos (phone-sized copies in note-photos), read as the user. Unreadable ones are skipped. */
+async function loadPhotos(supa: SupabaseClient, noteId: string): Promise<PhotoBlock[]> {
+  const { data, error } = await supa
+    .from('project_note_photos')
+    .select('storage_path, filename')
+    .eq('note_id', noteId)
+    .order('sort_order')
+    .order('created_at')
+    .limit(MAX_PHOTOS);
+  if (error || !data) return []; // table missing on a half-migrated database: file from text alone
+  const out: PhotoBlock[] = [];
+  for (const p of data) {
+    const { data: blob, error: dlErr } = await supa.storage.from('note-photos').download(p.storage_path);
+    if (dlErr || !blob) { console.log(`wiki-note-file ${noteId}: photo ${p.storage_path} unreadable`); continue; }
+    const type = blob.type === 'image/png' || blob.type === 'image/webp' ? blob.type : 'image/jpeg';
+    out.push({ label: p.filename || `photo ${out.length + 1}`, mediaType: type, data: encodeBase64(new Uint8Array(await blob.arrayBuffer())) });
+  }
+  return out;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface NoteRow {
@@ -46,22 +71,54 @@ interface NoteRow {
   noted_by: string | null;
 }
 
-async function loadContext(supa: SupabaseClient, note: NoteRow, author: string): Promise<FilingContext> {
+type EarlierFiling = { action: string; target_id: string | null; undo_payload: { field?: string; value?: string } | null };
+
+/**
+ * On a re-file, apply_note_filing undoes this note's earlier changes before
+ * applying the new plan, so Claude must see the wiki as it will be after that
+ * undo: without the rooms, decisions, questions and action items this note
+ * added, with questions it answered open again, and with context fields it
+ * filled blank. Otherwise Claude points at rooms that are about to be deleted
+ * (and the plan fails) or skips context fields that are about to be cleared.
+ */
+async function loadEarlierFilings(supa: SupabaseClient, noteId: string): Promise<EarlierFiling[]> {
+  const { data, error } = await supa
+    .from('project_note_filings')
+    .select('action, target_id, undo_payload')
+    .eq('note_id', noteId)
+    .eq('status', 'applied');
+  if (error) throw new Error(`Couldn't read this note's earlier filing: ${error.message}`);
+  return (data ?? []) as EarlierFiling[];
+}
+
+async function loadContext(
+  supa: SupabaseClient, note: NoteRow, author: string, photos: PhotoBlock[], replace: boolean,
+): Promise<FilingContext> {
   const pid = note.project_id;
-  const [project, wiki, rooms, questions, decisions, actions, members] = await Promise.all([
+  const earlier = replace ? await loadEarlierFilings(supa, note.id) : [];
+  const ids = (action: string) => new Set(earlier.filter((f) => f.action === action && f.target_id).map((f) => f.target_id as string));
+  const createdRooms = ids('room_created');
+  const raisedQs = ids('question_raised');
+  const answeredQs = [...ids('question_answered')];
+  const addedDecisions = ids('decision_added');
+  const addedActions = ids('action_item_added');
+  const [project, wiki, rooms, questions, reopened, decisions, actions, members] = await Promise.all([
     supa.from('projects').select('name, number, client').eq('id', pid).single(),
-    supa.from('project_wiki').select('summary, scope_summary').eq('project_id', pid).maybeSingle(),
-    supa.from('wiki_rooms').select('id, room_number, room_name, headline').eq('project_id', pid)
+    supa.from('project_wiki').select('summary, scope_summary, design_basis').eq('project_id', pid).maybeSingle(),
+    supa.from('wiki_rooms').select('id, room_number, room_name, headline, entry_kind').eq('project_id', pid)
       .order('sort_order').order('room_number').limit(400),
     supa.from('wiki_questions').select('id, question, room_id').eq('project_id', pid).eq('status', 'open')
       .order('raised_at').limit(150),
-    supa.from('wiki_decisions').select('title, room_id').eq('project_id', pid)
-      .order('created_at', { ascending: false }).limit(40),
-    supa.from('wiki_action_items').select('text, owner_name').eq('project_id', pid).eq('done', false)
-      .order('created_at', { ascending: false }).limit(60),
+    answeredQs.length
+      ? supa.from('wiki_questions').select('id, question, room_id').in('id', answeredQs)
+      : Promise.resolve({ data: [] as { id: string; question: string; room_id: string | null }[], error: null }),
+    supa.from('wiki_decisions').select('id, title, room_id').eq('project_id', pid)
+      .order('created_at', { ascending: false }).limit(40 + addedDecisions.size),
+    supa.from('wiki_action_items').select('id, text, owner_name').eq('project_id', pid).eq('done', false)
+      .order('created_at', { ascending: false }).limit(60 + addedActions.size),
     supa.from('project_members').select('profiles(full_name, email)').eq('project_id', pid),
   ]);
-  const err = [project, rooms, questions, decisions].find((r) => r.error)?.error;
+  const err = [project, rooms, questions, reopened, decisions].find((r) => r.error)?.error;
   if (err) throw new Error(`Couldn't read the wiki: ${err.message}`);
 
   type MemberRow = { profiles: { full_name?: string | null; email?: string | null } | null };
@@ -69,15 +126,35 @@ async function loadContext(supa: SupabaseClient, note: NoteRow, author: string):
     .map((m) => m.profiles?.full_name || m.profiles?.email || '')
     .filter(Boolean);
 
+  // Context fields this note filled read as blank (undo clears them while unchanged).
+  const wikiRow: Record<string, string | null> | null = wiki.data ? { ...wiki.data } : null;
+  for (const f of earlier) {
+    const field = f.undo_payload?.field;
+    if (f.action === 'context_filled' && wikiRow && field && field in wikiRow && wikiRow[field] === f.undo_payload?.value) {
+      wikiRow[field] = null;
+    }
+  }
+  const openQs = [
+    ...(questions.data ?? []).filter((q) => !raisedQs.has(q.id)),
+    ...(reopened.data ?? []).filter((q) => !raisedQs.has(q.id)),
+  ];
+
   return {
     project: { name: project.data?.name ?? '', number: project.data?.number || null, client: project.data?.client || null },
-    wiki: wiki.data ? { summary: wiki.data.summary, scope: wiki.data.scope_summary } : null,
-    rooms: (rooms.data ?? []).map((r) => ({ id: r.id, number: r.room_number, name: r.room_name, headline: r.headline ?? '' })),
-    openQuestions: (questions.data ?? []).map((q) => ({ id: q.id, question: q.question, roomId: q.room_id })),
-    recentDecisions: (decisions.data ?? []).map((d) => ({ title: d.title, roomId: d.room_id })),
+    wiki: wikiRow ? { summary: wikiRow.summary, scope: wikiRow.scope_summary, designBasis: wikiRow.design_basis } : null,
+    rooms: (rooms.data ?? [])
+      .filter((r) => !createdRooms.has(r.id))
+      .map((r) => ({ id: r.id, number: r.room_number, name: r.room_name, headline: r.headline ?? '', kind: r.entry_kind ?? 'room' })),
+    openQuestions: openQs
+      .filter((q) => !q.room_id || !createdRooms.has(q.room_id))
+      .map((q) => ({ id: q.id, question: q.question, roomId: q.room_id })),
+    recentDecisions: (decisions.data ?? []).filter((d) => !addedDecisions.has(d.id)).slice(0, 40)
+      .map((d) => ({ title: d.title, roomId: d.room_id })),
     // wiki_action_items may not exist yet on a half-migrated database: treat as none.
-    openActions: actions.error ? [] : (actions.data ?? []).map((a) => ({ text: a.text, owner: a.owner_name })),
+    openActions: actions.error ? [] : (actions.data ?? []).filter((a) => !addedActions.has(a.id)).slice(0, 60)
+      .map((a) => ({ text: a.text, owner: a.owner_name })),
     team,
+    photos: photos.map((p) => ({ label: p.label })),
     note: {
       title: note.title,
       kind: note.note_kind ?? 'thought',
@@ -89,7 +166,7 @@ async function loadContext(supa: SupabaseClient, note: NoteRow, author: string):
   };
 }
 
-async function askClaude(ctx: FilingContext): Promise<{ raw: unknown; model: string }> {
+async function askClaude(ctx: FilingContext, photos: PhotoBlock[]): Promise<{ raw: unknown; model: string }> {
   const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY, timeout: 150_000, maxRetries: 1 });
   const res = await anthropic.beta.messages.create({
     model: FILING_MODEL,
@@ -101,7 +178,16 @@ async function askClaude(ctx: FilingContext): Promise<{ raw: unknown; model: str
       effort: 'medium',
       format: { type: 'json_schema', schema: PLAN_SCHEMA as unknown as Record<string, unknown> },
     },
-    messages: [{ role: 'user', content: buildUserMessage(ctx) }],
+    messages: [{
+      role: 'user',
+      content: [
+        ...photos.flatMap((p, i) => [
+          { type: 'text' as const, text: `Photo ${i + 1} (${p.label}):` },
+          { type: 'image' as const, source: { type: 'base64' as const, media_type: p.mediaType, data: p.data } },
+        ]),
+        { type: 'text' as const, text: buildUserMessage(ctx) },
+      ],
+    }],
   });
   if (res.stop_reason === 'refusal') {
     throw new Error('Claude declined to file this note. It is saved; file what matters by hand.');
@@ -181,8 +267,9 @@ serve(async (req) => {
   await supa.from('project_notes').update({ filing_status: 'pending', filing_error: null }).eq('id', n.id);
 
   try {
-    const ctx = await loadContext(supa, n, author);
-    const { raw, model } = await askClaude(ctx);
+    const photos = await loadPhotos(supa, n.id);
+    const ctx = await loadContext(supa, n, author, photos, body.replace === true);
+    const { raw, model } = await askClaude(ctx, photos);
     const { plan, dropped } = sanitizePlan(raw, ctx);
     if (dropped.length) console.log(`wiki-note-file ${n.id}: dropped ${dropped.join('; ')}`);
     const { data, error } = await supa.rpc('apply_note_filing', {

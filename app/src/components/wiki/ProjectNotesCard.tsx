@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ExternalLink, Loader2, Pencil, Trash2, Check, X, Sun, Plus, Sparkles, ChevronDown, ChevronRight, AlertTriangle, RotateCcw,
-  Scale, HelpCircle, MessageSquareReply, ListTodo, DoorOpen,
+  Scale, HelpCircle, MessageSquareReply, ListTodo, DoorOpen, Image as ImageIcon, LayoutGrid, BookText,
 } from 'lucide-react';
 import {
   fetchProjectNotes, updateProjectNote, deleteProjectNote, noteMonth, noteDay,
@@ -18,6 +18,7 @@ import {
   type ProjectNote, type NoteFiling, type FilingAction, type FullNoteInput,
 } from '../../lib/projectNotes';
 import { isSupabaseConfigured } from '../../lib/supabase';
+import { fetchNotePhotos, type NotePhoto } from '../../lib/notePhotos';
 import { NoteComposer } from './NoteComposer';
 import { KIND_ICON } from './noteKindIcons';
 import { NoteBody } from './NoteEditor';
@@ -30,7 +31,14 @@ const ACTION_ICON: Record<FilingAction, typeof Scale> = {
   question_answered: MessageSquareReply,
   action_item_added: ListTodo,
   room_appended: DoorOpen,
+  room_created: LayoutGrid,
+  context_filled: BookText,
 };
+
+/** Receipt order: everything in one filing shares a timestamp, so sort by kind. */
+const ACTION_ORDER: FilingAction[] = [
+  'room_created', 'context_filled', 'decision_added', 'question_raised', 'question_answered', 'action_item_added', 'room_appended',
+];
 
 type Composer = { mode: 'new' } | { mode: 'edit'; note: ProjectNote } | null;
 
@@ -51,6 +59,7 @@ export function ProjectNotesCard({
 }) {
   const [notes, setNotes] = useState<ProjectNote[] | null>(null);
   const [filings, setFilings] = useState<NoteFiling[]>([]);
+  const [photos, setPhotos] = useState<NotePhoto[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -63,7 +72,9 @@ export function ProjectNotesCard({
 
   const loadFilings = useCallback(async (list: ProjectNote[]) => {
     const ids = list.filter((n) => n.bodyMd !== null).map((n) => n.id);
-    setFilings(await fetchFilings(ids).catch(() => []));
+    const [f, p] = await Promise.all([fetchFilings(ids).catch(() => []), fetchNotePhotos(ids).catch(() => [])]);
+    setFilings(f);
+    setPhotos(p);
   }, []);
 
   const load = useCallback(() => {
@@ -75,7 +86,8 @@ export function ProjectNotesCard({
 
   const filingsByNote = useMemo(() => {
     const m = new Map<string, NoteFiling[]>();
-    for (const f of filings) m.set(f.noteId, [...(m.get(f.noteId) ?? []), f]);
+    const sorted = [...filings].sort((a, b) => ACTION_ORDER.indexOf(a.action) - ACTION_ORDER.indexOf(b.action) || a.summary.localeCompare(b.summary));
+    for (const f of sorted) m.set(f.noteId, [...(m.get(f.noteId) ?? []), f]);
     return m;
   }, [filings]);
 
@@ -178,10 +190,16 @@ export function ProjectNotesCard({
   };
 
   const undo = async (f: NoteFiling) => {
+    if (f.action === 'room_created'
+      && !window.confirm('Undo this room? It deletes the room and everything this note filed into it.')) return;
     setUndoing(f.id);
     try {
       await undoFiling(f.id);
-      setFilings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: 'undone' } : x)));
+      // Undoing a room also undoes what the note filed into it: reload the receipt.
+      const fresh = await fetchFilings([f.noteId]).catch(() => null);
+      setFilings((cur) => (fresh
+        ? [...cur.filter((x) => x.noteId !== f.noteId), ...fresh]
+        : cur.map((x) => (x.id === f.id ? { ...x, status: 'undone' } : x))));
       onWikiChanged?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -245,6 +263,7 @@ export function ProjectNotesCard({
                         key={n.id}
                         note={n}
                         filings={filingsByNote.get(n.id) ?? []}
+                        photos={photos.filter((p) => p.noteId === n.id)}
                         expanded={open.has(n.id)}
                         filing={filingNow.has(n.id)}
                         canChange={canChange}
@@ -320,10 +339,11 @@ export function ProjectNotesCard({
 }
 
 function FullNoteRow({
-  note: n, filings, expanded, filing, canChange, canFile, canUndo, undoing, onToggle, onEdit, onDelete, onFile, onUndo,
+  note: n, filings, photos, expanded, filing, canChange, canFile, canUndo, undoing, onToggle, onEdit, onDelete, onFile, onUndo,
 }: {
   note: ProjectNote;
   filings: NoteFiling[];
+  photos: NotePhoto[];
   expanded: boolean;
   filing: boolean;
   canChange: boolean;
@@ -362,6 +382,9 @@ function FullNoteRow({
 
           <div className="text-[11px] text-fg-3 mt-1 flex items-center gap-1.5 flex-wrap">
             <span>{n.notedByName}</span>
+            {photos.length > 0 && (
+              <span className="inline-flex items-center gap-0.5" title="Photos on this note">· <ImageIcon size={10} /> {photos.length}</span>
+            )}
             {pending ? (
               <span className="inline-flex items-center gap-1 text-accent font-medium">
                 · <Loader2 size={11} className="animate-spin" /> {filing ? 'Claude is filing…' : 'Filing…'}
@@ -402,6 +425,22 @@ function FullNoteRow({
           {expanded && (
             <div className="mt-2 space-y-3">
               {n.attendees && <div className="text-xs text-fg-2"><span className="font-semibold">Attendees:</span> {n.attendees}</div>}
+              {photos.length > 0 && (
+                <div className="flex gap-2 flex-wrap">
+                  {photos.map((p) => (
+                    <a
+                      key={p.id}
+                      href={p.sharepointUrl ?? p.thumbUrl ?? '#'}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={p.sharepointUrl ? 'Open the original in SharePoint' : 'Open the photo'}
+                      className="w-24 h-24 rounded-lg overflow-hidden border border-border bg-surface block hover:border-accent"
+                    >
+                      {p.thumbUrl && <img src={p.thumbUrl} alt={p.filename ?? 'Photo'} className="w-full h-full object-cover" loading="lazy" />}
+                    </a>
+                  ))}
+                </div>
+              )}
               <div className="rounded-lg border border-border-soft bg-surface/50 px-3 py-2.5">
                 <NoteBody markdown={n.bodyMd ?? ''} />
               </div>

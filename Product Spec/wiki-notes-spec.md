@@ -186,9 +186,107 @@ secrets (`ANTHROPIC_API_KEY`); the browser never sees it.
 3. Tiptap editor + Notes card rework + receipt/undo (§5.1).
 4. Open Items action items + export (§5.2).
 
-## 9. Phase 2 — field PWA (sketch)
+## 9. Phase 2 — field PWA
 
-Installable PWA at `/notes`, phone-first: pick a project (recent first), type or dictate (the
-phone's keyboard dictation), snap photos, Save. Offline: notes queue in IndexedDB and sync when
-back online; filing then runs the same edge function. No new filing logic; the web editor's
-storage and the function are the shared core.
+Status: building 2026-12-16 on `feature/field-pwa`. Phase 1 merged (PR #5) and live.
+
+### 9.1 Decisions (Seth, 2026-12-16)
+
+| # | Decision |
+|---|---|
+| D-5 | **`/field` inside the same app**, installable to the home screen (start URL `/field`). Same login and deploy. It skips the full data load (catalog, BoMs) so it opens fast on site. |
+| D-6 | **Offline: queue and auto-send.** Notes and photos save on the phone and send themselves when signal returns. |
+| D-7 | **Photos go to SharePoint, and Claude reads them.** The original goes to the project's SharePoint `Photos` folder (existing `uploadProjectFile`). A phone-sized copy (≤ 1568 px JPEG) goes to the private `note-photos` bucket for Claude and for thumbnails. |
+| D-8 | **Voice = the phone keyboard's dictation.** No recording or transcription service. |
+
+### 9.2 Field app (`/field`)
+
+- **Projects:** my projects first (`project_members`), then search across all. Light query (id, name,
+  number, client), cached on the phone for offline use. Remembers the last project.
+- **Compose:** kind (Site visit default, Meeting, Thought), optional title, attendees for meetings,
+  the same rich-text editor with a compact toolbar, **Add photos** (camera or library, several at a
+  time; thumbnails with remove), **Save & file**. The draft autosaves.
+- **This project's notes:** queued notes first ("Waiting for signal", "Sending…", "Failed: Retry"),
+  then recent notes from the server with their filing status and counts. Tap to read.
+- Header shows online/offline and the count of notes waiting to send.
+
+### 9.3 Offline queue
+
+IndexedDB store `field-queue` (one record per note): the note input, photo blobs (original and the
+phone-sized copy), and progress (`noteId`, which photos are uploaded). Sending is resumable step by step:
+
+1. Create the note row (`filing_status = 'pending'`) unless `noteId` is already set.
+2. For each photo: upload the small copy to `note-photos/{project_id}/{note_id}/{uuid}.jpg` and insert a
+   `project_note_photos` row; then upload the original to SharePoint `Photos` and set the row's
+   `project_file_id`. A SharePoint failure doesn't block filing (the small copy is enough for Claude);
+   it's retried next time.
+3. Call `wiki-note-file`.
+4. Delete the local record.
+
+Triggers: app open, the `online` event, returning to the tab, after Save, and a 60 s timer while
+items wait. iPhones have no background sync, so a queued note sends next time the app is opened with
+signal; Android Chrome behaves the same way (no Background Sync dependency).
+
+### 9.4 Data
+
+`project_note_photos` (new): `id, note_id → project_notes (cascade), project_id, storage_path,
+project_file_id → project_files (set null), filename, width, height, created_by, created_at`.
+Read: signed-in users; write: project members (same as the wiki). Storage bucket `note-photos`
+(private): read for signed-in users, insert/delete for project members, by the path's project folder.
+
+### 9.5 Filing with photos
+
+`wiki-note-file` loads up to 10 of the note's photos (small copies, as the user) and sends them to
+Claude as images before the note text, labelled "Photo 1 (filename)". Prompt addition: file only what
+a photo clearly shows (labels, model numbers, ceiling type, existing conditions), tie it to a room only
+when the note or photo makes the room clear, never guess from a blurry photo.
+
+### 9.6 PWA shell
+
+`vite-plugin-pwa` (Workbox, auto-update): precaches the built app so `/field` opens with no signal;
+navigations fall back to `index.html`; Supabase calls are never cached by the service worker.
+Manifest name "Field Notes", start URL `/field`, Instrata navy theme, 192/512 px + Apple touch icons.
+**nginx:** `sw.js`, `registerSW.js` and the manifest must be served `no-cache` (the current config
+caches every `.js` for a year, which would freeze installed apps on their first version).
+
+### 9.7 Wiki
+
+Full notes with photos show thumbnails under the note body; tapping opens the SharePoint original
+(or the small copy until the original has uploaded).
+
+## 10. Claude builds rooms (2026-12-16)
+
+Prompted by Seth's discovery-meeting test: a new project with no rooms, a note describing two
+rooms and project-wide standards. Claude could only file decisions, so the rooms were lost.
+
+### 10.1 Decisions (Seth, 2026-12-16)
+
+| # | Decision |
+|---|---|
+| D-9 | **Claude creates rooms with Undo**, like everything else it files. New rooms are `origin = 'agent'`, status `pending` ("not yet evaluated"). |
+| D-10 | **Project-wide:** one `entry_kind = 'project_wide'` entry in the room index collects standards that apply to every room. Claude also fills the wiki's Summary / Scope / Design basis, **only while each is blank**; it never rewrites them. |
+| D-11 | **Room detail:** Claude fills everything the note states (name, number, floor, type, area and size class from dimensions, conferencing yes/no, headline, write-up). It never guesses missing fields. |
+| D-12 | A **Decisions card** on the wiki page lists every decision (project-level and per room). |
+
+### 10.2 Plan additions
+
+```
+new_rooms[]   { key: "R1", room_name, room_number|null, floor|null, entry_kind, room_type|null,
+                area_sqft|null, size_class|null, size_basis|null, has_conferencing|null,
+                headline, detail|null }
+context       { summary|null, scope_summary|null, design_basis|null }   (only used for blank fields)
+```
+
+Every `room_id` in the plan may be an existing room id or `new:<key>` for a room in `new_rooms`.
+
+### 10.3 Rules
+
+- Reuse an existing room whenever the note plausibly means it (same number, same or similar name);
+  create only for a space that is clearly new. The database also maps a new room onto an existing
+  one with the same name (and number, when given) as a safety net, and onto the existing
+  project-wide entry if there is one.
+- A created room's write-up carries the same dated note marker as room appends.
+- **Undo a created room** undoes everything that note filed into the room first, then deletes the
+  room. It refuses (and changes nothing) if the room was edited by hand since, or if other notes,
+  labor, BoM lines or files have been tied to it.
+- **Undo a filled context field** clears it, unless it was edited since.

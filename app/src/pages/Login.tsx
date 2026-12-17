@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { resetSupabaseClient } from '../lib/supabase';
 import instrataLogo from '../assets/instrata-logo-white.png';
 
 export function Login() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // Where to go after signing in (e.g. /field from the Field Notes app). Same-site paths only.
+  const next = params.get('next');
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -35,7 +39,7 @@ export function Login() {
     if (authError) {
       setError(authError.message);
     } else {
-      navigate('/');
+      navigate(target, { replace: true });
     }
   }
 

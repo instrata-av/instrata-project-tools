@@ -15,6 +15,7 @@ import { EmptyState } from '../components/EmptyState';
 import { WikiRoomDetail } from '../components/wiki/WikiRoomDetail';
 import { ProjectNotesCard } from '../components/wiki/ProjectNotesCard';
 import { ActionItemsCard } from '../components/wiki/ActionItemsCard';
+import { ProjectDecisionsCard } from '../components/wiki/ProjectDecisionsCard';
 import { RoomStatusChip, WikiStatusChip, SeverityChip, QuestionStatusChip, OriginTag, Field, MarkdownText } from '../components/wiki/wikiUi';
 import {
   WIKI_STATUSES, ROOM_STATUSES, ENTRY_KINDS, QUESTION_SEVERITIES, labelFor, isBlocking, splitSnippet, fmtDate,
@@ -145,6 +146,13 @@ export function ProjectWiki() {
                 isAdmin={isAdmin}
                 canEdit={canEdit}
                 onWikiChanged={() => { setWikiVersion((v) => v + 1); void reload(); }}
+              />
+              <ProjectDecisionsCard
+                projectId={projectId}
+                canEdit={canEdit}
+                refreshKey={wikiVersion}
+                onOpenRoom={(id) => selectRoom(id)}
+                onChanged={() => void reload()}
               />
             </div>
             <div className="space-y-5">

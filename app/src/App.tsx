@@ -36,6 +36,7 @@ import { Login } from './pages/Login';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { isSupabaseConfigured } from './lib/supabase';
 import { useSupabaseSync } from './hooks/useSupabaseSync';
+import { FieldPage } from './pages/FieldPage';
 
 function ProtectedRoute() {
   const { session, loading } = useAuth();
@@ -66,6 +67,43 @@ function ProtectedRoute() {
   }
 
   return <DataLoader />;
+}
+
+/** The signed-in user id saved by Supabase on this device, if any (Field Notes offline use). */
+function storedUserId(): string | null {
+  try {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    if (!key) return null;
+    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as { user?: { id?: string } } | null;
+    return parsed?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Gate for the Field Notes app (/field): signed in, but none of the main app's
+ * full data load. With no signal and a sign-in saved on the phone it still opens,
+ * so notes can be written offline and sent later.
+ */
+function FieldGate() {
+  const { session, loading } = useAuth();
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const offlineUser = typeof navigator !== 'undefined' && navigator.onLine === false ? storedUserId() : null;
+  if (offlineUser && !session) return <FieldPage />;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-navy">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+      </div>
+    );
+  }
+  if (!isSupabaseConfigured()) return <FieldPage />;
+  if (!session) return <Navigate to="/login?next=/field" replace />;
+  if (session.user.user_metadata?.must_change_password && !passwordChanged) {
+    return <ChangePassword onDone={() => setPasswordChanged(true)} />;
+  }
+  return <FieldPage />;
 }
 
 /**
@@ -112,6 +150,9 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           {/* Accounts are made by admins (Settings → Team Members); no self sign-up. */}
           <Route path="/register" element={<Navigate to="/login" replace />} />
+
+          {/* Field Notes phone app: its own gate, no main layout or full data load. */}
+          <Route path="/field" element={<FieldGate />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>
