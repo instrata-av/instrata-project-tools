@@ -14,6 +14,7 @@ import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { WikiRoomDetail } from '../components/wiki/WikiRoomDetail';
 import { ProjectNotesCard } from '../components/wiki/ProjectNotesCard';
+import { ActionItemsCard } from '../components/wiki/ActionItemsCard';
 import { RoomStatusChip, WikiStatusChip, SeverityChip, QuestionStatusChip, OriginTag, Field, MarkdownText } from '../components/wiki/wikiUi';
 import {
   WIKI_STATUSES, ROOM_STATUSES, ENTRY_KINDS, QUESTION_SEVERITIES, labelFor, isBlocking, splitSnippet, fmtDate,
@@ -39,6 +40,7 @@ export function ProjectWiki() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'blocking' | RoomStatus>('all');
   const [showNewRoom, setShowNewRoom] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [wikiVersion, setWikiVersion] = useState(0);
 
   const selectedRoomId = params.get('room');
   const selectRoom = (id: string | null) => {
@@ -137,10 +139,17 @@ export function ProjectWiki() {
                 canEdit={canEdit}
                 onSave={async (patch) => { await upsertWiki(projectId, patch); await reload(); }}
               />
-              <ProjectNotesCard projectId={projectId} userId={user?.id ?? null} isAdmin={isAdmin} />
+              <ProjectNotesCard
+                projectId={projectId}
+                userId={user?.id ?? null}
+                isAdmin={isAdmin}
+                canEdit={canEdit}
+                onWikiChanged={() => { setWikiVersion((v) => v + 1); void reload(); }}
+              />
             </div>
             <div className="space-y-5">
               <OpenItemsCard items={openItems} blockingRooms={blockingRooms} onOpenRoom={(id) => selectRoom(id)} />
+              <ActionItemsCard projectId={projectId} userId={user?.id ?? null} canEdit={canEdit} refreshKey={wikiVersion} />
               <SearchCard projectId={projectId} onOpenRoom={(id) => selectRoom(id)} />
             </div>
           </div>

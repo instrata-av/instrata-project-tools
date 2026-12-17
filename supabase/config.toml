@@ -66,3 +66,7 @@ verify_jwt = true
 # inside the function.
 [functions.vendor-price-sync]
 verify_jwt = false
+
+# Wiki Notes: Claude files a project note into the wiki, as the signed-in user.
+[functions.wiki-note-file]
+verify_jwt = true
