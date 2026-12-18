@@ -5,7 +5,7 @@
 // seed of a broader "Directory" area (client CRM may follow), hence the
 // generic route name.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Eye, EyeOff, Mail, Phone,
   Globe, Pencil, Trash2, Power, Wand2, Loader2, AlertTriangle, Users,
@@ -17,9 +17,10 @@ import { EmptyState } from '../components/EmptyState';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  type VendorContact, type VendorContactDraft, type CompanyType,
+  type VendorContact, type VendorContactDraft, type CompanyType, type CompanyProfile, type CompanyGroup,
   emptyDraft, rowToContact, draftToRow, parseSignature,
   matchesSearch, sortContacts, groupByCompany, typeLabel,
+  buildCompanyProfiles, matchCompanies, findCompanyProfile, applyCompanyProfile, clearCompanyProfile, cleanDomain,
 } from '../lib/vendorContacts';
 
 type ViewMode = 'list' | 'card';
@@ -214,9 +215,11 @@ export function DirectoryPage() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
-          {visible.map((c) => (
-            <ContactCard key={c.id} contact={c} onClick={() => openView(c)} />
+        // One card per company; cards flow into columns so tall cards (lots
+        // of contacts) don't leave gaps the way a fixed-row grid would.
+        <div style={{ columnWidth: 340, columnGap: 16 }}>
+          {groups.map((g) => (
+            <CompanyCard key={g.company} group={g} onOpen={openView} />
           ))}
         </div>
       )}
@@ -236,6 +239,7 @@ export function DirectoryPage() {
         <ContactFormModal
           mode={modalMode}
           contact={modalMode === 'edit' ? selected : null}
+          allContacts={contacts}
           onClose={closeModal}
           onSave={handleSave}
         />
@@ -318,29 +322,59 @@ function ContactRow({ contact, onClick }: { contact: VendorContact; onClick: () 
   );
 }
 
-function ContactCard({ contact, onClick }: { contact: VendorContact; onClick: () => void }) {
+function CompanyCard({ group, onOpen }: { group: CompanyGroup; onOpen: (c: VendorContact) => void }) {
+  const type = group.contacts.find((c) => c.companyType)?.companyType ?? null;
+  const domain = cleanDomain(group.domain);
+  const brands = [
+    ...new Map(
+      group.contacts
+        .flatMap((c) => c.repFor.split(',').map((b) => b.trim()).filter(Boolean))
+        .map((b) => [b.toLowerCase(), b] as const),
+    ).values(),
+  ];
   return (
-    <div
-      onClick={onClick}
-      className={`relative bg-surface-2 border border-border rounded-xl p-4 cursor-pointer shadow-sm hover:shadow-lg hover:border-accent hover:-translate-y-0.5 transition-all ${contact.active ? '' : 'opacity-60'}`}
-    >
-      <div className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${contact.technical ? 'bg-blue' : 'bg-orange'}`} />
-      <div className="absolute top-3 right-3 flex gap-1.5"><TypeBadges contact={contact} /></div>
-      <div className="flex items-center gap-3 mb-3">
-        <VendorLogo domain={contact.website} company={contact.company} size={44} />
-        <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-wide text-fg-2 font-semibold truncate">{contact.company}</div>
-          <div className="text-base font-semibold text-fg truncate">
-            {contact.name || <span className="italic font-normal text-fg-3">No contact name</span>}
+    <div className="break-inside-avoid mb-4 bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-gradient-to-r from-navy/[0.04] to-transparent">
+        <VendorLogo domain={group.domain} company={group.company} size={40} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold text-accent truncate" title={group.company}>{group.company}</div>
+          <div className="text-[11.5px] text-fg-2 truncate">
+            {[typeLabel(type), domain].filter(Boolean).join(' · ')}
           </div>
         </div>
+        <span className="text-xs text-fg-2 whitespace-nowrap">
+          {group.contacts.length} {group.contacts.length === 1 ? 'contact' : 'contacts'}
+        </span>
       </div>
-      {(contact.role || contact.title) && (
-        <div className="text-[12.5px] text-fg-2 mb-3 line-clamp-2">
-          {[contact.role, contact.title].filter(Boolean).join(' · ')}
+      {brands.length > 0 && (
+        <div className="px-4 py-2 border-b border-border text-[11.5px] text-fg-2 line-clamp-2" title={brands.join(', ')}>
+          <span className="font-semibold uppercase tracking-wide text-[10.5px]">Lines:</span> {brands.join(', ')}
         </div>
       )}
-      <QuickPills contact={contact} />
+      <ul>
+        {group.contacts.map((c) => {
+          const subtitle = [c.role, c.title].filter(Boolean).join(' · ');
+          return (
+            <li
+              key={c.id}
+              onClick={() => onOpen(c)}
+              className={`relative pl-5 pr-4 py-2.5 border-b border-border last:border-b-0 cursor-pointer hover:bg-surface transition-colors ${c.active ? '' : 'opacity-60'}`}
+            >
+              <div className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r ${c.technical ? 'bg-blue' : 'bg-orange'}`} />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-fg truncate">
+                    {c.name || <span className="italic font-normal text-fg-3">No contact name</span>}
+                  </div>
+                  {subtitle && <div className="text-[12px] text-fg-2 line-clamp-2">{subtitle}</div>}
+                </div>
+                <div className="flex gap-1.5 flex-shrink-0"><TypeBadges contact={c} /></div>
+              </div>
+              {(c.email || c.phone) && <div className="mt-1.5"><QuickPills contact={c} /></div>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -475,10 +509,12 @@ const TYPE_OPTIONS: { value: CompanyType; label: string }[] = [
 ];
 
 function ContactFormModal({
-  mode, contact, onClose, onSave,
+  mode, contact, allContacts, onClose, onSave,
 }: {
   mode: 'add' | 'edit';
   contact: VendorContact | null;
+  /** Every saved contact (active or not), used for company suggestions. */
+  allContacts: VendorContact[];
   onClose: () => void;
   onSave: (draft: VendorContactDraft, editingId: string | null) => Promise<void>;
 }) {
@@ -504,21 +540,55 @@ function ContactFormModal({
 
   const showRepFor = draft.companyType === 'distributor' || draft.companyType === 'rep';
 
+  // Companies we already have contacts for, for suggestions + auto-fill.
+  // When editing, leave the contact being edited out so its own (possibly
+  // wrong) values don't vote.
+  const profiles = useMemo(
+    () => buildCompanyProfiles(contact ? allContacts.filter((c) => c.id !== contact.id) : allContacts),
+    [allContacts, contact],
+  );
+  // Which saved company the form is currently filled from (drives the note,
+  // and lets a later pick or a company change swap out what it filled).
+  const [filledFrom, setFilledFrom] = useState<CompanyProfile | null>(null);
+
+  function fillFromCompany(p: CompanyProfile) {
+    setDraft((d) => applyCompanyProfile(d, p, filledFrom));
+    setFilledFrom(p);
+  }
+
+  function changeCompany(v: string) {
+    if (filledFrom && v.trim().toLowerCase() !== filledFrom.company.toLowerCase()) {
+      // Moved off the saved company: drop the details it filled in.
+      const prev = filledFrom;
+      setDraft((d) => ({ ...clearCompanyProfile(d, prev), company: v }));
+      setFilledFrom(null);
+    } else {
+      set('company', v);
+    }
+  }
+
   function runParse() {
     const parsed = parseSignature(sig);
     if (!parsed) { setParseMsg('Could not parse anything from that text.'); return; }
-    setDraft((d) => ({
-      ...d,
-      name: parsed.name || d.name,
-      title: parsed.title || d.title,
-      company: parsed.company || d.company,
-      email: parsed.email || d.email,
-      phone: parsed.phone || d.phone,
-      website: parsed.website || d.website,
-    }));
+    let next: VendorContactDraft = {
+      ...draft,
+      name: parsed.name || draft.name,
+      title: parsed.title || draft.title,
+      company: parsed.company || draft.company,
+      email: parsed.email || draft.email,
+      phone: parsed.phone || draft.phone,
+      website: parsed.website || draft.website,
+    };
+    // If the signature belongs to a company we already have (matched by
+    // website/email domain, then name), use its saved name and details.
+    const known = findCompanyProfile(profiles, next);
+    if (known) next = applyCompanyProfile(next, known, filledFrom);
+    else if (filledFrom) next = clearCompanyProfile(next, filledFrom);
+    setDraft(next);
+    setFilledFrom(known);
     const found = [
       parsed.name && `name`, parsed.title && `title`, parsed.company && `company`,
-      parsed.email && `email`, parsed.phone && `phone`,
+      parsed.email && `email`, parsed.phone && `phone`, parsed.website && `website`,
     ].filter(Boolean);
     setParseMsg(found.length ? `Filled: ${found.join(', ')}. Review the details below.` : 'Nothing recognized.');
     setTab('manual');
@@ -567,8 +637,23 @@ function ContactFormModal({
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
+          {parseMsg && tab === 'manual' && mode === 'add' && (
+            <div className="text-sm text-accent -mt-1">{parseMsg}</div>
+          )}
+
           <Field label="Company" required>
-            <input className="input" value={draft.company} onChange={(e) => set('company', e.target.value)} placeholder="e.g. Crestron" autoFocus />
+            <CompanyInput
+              value={draft.company}
+              profiles={profiles}
+              onChange={changeCompany}
+              onPick={fillFromCompany}
+            />
+            {filledFrom && (
+              <div className="text-xs text-fg-2 mt-1">
+                Existing company: {filledFrom.contactCount} saved contact{filledFrom.contactCount === 1 ? '' : 's'}.
+                {' '}Type, website{filledFrom.repFor ? ', and brands' : ''} filled from them; change anything that's different.
+              </div>
+            )}
           </Field>
 
           <div>
@@ -606,7 +691,7 @@ function ContactFormModal({
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Email">
-              <input type="email" className="input" value={draft.email} onChange={(e) => set('email', e.target.value)} placeholder="name@company.com" />
+              <input type="email" className="input" value={draft.email} onChange={(e) => set('email', e.target.value)} placeholder={`name@${cleanDomain(draft.website) || 'company.com'}`} />
             </Field>
             <Field label="Phone" hint="Auto-formatted">
               <input className="input" value={draft.phone} onChange={(e) => set('phone', e.target.value)} placeholder="xxx-xxx-xxxx" />
@@ -677,6 +762,109 @@ function FormTab({ active, onClick, children }: { active: boolean; onClick: () =
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Company text box with suggestions from companies we already have contacts
+ * for. Picking one (click, or arrows + Enter) fills company-level fields.
+ * Typing an existing name in full and leaving the box does the same.
+ */
+function CompanyInput({
+  value, profiles, onChange, onPick,
+}: {
+  value: string;
+  profiles: CompanyProfile[];
+  onChange: (v: string) => void;
+  onPick: (p: CompanyProfile) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const valueAtFocus = useRef(value);
+  const matches = useMemo(() => matchCompanies(profiles, value), [profiles, value]);
+  const typed = value.trim().toLowerCase();
+  const exact = profiles.find((p) => p.company.toLowerCase() === typed) ?? null;
+  // Nothing to suggest once the box already holds exactly the one match.
+  const show = open && matches.length > 0 && !(matches.length === 1 && exact);
+  const listId = 'company-suggestions';
+
+  const pick = (p: CompanyProfile) => {
+    onPick(p);
+    valueAtFocus.current = p.company; // don't re-apply on the next blur
+    setOpen(false);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!show) {
+      if (e.key === 'ArrowDown' && matches.length) { setOpen(true); setActive(0); e.preventDefault(); }
+      return;
+    }
+    if (e.key === 'ArrowDown') { setActive((i) => (i + 1) % matches.length); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { setActive((i) => (i - 1 + matches.length) % matches.length); e.preventDefault(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') {
+      // Enter must not submit the form while a suggestion is highlighted.
+      if (e.key === 'Enter') e.preventDefault();
+      pick(matches[Math.min(active, matches.length - 1)]);
+    } else if (e.key === 'Escape') { setOpen(false); e.preventDefault(); }
+  };
+
+  return (
+    <div className="relative">
+      <input
+        className="input"
+        value={value}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => { setOpen(true); valueAtFocus.current = value; }}
+        onBlur={() => {
+          setOpen(false);
+          // Typed an existing company in full without picking it. Only when
+          // the text changed, so tabbing through an edit form doesn't
+          // re-apply company details over deliberate changes.
+          if (exact && value !== valueAtFocus.current) pick(exact);
+        }}
+        onKeyDown={onKeyDown}
+        placeholder="Start typing, e.g. Extron"
+        autoComplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={show}
+        aria-controls={listId}
+        aria-activedescendant={show ? `${listId}-${active}` : undefined}
+        autoFocus
+      />
+      {show && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute z-30 left-0 right-0 mt-1 py-1 max-h-72 overflow-auto bg-surface-2 border border-border rounded-lg shadow-lg"
+        >
+          {matches.map((p, i) => (
+            <li
+              key={p.company}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              // mousedown (not click) so the input doesn't blur first.
+              onMouseDown={(e) => { e.preventDefault(); pick(p); }}
+              onMouseEnter={() => setActive(i)}
+              className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer ${i === active ? 'bg-surface' : ''}`}
+            >
+              <VendorLogo domain={p.website} company={p.company} size={24} />
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-fg truncate">{p.company}</div>
+                <div className="text-[11.5px] text-fg-2 truncate">
+                  {[
+                    typeLabel(p.companyType),
+                    p.website,
+                    `${p.contactCount} contact${p.contactCount === 1 ? '' : 's'}`,
+                  ].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
