@@ -16,7 +16,7 @@ import type {
   Briefing, NoteTarget, ReadMeItem, ReadMeState, ReviewedRow, WorkItem, WorkItemKind, WorkItemStatus, Urgency,
 } from '../components/worklist/types';
 
-const ITEM_BASE_COLS =
+export const ITEM_BASE_COLS =
   'id, source, source_key, kind, title, from_label, summary, link, due, due_basis, urgency, urgency_reason, user_urgency, ' +
   'effective_urgency, status, snoozed_until, closed_at, closed_by, first_seen, options, answer';
 // The project columns come with 2.4 (add_worklist_projects.sql). Newest first; a
@@ -68,7 +68,7 @@ function toReviewed(r: ReviewedDbRow): ReviewedRow {
   };
 }
 
-interface ItemRow {
+export interface ItemRow {
   id: string;
   source_key: string;
   source: WorkItem['source'];
@@ -94,7 +94,7 @@ interface ItemRow {
   suggested_project_id?: string | null;
 }
 
-interface BriefingRow {
+export interface BriefingRow {
   id: string;
   briefing_date: string;
   ran_at: string;
@@ -164,7 +164,7 @@ interface ReadMeStateRow {
   project_id?: string | null;
 }
 
-function toItem(r: ItemRow, today: string): WorkItem {
+export function toItem(r: ItemRow, today: string): WorkItem {
   return {
     id: r.id,
     sourceKey: r.source_key,
@@ -190,7 +190,7 @@ function toItem(r: ItemRow, today: string): WorkItem {
   };
 }
 
-function toBriefing(b: BriefingRow): Omit<Briefing, 'items' | 'closedSinceLast'> {
+export function toBriefing(b: BriefingRow): Omit<Briefing, 'items' | 'closedSinceLast'> {
   return {
     id: b.id,
     date: b.briefing_date,
@@ -205,14 +205,14 @@ function toBriefing(b: BriefingRow): Omit<Briefing, 'items' | 'closedSinceLast'>
   };
 }
 
-interface Fetched {
+export interface Fetched {
   briefings: BriefingRow[];
   rows: ItemRow[];
   today: string;
   error: string | null;
 }
 
-async function fetchWorklist(userId: string): Promise<Fetched> {
+export async function fetchWorklist(userId: string): Promise<Fetched> {
   const today = easternDate();
   // Closed items from the last few days feed "done today" and "closed since last briefing".
   const closedSince = new Date(Date.now() - 4 * 86_400_000).toISOString();

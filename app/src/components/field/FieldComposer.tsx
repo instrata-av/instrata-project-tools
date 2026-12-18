@@ -106,7 +106,7 @@ export function FieldComposer({ project, onDone }: { project: FieldProject; onDo
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-28 space-y-3">
         <div className="flex items-center gap-2">
-          <div className="flex-1 inline-flex rounded-xl border border-border bg-surface-2 p-1" role="radiogroup" aria-label="Kind of note">
+          <div className="flex-1 inline-flex rounded-lg border border-border bg-surface-2 p-1" role="radiogroup" aria-label="Kind of note">
             {NOTE_KINDS.map((k) => {
               const Icon = KIND_ICON[k.key];
               const on = kind === k.key;
@@ -133,14 +133,14 @@ export function FieldComposer({ project, onDone }: { project: FieldProject; onDo
             maxLength={200}
             placeholder="Title (optional)"
             aria-label="Title"
-            className="flex-1 min-w-0 text-base font-semibold border border-border rounded-xl px-3 py-2.5 bg-surface-2 outline-none focus:border-accent placeholder:font-normal placeholder:text-fg-3"
+            className="flex-1 min-w-0 text-base font-semibold border border-border rounded-lg px-3 py-2.5 bg-surface-2 outline-none focus:border-navy focus:ring-[3px] focus:ring-orange/30 placeholder:font-normal placeholder:text-fg-3"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => touch(setDate)(e.target.value || todayEastern())}
             aria-label="Date"
-            className="w-[9.5rem] text-base border border-border rounded-xl px-2 py-2.5 bg-surface-2"
+            className="w-[9.5rem] text-base border border-border rounded-lg px-2 py-2.5 bg-surface-2"
           />
         </div>
 
@@ -151,7 +151,7 @@ export function FieldComposer({ project, onDone }: { project: FieldProject; onDo
             maxLength={1000}
             placeholder="Who was there"
             aria-label="Attendees"
-            className="w-full text-base border border-border rounded-xl px-3 py-2.5 bg-surface-2 outline-none focus:border-accent placeholder:text-fg-3"
+            className="w-full text-base border border-border rounded-lg px-3 py-2.5 bg-surface-2 outline-none focus:border-navy focus:ring-[3px] focus:ring-orange/30 placeholder:text-fg-3"
           />
         )}
 
@@ -195,14 +195,14 @@ export function FieldComposer({ project, onDone }: { project: FieldProject; onDo
               <button
                 type="button"
                 onClick={() => cameraRef.current?.click()}
-                className="flex-1 inline-flex items-center justify-center gap-2 text-sm font-medium py-3 rounded-xl border border-border bg-surface-2 text-fg"
+                className="flex-1 inline-flex items-center justify-center gap-2 text-sm font-medium py-3 rounded-lg border border-border bg-surface-2 text-fg"
               >
                 <Camera size={18} /> Take photo
               </button>
               <button
                 type="button"
                 onClick={() => libraryRef.current?.click()}
-                className="flex-1 inline-flex items-center justify-center gap-2 text-sm font-medium py-3 rounded-xl border border-border bg-surface-2 text-fg"
+                className="flex-1 inline-flex items-center justify-center gap-2 text-sm font-medium py-3 rounded-lg border border-border bg-surface-2 text-fg"
               >
                 <ImagePlus size={18} /> From library
               </button>
@@ -214,21 +214,21 @@ export function FieldComposer({ project, onDone }: { project: FieldProject; onDo
             onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
         </div>
 
-        {err && <p className="text-sm text-red-700 m-0">{err}</p>}
+        {err && <p className="text-sm text-status-danger-fg m-0">{err}</p>}
       </div>
 
       <div
         className="fixed inset-x-0 bottom-0 border-t border-border bg-surface-2/95 backdrop-blur px-4 pt-3 flex gap-2"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
-        <button type="button" onClick={cancel} disabled={saving} className="px-4 py-3 rounded-xl text-base font-medium text-fg-2">
+        <button type="button" onClick={cancel} disabled={saving} className="px-4 py-3 rounded-lg text-base font-medium text-fg-2">
           Cancel
         </button>
         <button
           type="button"
           onClick={() => void save()}
           disabled={empty || saving || adding > 0}
-          className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-navy text-white text-base font-semibold disabled:opacity-40"
+          className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-navy text-white text-base font-semibold disabled:opacity-40"
         >
           {saving ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
           Save & file
