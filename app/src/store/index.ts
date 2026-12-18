@@ -1813,21 +1813,29 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   reorderSubmittalItems: (submittalId, itemIds) => {
+    const sub = get().submittals.find((x) => x.id === submittalId);
+    if (!sub) return;
+    const byId = new Map(sub.items.map((i) => [i.id, i]));
+    // Active items missing from itemIds keep their relative order at the end,
+    // so a partial list can never drop items from the submittal.
+    const listed = itemIds.filter((id) => byId.has(id));
+    const rest = sub.items
+      .filter((i) => !listed.includes(i.id))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((i) => i.id);
+    const ids = [...listed, ...rest];
+    // Renumber 0..n-1 and only write rows whose position actually changed.
+    const changed = ids.filter((id, idx) => byId.get(id)!.sortOrder !== idx);
     set((s) => ({
-      submittals: s.submittals.map((x) => {
-        if (x.id !== submittalId) return x;
-        const ordered = itemIds.map((id, idx) => {
-          const item = x.items.find((i) => i.id === id)!;
-          return { ...item, sortOrder: idx };
-        });
-        return { ...x, items: ordered };
-      }),
+      submittals: s.submittals.map((x) => x.id === submittalId
+        ? { ...x, items: ids.map((id, idx) => ({ ...byId.get(id)!, sortOrder: idx })) }
+        : x),
     }));
-    // Update sort_order for each item in parallel
     if (isSupabaseConfigured()) {
-      itemIds.forEach((id, idx) => {
+      for (const id of changed) {
+        const idx = ids.indexOf(id);
         dbExec(() => supabase.from('submittal_items').update({ sort_order: idx }).eq('id', id));
-      });
+      }
     }
   },
 

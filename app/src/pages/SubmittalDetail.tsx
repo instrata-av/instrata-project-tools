@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -12,9 +12,22 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { uploadFile } from '../lib/storage';
 import { listExcludedForSubmittal } from '../utils/submittalExclusions';
 import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
-import type { ItemCategory, SubmittalStatus, SubmittalItemApprovalState } from '../types';
+import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
+
+// Column sorts are a view only: they never change the saved custom order
+// (sortOrder), which is what drag-to-reorder edits and the PDF follows.
+type SortKey = 'manufacturer' | 'approval' | 'cutsheet';
+type SortState = { key: SortKey; dir: 'asc' | 'desc' } | null;
+
+// Ascending puts what needs attention first.
+const APPROVAL_RANK: Record<SubmittalItemApprovalState, number> = { revise: 0, pending: 1, approved: 2 };
+function cutsheetRank(item: SubmittalItem): number {
+  if (item.cutsheetRepositoryId || item.cutSheetPath || item.cutSheetData) return 2; // attached
+  if (item.cutsheetStagingId) return 1; // uploaded, pending admin review
+  return 0; // missing
+}
 
 export function SubmittalDetail() {
   const { projectId, submittalId } = useParams();
@@ -28,6 +41,7 @@ export function SubmittalDetail() {
   const restoreItem = useStore((s) => s.restoreSubmittalItem);
   const deleteItem = useStore((s) => s.deleteSubmittalItem);
   const setItemApproval = useStore((s) => s.setSubmittalItemApproval);
+  const reorderItems = useStore((s) => s.reorderSubmittalItems);
   const populateFromBoM = useStore((s) => s.populateSubmittalFromBoM);
   const attachRepoCutsheets = useStore((s) => s.attachRepoCutsheetsToSubmittal);
   const myProjectIds = useStore((s) => s.myProjectIds);
@@ -55,6 +69,12 @@ export function SubmittalDetail() {
     return () => clearTimeout(t);
   }, [removedToast]);
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortState>(null);
+  // Drag-to-reorder: the grip arms its row as draggable (so text in the row
+  // can still be selected), then the row being dragged and the drop slot.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   // Line item whose Notes | RFI modal is open.
   const [notesItemId, setNotesItemId] = useState<string | null>(null);
   const allRfis = useStore((s) => s.rfis);
@@ -224,7 +244,45 @@ export function SubmittalDetail() {
     }
   };
 
-  const sortedItems = [...submittal.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const customOrder = [...submittal.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  // Approval only shows once the package is out of Draft; ignore a stale
+  // approval sort when the column is hidden.
+  const activeSort = sort?.key === 'approval' && submittal.status === 'Draft' ? null : sort;
+  const sortedItems = activeSort
+    ? [...customOrder].sort((a, b) => {
+        let cmp = 0;
+        if (activeSort.key === 'manufacturer') {
+          cmp = a.manufacturer.localeCompare(b.manufacturer, undefined, { sensitivity: 'base' })
+            || a.model.localeCompare(b.model, undefined, { sensitivity: 'base', numeric: true });
+        } else if (activeSort.key === 'approval') {
+          cmp = APPROVAL_RANK[a.approvalState ?? 'pending'] - APPROVAL_RANK[b.approvalState ?? 'pending'];
+        } else {
+          cmp = cutsheetRank(a) - cutsheetRank(b);
+        }
+        // Ties keep the custom order.
+        return (activeSort.dir === 'asc' ? cmp : -cmp) || a.sortOrder - b.sortOrder;
+      })
+    : customOrder;
+  const canReorder = canEdit && !activeSort;
+
+  // Header click cycles ascending → descending → off (back to custom order).
+  const toggleSort = (key: SortKey) => {
+    setSort((cur) => {
+      if (!cur || cur.key !== key) return { key, dir: 'asc' };
+      if (cur.dir === 'asc') return { key, dir: 'desc' };
+      return null;
+    });
+  };
+
+  const endDrag = () => { setDragId(null); setDropTarget(null); setArmedId(null); };
+  const handleDrop = () => {
+    if (!dragId || !dropTarget || dragId === dropTarget.id) { endDrag(); return; }
+    const ids = customOrder.map((i) => i.id).filter((id) => id !== dragId);
+    const at = ids.indexOf(dropTarget.id);
+    ids.splice(dropTarget.after ? at + 1 : at, 0, dragId);
+    reorderItems(submittalId!, ids);
+    endDrag();
+  };
 
   // Per-item approval is editable while the package is Submitted or R&R.
   // Hidden in Draft (no submission yet) and locked in Approved (the package
@@ -514,22 +572,56 @@ export function SubmittalDetail() {
             <thead>
               <tr className="bg-navy text-white text-left">
                 <th className="w-8 px-3 py-3"></th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Manufacturer</th>
+                <SortHeader label="Manufacturer" sortKey="manufacturer" sort={activeSort} onToggle={toggleSort} />
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Model</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Description</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-center">Qty</th>
                 {showApprovalColumn && (
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Approval</th>
+                  <SortHeader label="Approval" sortKey="approval" sort={activeSort} onToggle={toggleSort} />
                 )}
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Cutsheet</th>
+                <SortHeader label="Cutsheet" sortKey="cutsheet" sort={activeSort} onToggle={toggleSort} />
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Notes</th>
                 <th className="w-12 px-3 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {sortedItems.map((item, i) => (
-                <tr key={item.id} className={`hover:bg-surface/50 ${i % 2 === 1 ? 'bg-surface/30' : ''}`}>
-                  <td className="px-3 py-3 text-text-secondary"><GripVertical size={14} className="cursor-grab" /></td>
+                <tr
+                  key={item.id}
+                  draggable={canReorder && armedId === item.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', item.id); // Firefox needs data to start a drag
+                    setDragId(item.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const after = e.clientY > r.top + r.height / 2;
+                    if (dropTarget?.id !== item.id || dropTarget.after !== after) setDropTarget({ id: item.id, after });
+                  }}
+                  onDrop={(e) => { e.preventDefault(); handleDrop(); }}
+                  onDragEnd={endDrag}
+                  className={`hover:bg-surface/50 ${i % 2 === 1 ? 'bg-surface/30' : ''} ${dragId === item.id ? 'opacity-40' : ''} ${
+                    dropTarget?.id === item.id && dragId !== item.id
+                      ? dropTarget.after
+                        ? '[&>td]:shadow-[inset_0_-2px_0_0_var(--color-orange)]'
+                        : '[&>td]:shadow-[inset_0_2px_0_0_var(--color-orange)]'
+                      : ''
+                  }`}
+                >
+                  <td className="px-3 py-3 text-text-secondary">
+                    <span
+                      onMouseDown={() => canReorder && setArmedId(item.id)}
+                      onMouseUp={() => setArmedId(null)}
+                      title={canReorder ? 'Drag to reorder' : activeSort ? 'Clear the column sort to reorder' : undefined}
+                      className={`inline-flex ${canReorder ? 'cursor-grab active:cursor-grabbing hover:text-accent' : 'opacity-30 cursor-not-allowed'}`}
+                    >
+                      <GripVertical size={14} />
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-sm font-medium text-text-primary">{item.manufacturer}</td>
                   <td className="px-4 py-3 text-sm font-mono text-text-secondary">
                     {item.model}
@@ -660,6 +752,14 @@ export function SubmittalDetail() {
           </table>
           <div className="px-6 py-3 bg-surface/50 border-t border-border text-sm text-text-secondary">
             {sortedItems.length} items &middot; {sortedItems.reduce((a, b) => a + b.qty, 0)} total qty
+            {activeSort && (
+              <>
+                {' '}&middot; Sorted by {activeSort.key} ({activeSort.dir === 'asc' ? 'ascending' : 'descending'}).{' '}
+                <button onClick={() => setSort(null)} className="text-accent hover:text-orange font-medium">
+                  Back to custom order
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -711,6 +811,35 @@ export function SubmittalDetail() {
         onImport={handleCSVImport}
       />
     </div>
+  );
+}
+
+/** A column header that toggles a view sort (asc → desc → off). */
+function SortHeader({
+  label, sortKey, sort, onToggle,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sort: SortState;
+  onToggle: (key: SortKey) => void;
+}) {
+  const active = sort?.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider"
+      aria-sort={!active ? 'none' : sort.dir === 'asc' ? 'ascending' : 'descending'}
+    >
+      <button
+        type="button"
+        onClick={() => onToggle(sortKey)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wider transition-colors ${active ? 'text-orange' : 'text-white hover:text-orange-light'}`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon size={12} className={active ? '' : 'opacity-60'} />
+      </button>
+    </th>
   );
 }
 
