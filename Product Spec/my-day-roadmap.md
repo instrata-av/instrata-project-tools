@@ -1,8 +1,8 @@
-# My Day / Work Engine roadmap: phases 2 and 3
+# My Day / Work Engine roadmap: phase 2 (phase 3 in a future release)
 
-**Status:** phase 2 in progress (2.1–2.5 live) · **Owner:** Seth · **Updated:** 2026-11-19 (team model: scopes, project open items, project notes, rollout)
+**Status:** phase 2 in progress (2.1–2.6 live) · phase 3 moved to a future release · **Owner:** Seth · **Updated:** 2026-12-17 (phase 3 workers deferred, work-type UI pulled from My Day, scheduled run moved up)
 **Builds on:** phase 1, live since 2026-11-05 (`supabase/migrations/add_worklist.sql`, `mcp-server/src/worklistTools.ts`, `app/src/hooks/useWorklist.ts`, `.claude/skills/morning-worklist/SKILL.md`)
-**Phase 3 source:** `Product Spec/work-engine-phase-3-spec.md` (Seth's spec). Section "Phase 3" below lists the changes this roadmap makes to it.
+**Phase 3 source:** `Product Spec/work-engine-phase-3-spec.md` (Seth's spec), **deferred to a future release on 2026-12-17**. The section "Future release: phase 3 workers" at the end lists the changes this roadmap makes to it.
 
 ## The shape of it
 
@@ -14,9 +14,9 @@
   - **General:** company knowledge, such as "Crestron raised pricing on Jan 1, 2026". It goes into shared pages the whole team can read (2.6).
 
   Nothing moves from personal to shared without a click from its owner. The run can suggest a project; only the person can confirm it.
-- **Phase 3: workers.** Claude does the first pass on tasks (reply drafts, IPT change plans, D-Tools reports) and stages each result for approval. Nothing is sent, merged or shared without a click.
+- **Future release: phase 3 workers.** Claude does the first pass on tasks (reply drafts, IPT change plans, D-Tools reports) and stages each result for approval. Nothing is sent, merged or shared without a click. **Moved out of the current build on 2026-12-17:** My Day in production is a triage list plus second brain, not a work engine. What matters now is that the list fills itself every morning (2.9).
 
-**One roadmap, separate branches.** Each numbered milestone gets its own short branch (`my-day/<name>`), merged through `dev` → `main` when its "done when" passes, like phase 1. Phase 3 stays a separate phase because its workers depend on two-week gates and IT sign-off, but its groundwork (2.1–2.3) is built here, first.
+**One roadmap, separate branches.** Each numbered milestone gets its own short branch (`my-day/<name>`), merged through `dev` → `main` when its "done when" passes, like phase 1. Phase 3 is a future release. Its groundwork (2.1–2.2, and the 2.3 tagging data model) is built and stays; only the work-type UI was taken off the page.
 
 ## Decisions (and why)
 
@@ -39,13 +39,13 @@
 |---|---|---|---|
 | 2.1 | Reviewed log + "Surface this" | M | nothing |
 | 2.2 | Tuning rules: hard rules, lessons, modal with preview, rules page | M–L | 2.1 |
-| 2.3 | Work-type tagging (phase 3 groundwork; tag only, no workers) | S | 2.1 |
+| 2.3 | ~~Work-type tagging (phase 3 groundwork)~~ Built; UI and tagging retired 2026-12-17, moves with phase 3 | S | 2.1 |
 | 2.4 | Connect project + project activity log | S–M | nothing |
 | 2.5 | Log / Hide on read-me lines + quick notes | S | 2.2 (Hide opens the modal) |
 | 2.6 | Second brain pages with scopes, nightly filing, project notes in the wiki | M–L | 2.5 |
 | 2.7 | Project open items: to-dos at the top of the project page | M | 2.4 (can go before 2.6) |
 | 2.8 | Search on My Day + `search_brain` MCP tool | S–M | 2.6 |
-| 2.9 | Nightly cloud schedule + regression replay | M | 2.1–2.3, IT/Lee sign-off |
+| 2.9 | Scheduled run: desktop schedule now, cloud routine + regression replay later | S, then M | 2.1–2.2; the cloud step needs IT/Lee sign-off |
 | 2.10 | Optional: in-app Claude API (Ask box, Claude-proposed rules) | M | 2.8, API key decision |
 | 2.11 | Team rollout: per-person settings, opt-in, each person's own connectors | M–L | 2.6, 2.7, 2.9, IT/Lee sign-off |
 
@@ -147,6 +147,15 @@ A settings view under My Day: every rule with kind, match, effect, note, 30-day 
 - Weekly consolidation (merge duplicates, retire rules that never fire, promote stable lessons into the skill) is proposed in the Monday briefing and applied only after Seth approves.
 
 ## 2.3 Work-type tagging (phase 3 groundwork)
+
+**Pulled 2026-12-17, moves to the future release with phase 3.** Seth backed the automation engine out of the production My Day page:
+- **Removed from the page:** the "Work types · Phase 3 gate" card and the work-type chip on each task row (the confirm/correct control). `useWorklist` no longer reads the work-type columns or calls `work_type_accuracy()`.
+- **Removed from the skill (v1.8):** Step 8a. The run no longer sends `work_type`, `work_confidence` or `source_ref`, and ignores old `work_type` feedback rows. Project suggestions still ride on `save_work_tags()` and are unaffected.
+- **Kept, dormant:** the columns on `worklist_items`, `save_work_tags()`, `work_type_accuracy()` and the MCP parameters (described as retired). No migration. The checks Seth made before Dec 17 stay in `worklist_feedback`, so phase 3 can pick up the sample where it stopped.
+- **To bring it back:** restore the card and chip from commit `408e3c0` and skill Step 8a from v1.7.
+
+The original plan, for reference:
+
 
 - Add `work_type` (`reply`, `dtools_report`, `ipt_change`, `none`) and `work_confidence` (0–1) to `worklist_items`.
 - The skill tags every task it creates. Nothing acts on the tag yet.
@@ -479,7 +488,12 @@ Nothing to build beyond the `search_brain` and `get_brain_page` tools. In Claude
 - Search returns relevant pages in under a second for a few-word query, including today's unfiled notes.
 - Claude answers a question from the brain with page links, through the connector.
 
-## 2.9 Nightly cloud schedule + regression replay
+## 2.9 Scheduled run + regression replay
+
+**Moved up 2026-12-17.** Seth won't use My Day day to day unless the list fills itself; running the skill by hand each morning is the main reason it goes unused. So the schedule comes in two steps:
+
+1. **Now: a desktop scheduled task.** The Claude desktop app runs the morning-worklist skill on weekday mornings on Seth's laptop, with the same connectors and seat as a manual run, so it needs no new sign-off. Limits: it runs only while the app is open and the laptop is awake (a missed run fires when the app next opens), and an unattended run can't ask questions. So the skill must not stop for a missing connector: it saves with `missing` filled in and says so at the top of the briefing.
+2. **Later: the cloud routine below,** once IT/Lee sign off. It runs whether or not the laptop is on.
 
 - **Cloud routine:** the morning skill runs on a schedule (target 5:00am Eastern) as a scheduled cloud routine. It needs: the skill without the local markdown file (retire it once the page is trusted), the M365, monday and Project Tools connectors available in the cloud, and **IT/Lee sign-off** on company M365, Teams and monday data running through scheduled cloud jobs. Raise the sign-off now; it's the slowest dependency for phase 3 too.
 - **Regression replay:** every surfaced row (2.1) and every rule-correction example (2.2) is a test case: "this conversation should land in this bucket." Hard rules are checked in code against the saved rows on every rules change. Lessons need the model, so `/morning-worklist replay` re-classifies the test set on demand and lists any item that flips. Run it after any skill or rule change.
@@ -520,7 +534,9 @@ Every teammate gets their own My Day page, their own brain and their own morning
 
 ---
 
-## Phase 3: workers (changes to the spec)
+## Future release: phase 3 workers (changes to the spec)
+
+**Deferred 2026-12-17.** Nothing below is scheduled. Phase 3 comes back only after My Day has run on a schedule long enough to be trusted, and with IT sign-off. When it does, start with the 2.3 tagging (re-enable the chip, card and skill Step 8a) to rebuild the 90% sample.
 
 The spec in `work-engine-phase-3-spec.md` stands: stage-don't-ship, triage → dispatch → workers → one approval queue, the five-rule worker contract, the autonomy ladder and the build-order gates. These are the changes now that phase 1 and 2's actual design is known:
 
@@ -541,7 +557,7 @@ The spec in `work-engine-phase-3-spec.md` stands: stage-don't-ship, triage → d
 2. ~~**(2.6) Where is the vault?**~~ **Settled 2026-11-19:** start fresh, no import.
 3. ~~**(2.6) Auto-file or confirm?**~~ **Settled 2026-11-19:** auto-file within a scope, version rows for undo, personal never shared without a click.
 4. **(2.9 and 2.11) IT/Lee sign-off** on scheduled cloud jobs reading company M365, Teams and monday, for Seth first and then the team. Ask now.
-5. **(Phase 3) Delegated Graph consent** for `Mail.ReadWrite` + `Mail.Send` on the app's own Outlook sign-in.
+5. **(Phase 3, deferred) Delegated Graph consent** for `Mail.ReadWrite` + `Mail.Send` on the app's own Outlook sign-in. Not needed until phase 3 returns.
 6. **(2.10) API key or not?** Decide after a couple of weeks of 2.8.
 7. **(2.7) Who can close an open item?** Recommendation: any project-team member plus whoever created it. The alternative is only the owner and the PM.
 8. **(2.7) Ticked by default?** Recommendation: "Add to the project's open items" is on by default when linking a Do / Respond / Decide task. The alternative is off by default, sharing only when asked.
@@ -563,10 +579,9 @@ Realtime: one channel per open My Day tab. None of this is what put the project 
 
 ## Next steps
 
-(Updated 2026-11-19; 2.1–2.5 are live.)
+(Updated 2026-12-17; 2.1–2.6 are live, phase 3 is a future release.)
 
-1. **2.7 or 2.6 next.** They don't depend on each other.
-   - 2.7 (open items) puts linked tasks in front of the team, using links that already exist.
-   - 2.6 (brain + project notes) starts filing the notes that are piling up in the inbox.
-2. Then whichever of the two is left, then 2.8 search.
-3. Raise open decision 4 (IT/Lee sign-off, now covering the team) in parallel. It gates 2.9 and 2.11.
+1. **Schedule the morning run on the desktop (2.9, step 1).** Weekday mornings, the skill adjusted so an unattended run never stops to ask.
+2. **Retire the trial-period markdown file and `manual.md`** once the scheduled run is trusted.
+3. **2.7 project open items or 2.8 search**, in either order.
+4. Raise open decision 4 (IT/Lee sign-off) for the cloud routine and the team rollout (2.11).

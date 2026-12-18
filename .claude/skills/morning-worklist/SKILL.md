@@ -3,7 +3,7 @@ name: morning-worklist
 description: Seth's morning briefing. Triages new email, Teams chats and @mentions, today's Outlook calendar, his monday.com assignments and @mentions, and his manual task list into one short daily worklist with due dates and urgency, plus a "read me" brief, and saves it to his My Day worklist in Project Tools. Use when Seth asks for his morning briefing, morning worklist, daily list, "what's on my plate today", or runs /morning-worklist. It never sends, posts, marks read, or edits anything; its only writes are the worklist save and the personal-worklist folder.
 ---
 
-# Morning worklist (v1.7)
+# Morning worklist (v1.8)
 
 You are building Seth Powell's worklist for today. The goal is a **short, trustworthy list**. A list that's too long or noisy is a failure, even if every item on it is real. When in doubt, put an item in "Set aside" with a reason; don't add it as a task.
 
@@ -188,7 +188,7 @@ Skip anything whose `source_key` is in `recently_closed`, unless that row has `c
 3. **This week**: due within 10 days; a request with no hard date, from someone who is waiting.
 4. **Whenever**: due more than 10 days out, or no date and nobody blocked.
 
-**Calibrate from Seth's feedback.** Read `feedback` (his recent actions on the page) for repeated patterns, for example he keeps lowering vendor follow-ups from 2 to 4, or dismisses a certain kind of notification, or raises anything from a particular GC. Apply a pattern only when it shows up **at least twice**, and end that item's reason with `(calibrated: <pattern in a few words>)`. A dismissal pattern means similar new items go to Set aside instead of the list.
+**Calibrate from Seth's feedback.** Read `feedback` (his recent actions on the page) for repeated patterns, for example he keeps lowering vendor follow-ups from 2 to 4, or dismisses a certain kind of notification, or raises anything from a particular GC. Apply a pattern only when it shows up **at least twice**, and end that item's reason with `(calibrated: <pattern in a few words>)`. A dismissal pattern means similar new items go to Set aside instead of the list. Ignore rows with `action: "work_type"`: they're checks from the retired work-type chip (phase 3 moved to a future release on 2026-12-17).
 
 **Seth's override wins.** When an open item has `user_urgency`, that's what he sees (`effective_urgency`). Still send your own `urgency`; the database never overwrites his.
 
@@ -199,22 +199,6 @@ Skip anything whose `source_key` is in `recently_closed`, unless that row has `c
 **What Seth logs and hides in the Read me.** `readme_feedback` has his calls on recent Read me lines (`readme_text` is the line you wrote, `readme_source` where it came from): `logged` means it was worth knowing and went into his second brain, `hidden` means he didn't want it. Look for patterns across the rows (a kind of news, a sender, a project, a monday board). A hidden pattern seen **twice** means similar conversations go to Set aside instead of the Read me; a logged pattern means similar ones earn a Read me line over a borderline one when the 7-line cap bites. One hide alone is weak evidence: note it, don't act on it. Hidden is softer than a rule; if he made a rule from it, Step 8b applies the rule. Give each Read me line its own id (`r1`, `r2`, ...) in the order shown, so his calls attach to the right line.
 
 Don't inflate. Urgency 1 is for at most about 5 items, counting effective urgency. If more qualify, keep the 5 most important at 1 and move the rest to 2 with the reason `crowded out`.
-
-## Step 8a - Work type
-
-Tag every task you send (new and carried) with the phase 3 worker that could one day do its first pass. Nothing acts on the tag yet; Seth confirms or corrects it on My Day, and those checks decide when workers can start (the gate is 90% agreement), so be honest rather than hopeful.
-
-| `work_type` | Use when | Not when |
-|---|---|---|
-| `reply` | The work is a written answer: someone asked Seth something by email or Teams, and replying is most of the job. | The reply needs a decision only Seth can make first (that's `none`, kind `decide`), or the real work is a report or a code change. |
-| `dtools_report` | Someone wants a D-Tools output: a BoM, equipment list, parts list, proposal or price breakdown, a project export. | A quote or design he has to build from scratch. |
-| `ipt_change` | A bug report or feature request about Instrata Project Tools (IPT), from anyone. | General IT or other software. |
-| `none` | Everything else: decisions, meetings, site work, monday status updates, his own promises to do physical or design work. | |
-
-- `work_confidence`: 0.9+ when it's plainly that type, 0.6-0.8 when likely, below 0.6 when you're guessing. Don't round everything up.
-- **Calibrate from Seth's checks.** `feedback` rows with `action: "work_type"` are his checks: `from_value` is your tag (or `untagged`), `to_value` his pick; equal means you were right. Learn from any correction, even one: a similar task today gets his type, and its `urgency_reason` doesn't need to say so.
-- Manual tasks get a tag too (send `work_type` with the item), but never change their text.
-- `source_ref`: the ids a worker would need later, when the connector gives them to you. Email: `{"conversation_id": "...", "message_id": "<the ask>"}`. Teams: `{"chat_id": "...", "message_id": "..."}`. monday: `{"board_id": "...", "item_id": "...", "update_id": "..."}`. Ids only, never text. Leave it out if you don't have them.
 
 ## Step 8b - Apply Seth's hard rules
 
@@ -277,9 +261,6 @@ Seth links tasks to projects on My Day, which feeds each project's activity log.
     "due_basis": "stated",
     "urgency": 2,
     "urgency_reason": "why this urgency",
-    "work_type": "reply",
-    "work_confidence": 0.85,
-    "source_ref": { "conversation_id": "<id>", "message_id": "<id>" },
     "suggested_project_id": "<project id from find_projects, only on an exact match (Step 8c)>"
   }],
   "resolved_keys": ["<source_key>", "..."],
@@ -299,7 +280,7 @@ Seth links tasks to projects on My Day, which feeds each project's activity log.
 }
 ```
 
-- `items` = today's new tasks plus every still-open carried item from Step 7. At most 100. Every one has `work_type` and `work_confidence` (Step 8a).
+- `items` = today's new tasks plus every still-open carried item from Step 7. At most 100. Don't send `work_type`, `work_confidence` or `source_ref`: work-type tagging is retired until phase 3 comes back.
 - `reviewed` = **one row for every conversation you looked at**, wherever it landed: each email thread, each Teams chat or channel ask, each monday item you checked. This is what Seth opens from the run line on My Day to see what was missed, so leave nothing out, including what you dropped by category without listing (notifications, newsletters, receipts, social chats). At most 400; if there are more, keep every row that isn't `dropped` and as many dropped rows as fit.
   - `outcome`: `respond`, `do`, `decide` (on the list today), `carried` (an open item from an earlier run you looked at again), `read_me`, `set_aside`, or `dropped` (counted only, no line in the briefing).
   - `source_key`: exactly the key the item would have (Source keys), so "Surface this" creates the right task.
@@ -311,7 +292,7 @@ Seth links tasks to projects on My Day, which feeds each project's activity log.
 - Tool limits: title and urgency_reason 300 characters, summary 2000, from_label 200, read-me text 500, schedule 40 events, read-me 15 lines. Stay well under them.
 - `missing` lists every source that failed (see below); empty when the run was complete.
 
-The result reports `inserted`, `updated`, `reopened`, `kept_closed`, `skipped_manual` and `resolved`, plus `work_tags` (`tagged`, `missing` and `suggested`, the number of project suggestions that landed, or an `error`) and `reviewed` (`saved` and `violations`, or an `error` if the reviewed log couldn't be written; the briefing is saved either way, so just report them).
+The result reports `inserted`, `updated`, `reopened`, `kept_closed`, `skipped_manual` and `resolved`, plus `work_tags` (`suggested`, the number of project suggestions that landed, or an `error`; it only appears when you sent suggestions) and `reviewed` (`saved` and `violations`, or an `error` if the reviewed log couldn't be written; the briefing is saved either way, so just report them).
 
 `reviewed.violations` lists conversations whose outcome breaks one of Seth's hard rules (`required` is the effect it needed). If it isn't empty, fix exactly those conversations as Step 8b says and call `save_briefing` **once more** with the whole corrected payload. That second call is the only allowed retry, and only for violations. If violations remain after it, report them in the chat summary and stop. If the call fails, keep going: write the markdown with `⚠ Not saved to Project Tools - <error>` at the top. Never retry with a changed payload to get around a rejection; report it.
 
@@ -367,7 +348,6 @@ Window: since <since, Eastern> · Sources: mail N, Teams N, monday N, manual N �
 - the save result (inserted / updated / resolved / kept closed, and how many conversations went into the reviewed log), or the ⚠ line if it wasn't saved
 - the path to the briefing file, and a note if any manual.md tasks were file-only
 - rules: how many hard rules matched and what they moved, and anything a lesson changed
-- work types: how many tasks per type (e.g. `reply 6 · dtools_report 1 · ipt_change 0 · none 4`), and the save result's `work_tags` (`tagged`, plus any `missing` keys or an `error`)
 - read me: if `readme_feedback` changed what you put in the Read me, say how in one line (e.g. `left out 2 monday status changes you've hidden before`)
 - projects: how many project suggestions you sent and how many landed (`work_tags.suggested`), each as `task → project code`, plus how many Read me lines got a project
 - brain: `filed N notes into M pages (new: slug, slug) · K project notes (CODE ×n) · discarded D · L left in the inbox`, any personal note you think the team should have (as a suggestion only), and any error

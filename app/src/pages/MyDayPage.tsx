@@ -10,7 +10,7 @@ import { Plus, CircleCheck, CircleAlert, Sparkles, RefreshCw, X, ListChecks, Sli
 import { useAuth } from '../contexts/AuthContext';
 import { Card, PageHeader } from '../components/ui';
 import { WorkItemRow } from '../components/worklist/WorkItemRow';
-import { ScheduleCard, ReadMeCard, SetAsideCard, ClosedCard, WorkTypeCard, NoteCard } from '../components/worklist/SidePanels';
+import { ScheduleCard, ReadMeCard, SetAsideCard, ClosedCard, NoteCard } from '../components/worklist/SidePanels';
 import { ReviewedDrawer } from '../components/worklist/ReviewedDrawer';
 import { RulesDrawer } from '../components/worklist/RulesDrawer';
 import { RuleModal, type RuleTarget } from '../components/worklist/RuleModal';
@@ -116,7 +116,7 @@ export function MyDayPage() {
   const closeModal = () => { setRuleTarget(null); setLessItem(null); };
 
   const rowProps = {
-    today, onStatus: setStatus, onUrgency: setUrgency, onAnswer: answer, onLessLike: lessLike, onWorkType: wl.setWorkType,
+    today, onStatus: setStatus, onUrgency: setUrgency, onAnswer: answer, onLessLike: lessLike,
     projectsById, onLink: (item: WorkItem) => setPicking({ kind: 'task', item }), onUnlink: (id: string) => wl.linkProject(id, null), onSuggestion: wl.answerSuggestion,
   };
 
@@ -285,7 +285,6 @@ export function MyDayPage() {
               projectsById={projectsById}
             />
             {!wl.stale && <ScheduleCard briefing={briefing} />}
-            <WorkTypeCard accuracy={wl.workTypeAccuracy} unchecked={open.filter((i) => i.workType && !i.workTypeChecked).length} />
             <ReadMeCard
               briefing={briefing}
               stateOf={wl.readMeState}

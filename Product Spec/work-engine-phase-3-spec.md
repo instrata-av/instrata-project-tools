@@ -2,6 +2,8 @@
 
 Nov 5, 2026 · @Seth
 
+> **Status: deferred to a future release (2026-12-17).** The automation engine was backed out of the production My Day page. The work-type card and chip were removed and the morning skill stopped tagging (v1.8). The tagging data model stays in the database, dormant. My Day now focuses on triage, the second brain, project links and a scheduled morning run. See `Product Spec/my-day-roadmap.md`, "Future release: phase 3 workers", for what changes when this comes back.
+
 ## Overview
 
 Phase 3 turns the morning briefing from a list of work into a queue of finished drafts. While I'm away, Claude does the first pass on tasks the triage run surfaces and stages each result for my approval. Nothing leaves my hands without a click.

@@ -199,15 +199,14 @@ const itemSchema = z.object({
     .enum(WORK_TYPES)
     .optional()
     .describe(
-      'Which future worker could do the first pass: reply (a written answer someone is waiting on), ' +
-        'dtools_report (a BoM, equipment list or other D-Tools report), ipt_change (a bug or feature request ' +
-        'for Instrata Project Tools), none (anything else). Send it on every task.',
+      'Retired: work-type tagging is off until phase 3 (workers) comes back. Leave it out. ' +
+        '(Was: reply, dtools_report, ipt_change or none, the future worker that could do the first pass.)',
     ),
-  work_confidence: z.number().min(0).max(1).optional().describe('0-1: how sure you are of work_type'),
+  work_confidence: z.number().min(0).max(1).optional().describe('Retired with work_type. Leave it out.'),
   source_ref: z
     .record(z.string().max(60), z.string().max(300))
     .optional()
-    .describe('Ids a worker will need later, e.g. {conversation_id, message_id} or {chat_id, message_id}. Ids only.'),
+    .describe('Retired with work_type (ids a phase 3 worker would need). Leave it out.'),
   suggested_project_id: z
     .string()
     .uuid()

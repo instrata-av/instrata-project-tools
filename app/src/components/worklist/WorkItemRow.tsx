@@ -4,8 +4,6 @@ import type { Project } from '../../types';
 import type { WorkItem, WorkItemSource, Urgency } from './types';
 import { KIND_LABEL, URGENCY_LABEL } from './types';
 import { formatDue, URGENCY_STYLE } from './format';
-import { WorkTypeChip } from './WorkTypeChip';
-import type { WorkType } from './types';
 import { ProjectChip, SuggestionLine } from './ProjectLink';
 
 const SOURCE_ICON: Record<WorkItemSource, typeof Mail> = {
@@ -40,8 +38,6 @@ interface Props {
   onAnswer?: (id: string, option: string) => void;
   /** "Surface less like this": open the tuning-rule form for this task (2.2). */
   onLessLike?: (item: WorkItem) => void;
-  /** Confirm or correct the work type (2.3). */
-  onWorkType?: (id: string, workType: WorkType) => void;
   /** Connect project (2.4): the store's projects by id, and the link actions. */
   projectsById?: Map<string, Project>;
   onLink?: (item: WorkItem) => void;
@@ -50,7 +46,7 @@ interface Props {
 }
 
 export function WorkItemRow({
-  item, today, onStatus, onUrgency, onAnswer, onLessLike, onWorkType, projectsById, onLink, onUnlink, onSuggestion,
+  item, today, onStatus, onUrgency, onAnswer, onLessLike, projectsById, onLink, onUnlink, onSuggestion,
 }: Props) {
   const SourceIcon = SOURCE_ICON[item.source];
   const due = item.due ? formatDue(item.due, today) : null;
@@ -95,7 +91,6 @@ export function WorkItemRow({
             <SourceIcon size={12} className="text-fg-3" aria-label={SOURCE_LABEL[item.source]} />
             {item.from}
           </span>
-          {onWorkType && item.kind !== 'question' && <WorkTypeChip item={item} onPick={onWorkType} />}
           {item.projectId && (
             <ProjectChip project={linked} onUnlink={onUnlink ? () => onUnlink(item.id) : undefined} />
           )}
