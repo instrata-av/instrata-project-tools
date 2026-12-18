@@ -454,7 +454,12 @@ export interface Submittal {
   status: SubmittalStatus;
   notes: string;
   createdAt: string;
+  /** Active line items only. Everything that reads `items` (PDF export,
+   *  counts, approval rollup, cutsheet sync, purchasing) sees just these. */
   items: SubmittalItem[];
+  /** Line items the user removed (removed_at set). Kept intact so they can
+   *  be restored from the Excluded items section. */
+  removedItems?: SubmittalItem[];
 }
 
 export type SubmittalItemApprovalState = 'pending' | 'approved' | 'revise';
@@ -493,6 +498,11 @@ export interface SubmittalItem {
    *  the row mapper and store actions normalize undefined → 'pending'. */
   approvalState?: SubmittalItemApprovalState;
   approvalChangedAt?: string;
+  /** Set when the user removed the item from the submittal (soft delete).
+   *  Removed items live in Submittal.removedItems, never in Submittal.items. */
+  removedAt?: string;
+  /** Full name of whoever removed it, for the "Removed by" line. */
+  removedByName?: string;
 }
 
 // ===================== RFIs =====================

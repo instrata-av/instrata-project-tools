@@ -194,6 +194,8 @@ function rowToSubmittalItem(r: any): SubmittalItem {
     approvalState: (r.approval_state as SubmittalItemApprovalState) ?? 'pending',
     approvalChangedAt: r.approval_changed_at ? toDate(r.approval_changed_at) : undefined,
     ownerFurnished: r.owner_furnished ?? false,
+    removedAt: r.removed_at ?? undefined,
+    removedByName: r.removed_by_name ?? undefined,
   };
 }
 function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
@@ -215,7 +217,19 @@ function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
   if (item.approvalState !== undefined) row.approval_state = item.approvalState;
   if (item.approvalChangedAt !== undefined) row.approval_changed_at = item.approvalChangedAt;
   if (item.ownerFurnished !== undefined) row.owner_furnished = item.ownerFurnished;
+  if (item.removedAt !== undefined) row.removed_at = item.removedAt;
+  if (item.removedByName !== undefined) row.removed_by_name = item.removedByName;
   return row;
+}
+
+/** Split a submittal's loaded rows into active items and removed (soft-
+ *  deleted) items, each in sort order. */
+function splitSubmittalItems(rows: SubmittalItem[]): { items: SubmittalItem[]; removedItems: SubmittalItem[] } {
+  const bySort = (a: SubmittalItem, b: SubmittalItem) => a.sortOrder - b.sortOrder;
+  return {
+    items: rows.filter((i) => !i.removedAt).sort(bySort),
+    removedItems: rows.filter((i) => !!i.removedAt).sort(bySort),
+  };
 }
 
 // --- RFIs ---
@@ -992,6 +1006,13 @@ interface AppState {
   deleteSubmittal: (id: string) => void;
   addSubmittalItem: (submittalId: string, item: Omit<SubmittalItem, 'id' | 'submittalId'>) => void;
   updateSubmittalItem: (submittalId: string, itemId: string, item: Partial<SubmittalItem>) => void;
+  /** Soft-remove a line item: it moves to the submittal's removedItems (and
+   *  the Excluded items section) with everything intact. Throws if a
+   *  Purchasing module has already ordered or received it. */
+  removeSubmittalItem: (submittalId: string, itemId: string, removedByName: string) => void;
+  /** Put a removed line item back in the active list, unchanged. */
+  restoreSubmittalItem: (submittalId: string, itemId: string) => void;
+  /** Permanently delete a line item. Only allowed on removed items. */
   deleteSubmittalItem: (submittalId: string, itemId: string) => void;
   reorderSubmittalItems: (submittalId: string, itemIds: string[]) => void;
   populateSubmittalFromBoM: (submittalId: string, projectId: string) => void;
@@ -1331,7 +1352,7 @@ export const useStore = create<AppState>((set, get) => ({
         return {
           projectBoM: [...s.projectBoM.filter((b) => b.projectId !== projectId), ...bom],
           submittals: s.submittals.map((sub) => sub.projectId === projectId
-            ? { ...sub, items: (itemsBySubmittal.get(sub.id) ?? []).sort((a, b) => a.sortOrder - b.sortOrder) }
+            ? { ...sub, ...splitSubmittalItems(itemsBySubmittal.get(sub.id) ?? []) }
             : sub),
           closeouts: s.closeouts.map((c) => c.projectId === projectId
             ? {
@@ -1688,7 +1709,8 @@ export const useStore = create<AppState>((set, get) => ({
         supabase
           .from('submittal_items')
           .update({ approval_state: cascadeAllItems, approval_changed_at: new Date().toISOString() })
-          .eq('submittal_id', id),
+          .eq('submittal_id', id)
+          .is('removed_at', null),
       );
     }
   },
@@ -1725,20 +1747,63 @@ export const useStore = create<AppState>((set, get) => ({
     dbExec(() => supabase.from('submittal_items').update(submittalItemToRow(item)).eq('id', itemId));
   },
 
-  deleteSubmittalItem: (submittalId, itemId) => {
-    // Block deletion if any linked purchasing module has already ordered or
+  removeSubmittalItem: (submittalId, itemId, removedByName) => {
+    // Block removal if any linked purchasing module has already ordered or
     // received this item. Caller should surface the error to the user.
     const ordered = get().purchasingItems.some(
       (p) => p.submittalItemId === itemId && p.purchaseStatus !== 'not_ordered',
     );
     if (ordered) {
       throw new Error(
-        'Cannot delete this submittal item — it has already been ordered through a Purchasing module. Cancel the PO first or revert the purchasing status to Not Ordered.',
+        'Cannot remove this submittal item — it has already been ordered through a Purchasing module. Cancel the PO first or revert the purchasing status to Not Ordered.',
       );
+    }
+    const removedAt = new Date().toISOString();
+    set((s) => ({
+      submittals: s.submittals.map((x) => {
+        if (x.id !== submittalId) return x;
+        const item = x.items.find((i) => i.id === itemId);
+        if (!item) return x;
+        return {
+          ...x,
+          items: x.items.filter((i) => i.id !== itemId),
+          removedItems: [...(x.removedItems ?? []), { ...item, removedAt, removedByName }],
+        };
+      }),
+    }));
+    dbExec(() => supabase.from('submittal_items')
+      .update({ removed_at: removedAt, removed_by_name: removedByName })
+      .eq('id', itemId));
+  },
+
+  restoreSubmittalItem: (submittalId, itemId) => {
+    set((s) => ({
+      submittals: s.submittals.map((x) => {
+        if (x.id !== submittalId) return x;
+        const item = (x.removedItems ?? []).find((i) => i.id === itemId);
+        if (!item) return x;
+        const restored: SubmittalItem = { ...item, removedAt: undefined, removedByName: undefined };
+        return {
+          ...x,
+          // Keeps its original sortOrder, so it lands back where it was.
+          items: [...x.items, restored].sort((a, b) => a.sortOrder - b.sortOrder),
+          removedItems: (x.removedItems ?? []).filter((i) => i.id !== itemId),
+        };
+      }),
+    }));
+    dbExec(() => supabase.from('submittal_items')
+      .update({ removed_at: null, removed_by_name: null })
+      .eq('id', itemId));
+  },
+
+  deleteSubmittalItem: (submittalId, itemId) => {
+    const sub = get().submittals.find((x) => x.id === submittalId);
+    if (!sub?.removedItems?.some((i) => i.id === itemId)) {
+      throw new Error('Only removed items can be deleted permanently. Remove the item first.');
     }
     set((s) => ({
       submittals: s.submittals.map((x) => x.id === submittalId ? {
-        ...x, items: x.items.filter((i) => i.id !== itemId),
+        ...x, removedItems: (x.removedItems ?? []).filter((i) => i.id !== itemId),
       } : x),
     }));
     dbExec(() => supabase.from('submittal_items').delete().eq('id', itemId));
@@ -1814,10 +1879,25 @@ export const useStore = create<AppState>((set, get) => ({
       ownerFurnished: c.ownerFurnished,
     }));
 
+    // Items the user removed stay removed across a repopulate: when the same
+    // manufacturer+model+OFE comes back from the BoM, the rebuilt row keeps
+    // its removed stamp. Twin: mcp-server/src/submittalTools.ts populate.
+    const removedByKey = new Map<string, SubmittalItem>();
+    for (const r of get().submittals.find((x) => x.id === submittalId)?.removedItems ?? []) {
+      removedByKey.set(submittalDedupKey(r.manufacturer, r.model, r.ownerFurnished), r);
+    }
+    for (const item of newItems) {
+      const prior = removedByKey.get(submittalDedupKey(item.manufacturer, item.model, item.ownerFurnished));
+      if (prior) {
+        item.removedAt = prior.removedAt;
+        item.removedByName = prior.removedByName;
+      }
+    }
+
     set((s) => ({
       submittals: s.submittals.map((x) => {
         if (x.id !== submittalId) return x;
-        return { ...x, items: newItems };
+        return { ...x, ...splitSubmittalItems(newItems) };
       }),
     }));
 

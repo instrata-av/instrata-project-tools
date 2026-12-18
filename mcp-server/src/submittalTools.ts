@@ -229,7 +229,9 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         'exist in the approved repository. Returns every item with has_cutsheet / ' +
         'cutsheet_source so you know exactly which items still need a cutsheet. Refuses to ' +
         'overwrite a submittal that already has items unless replace is true (replace ' +
-        'deletes the existing items first).',
+        'deletes the existing items first). Items the user removed in the app stay removed: ' +
+        'a rebuilt item with the same manufacturer+model+OFE keeps its removed stamp and is ' +
+        'left out of the returned items.',
       inputSchema: {
         submittal_id: z.string().describe('Submittal uuid'),
         replace: z.boolean().optional().describe('Delete existing line items first (default false)'),
@@ -307,7 +309,27 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         owner_furnished: c.owner_furnished === true,
       }));
 
+      // Items the user removed stay removed across a repopulate: a rebuilt row
+      // with the same manufacturer+model+OFE keeps its removed stamp. Twin:
+      // app/src/store/index.ts populateSubmittalFromBoM.
       if (replace && (existingCount ?? 0) > 0) {
+        const { data: removedRows, error: remErr } = await supa
+          .from('submittal_items')
+          .select('manufacturer, model, owner_furnished, removed_at, removed_by_name')
+          .eq('submittal_id', submittal_id)
+          .not('removed_at', 'is', null);
+        if (remErr) return fail(remErr.message);
+        const removedByKey = new Map(
+          (removedRows ?? []).map((r) => [dedupKey(r.manufacturer ?? '', r.model ?? '', r.owner_furnished), r]),
+        );
+        for (const row of rows as Array<(typeof rows)[number] & { removed_at?: string; removed_by_name?: string | null }>) {
+          const prior = removedByKey.get(dedupKey(row.manufacturer ?? '', row.model ?? '', row.owner_furnished));
+          if (prior) {
+            row.removed_at = prior.removed_at as string;
+            row.removed_by_name = prior.removed_by_name as string | null;
+          }
+        }
+
         const { error: delErr } = await supa.from('submittal_items').delete().eq('submittal_id', submittal_id);
         if (rlsDenied(delErr)) return fail(NOT_MEMBER_MSG);
         if (delErr) return fail(delErr.message);
@@ -316,7 +338,7 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
       const { data: inserted, error: insErr } = await supa
         .from('submittal_items')
         .insert(rows)
-        .select('id, manufacturer, model, description, category, qty, owner_furnished, sort_order, cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name');
+        .select('id, manufacturer, model, description, category, qty, owner_furnished, sort_order, cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at');
       if (rlsDenied(insErr)) return fail(NOT_MEMBER_MSG);
       if (insErr) return fail(insErr.message);
 
@@ -325,7 +347,8 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
       // the caller can retry attachment per item.
       let repoMatched = 0;
       let lookupWarning: string | undefined;
-      const items = inserted ?? [];
+      const removedCount = (inserted ?? []).filter((it) => it.removed_at).length;
+      const items = (inserted ?? []).filter((it) => !it.removed_at).map(({ removed_at: _r, ...it }) => it);
       const candidates = items.filter((it) => !it.cut_sheet_url && !it.cutsheet_repository_id);
       if (candidates.length > 0) {
         const pairs = candidates.map((it) => ({ manufacturer: it.manufacturer, model: it.model }));
@@ -364,6 +387,7 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
           bom_rows: bom.length,
           excluded: bom.length - eligible.length,
           items: withStatus.length,
+          kept_removed: removedCount,
           repo_matched: repoMatched,
           missing_cutsheets: missing,
         },

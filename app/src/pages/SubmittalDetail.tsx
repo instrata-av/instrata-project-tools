@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -22,12 +22,14 @@ export function SubmittalDetail() {
   const updateSubmittal = useStore((s) => s.updateSubmittal);
   const addItem = useStore((s) => s.addSubmittalItem);
   const updateItem = useStore((s) => s.updateSubmittalItem);
+  const removeItem = useStore((s) => s.removeSubmittalItem);
+  const restoreItem = useStore((s) => s.restoreSubmittalItem);
   const deleteItem = useStore((s) => s.deleteSubmittalItem);
   const setItemApproval = useStore((s) => s.setSubmittalItemApproval);
   const populateFromBoM = useStore((s) => s.populateSubmittalFromBoM);
   const attachRepoCutsheets = useStore((s) => s.attachRepoCutsheetsToSubmittal);
   const myProjectIds = useStore((s) => s.myProjectIds);
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const allBoM = useStore((s) => s.projectBoM);
   const bomItems = allBoM.filter((b) => b.projectId === projectId);
   const [showAddItem, setShowAddItem] = useState(false);
@@ -43,6 +45,13 @@ export function SubmittalDetail() {
     qty: 1, notes: '', sortOrder: 0,
   });
   const [excludedExpanded, setExcludedExpanded] = useState(false);
+  // "Removed · Undo" toast after a line item is removed.
+  const [removedToast, setRemovedToast] = useState<{ id: string; label: string } | null>(null);
+  useEffect(() => {
+    if (!removedToast) return;
+    const t = setTimeout(() => setRemovedToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [removedToast]);
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
 
   // Writes to submittal_items are RLS-gated to project-team members (admins
@@ -218,17 +227,38 @@ export function SubmittalDetail() {
   const itemApprovalEditable = submittal.status === 'Submitted' || submittal.status === 'Revise & Resubmit';
   const showApprovalColumn = submittal.status !== 'Draft';
 
-  const handleDeleteItem = (itemId: string) => {
+  // The trash button soft-removes: the item moves to the Excluded items
+  // section intact (cutsheet, rooms, notes, approval) and can be restored.
+  const handleRemoveItem = (itemId: string) => {
+    const item = submittal.items.find((i) => i.id === itemId);
+    try {
+      removeItem(submittalId!, itemId, user?.fullName ?? '');
+      if (item) setRemovedToast({ id: itemId, label: `${item.manufacturer} ${item.model}`.trim() });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleRestoreItem = (itemId: string) => {
+    restoreItem(submittalId!, itemId);
+    setRemovedToast((t) => (t?.id === itemId ? null : t));
+  };
+  const handlePurgeItem = (itemId: string, label: string) => {
+    if (!confirm(`Delete ${label} permanently? Its cutsheet link, rooms and notes are lost, and this can't be undone.`)) return;
     try {
       deleteItem(submittalId!, itemId);
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err));
     }
   };
+  const removedItems = [...(submittal.removedItems ?? [])].sort((a, b) =>
+    (b.removedAt ?? '').localeCompare(a.removedAt ?? ''),
+  );
   // BoM rows the auto-populate filtered out (labor + house manufacturers)
   // that aren't already in the submittal. Recomputes whenever items change,
-  // so adding one back removes it from this list automatically.
-  const excludedRows = listExcludedForSubmittal(bomItems, submittal.items);
+  // so adding one back removes it from this list automatically. Removed items
+  // count as "in the submittal" here so one never shows in both groups.
+  const excludedRows = listExcludedForSubmittal(bomItems, [...submittal.items, ...removedItems]);
+  const excludedTotal = removedItems.length + excludedRows.length;
 
   const handleAddExcluded = (row: typeof excludedRows[number]) => {
     addItem(submittalId!, {
@@ -316,8 +346,9 @@ export function SubmittalDetail() {
         )}
       </div>
 
-      {/* Excluded-from-import banner */}
-      {excludedRows.length > 0 && (
+      {/* Excluded items: line items the user removed (restorable) plus BoM
+          rows the import skipped (labor + house manufacturers). */}
+      {excludedTotal > 0 && (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm mb-6 overflow-hidden">
           <button
             onClick={() => setExcludedExpanded((v) => !v)}
@@ -326,10 +357,13 @@ export function SubmittalDetail() {
             <Filter size={16} className="text-orange flex-shrink-0" />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-accent">
-                {excludedRows.length} item{excludedRows.length === 1 ? '' : 's'} excluded from import
+                {excludedTotal} excluded item{excludedTotal === 1 ? '' : 's'}
               </div>
               <div className="text-xs text-fg-2 mt-0.5">
-                Labor entries and house manufacturers (Instrata, Premiere, Cable Solutions, Net100, Kane) are excluded by default.
+                {[
+                  removedItems.length > 0 ? `${removedItems.length} removed from this submittal` : '',
+                  excludedRows.length > 0 ? `${excludedRows.length} skipped at import (labor and house manufacturers)` : '',
+                ].filter(Boolean).join(' · ')}
               </div>
             </div>
             {excludedExpanded ? <ChevronDown size={16} className="text-fg-2" /> : <ChevronRight size={16} className="text-fg-2" />}
@@ -344,10 +378,59 @@ export function SubmittalDetail() {
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em]">Description</th>
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em] text-center" style={{ width: 60 }}>Qty</th>
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em]" style={{ width: 200 }}>Reason</th>
-                    <th className="px-5 py-2" style={{ width: 130 }}></th>
+                    <th className="px-5 py-2" style={{ width: 170 }}></th>
                   </tr>
                 </thead>
                 <tbody>
+                  {removedItems.length > 0 && (
+                    <tr className="border-t border-border-soft">
+                      <td colSpan={6} className="px-5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-fg-2">
+                        Removed from this submittal
+                      </td>
+                    </tr>
+                  )}
+                  {removedItems.map((item) => {
+                    const label = `${item.manufacturer} ${item.model}`.trim();
+                    const when = item.removedAt
+                      ? new Date(item.removedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                      : '';
+                    return (
+                      <tr key={item.id} className="border-t border-border-soft">
+                        <td className="px-5 py-2.5 text-[13px] text-fg-2">{item.manufacturer}</td>
+                        <td className="px-5 py-2.5 text-[13px] font-mono">{item.model}</td>
+                        <td className="px-5 py-2.5 text-[13px]">{item.description}</td>
+                        <td className="px-5 py-2.5 text-[13px] font-mono font-semibold text-center">{item.qty}</td>
+                        <td className="px-5 py-2.5 text-[12px] text-fg-2 italic">
+                          Removed{item.removedByName ? ` by ${item.removedByName}` : ''}{when ? `, ${when}` : ''}
+                        </td>
+                        <td className="px-5 py-2.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleRestoreItem(item.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
+                              title="Put this item back in the submittal with its cutsheet, rooms and notes"
+                            >
+                              <RotateCcw size={12} /> Restore
+                            </button>
+                            <button
+                              onClick={() => handlePurgeItem(item.id, label)}
+                              className="p-1.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
+                              title="Delete permanently"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {excludedRows.length > 0 && removedItems.length > 0 && (
+                    <tr className="border-t border-border-soft">
+                      <td colSpan={6} className="px-5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-fg-2">
+                        Skipped at import
+                      </td>
+                    </tr>
+                  )}
                   {excludedRows.map((row) => (
                     <tr key={row.bomItemId} className="border-t border-border-soft">
                       <td className="px-5 py-2.5 text-[13px] text-fg-2">{row.manufacturer}</td>
@@ -356,13 +439,15 @@ export function SubmittalDetail() {
                       <td className="px-5 py-2.5 text-[13px] font-mono font-semibold text-center">{row.qty}</td>
                       <td className="px-5 py-2.5 text-[12px] text-fg-2 italic">{row.reason}</td>
                       <td className="px-5 py-2.5">
-                        <button
-                          onClick={() => handleAddExcluded(row)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
-                          title="Add this item to the submittal anyway"
-                        >
-                          <Plus size={12} /> Add to submittal
-                        </button>
+                        <div className="flex items-center justify-end">
+                          <button
+                            onClick={() => handleAddExcluded(row)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
+                            title="Add this item to the submittal anyway"
+                          >
+                            <Plus size={12} /> Add to submittal
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -370,6 +455,22 @@ export function SubmittalDetail() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {removedToast && (
+        <div
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-navy text-white rounded-xl px-4 py-3 shadow-lg"
+          role="status"
+        >
+          <span className="text-sm font-medium">Removed {removedToast.label}</span>
+          <button
+            type="button"
+            onClick={() => handleRestoreItem(removedToast.id)}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-orange"
+          >
+            <Undo2 size={14} /> Undo
+          </button>
         </div>
       )}
 
@@ -507,7 +608,7 @@ export function SubmittalDetail() {
                     />
                   </td>
                   <td className="px-3 py-3">
-                    <button onClick={() => handleDeleteItem(item.id)} className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
+                    <button onClick={() => handleRemoveItem(item.id)} title="Remove from submittal (you can restore it from Excluded items)" className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
                       <Trash2 size={14} />
                     </button>
                   </td>

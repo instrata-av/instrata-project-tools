@@ -143,7 +143,7 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
       const cols = include_items
         ? 'id, title, revision, prepared_by, submitted_to, status, notes, created_at, ' +
           'submittal_items(id, manufacturer, model, description, category, qty, owner_furnished, approval_state, sort_order, ' +
-          'cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name)'
+          'cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at)'
         : 'id, title, revision, prepared_by, submitted_to, status, notes, created_at';
       const { data, error } = await supa
         .from('submittals')
@@ -152,13 +152,20 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
         .order('created_at', { ascending: false });
       if (error) return fail(error.message);
       if (!include_items) return ok(data);
-      const withStatus = ((data ?? []) as unknown as Record<string, unknown>[]).map((s) => ({
-        ...s,
-        submittal_items: ((s.submittal_items as Record<string, unknown>[]) ?? []).map((it) => ({
-          ...it,
-          ...cutsheetStatus(it),
-        })),
-      }));
+      // Items the user removed in the app (removed_at set) are left out; they
+      // are only counted, so you know they exist and can be restored there.
+      const withStatus = ((data ?? []) as unknown as Record<string, unknown>[]).map((s) => {
+        const all = (s.submittal_items as Record<string, unknown>[]) ?? [];
+        const active = all.filter((it) => !it.removed_at);
+        return {
+          ...s,
+          submittal_items: active.map(({ removed_at: _removed, ...it }) => ({
+            ...it,
+            ...cutsheetStatus(it),
+          })),
+          removed_item_count: all.length - active.length,
+        };
+      });
       return ok(withStatus);
     },
   );
