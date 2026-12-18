@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { ProjectPhase, ProjectStatus } from '../types';
+import { PHASES, PHASE_STYLE } from '../lib/phase';
 
 export interface PipelineTileSpec {
   key: ProjectStatus;
@@ -43,37 +45,65 @@ interface PipelineBarProps {
   onSelect: (s: 'All' | ProjectStatus) => void;
   phaseView: ProjectPhase;
   onPhaseChange: (p: ProjectPhase) => void;
+  /** Project count per phase, shown on the toggle so the other side's size
+   *  is visible without switching. Omit to hide the counts. */
+  phaseCounts?: Record<ProjectPhase, number>;
   /** Optional eyebrow label override (defaults to "{phase} pipeline"). */
   eyebrow?: string;
   /** Optional footer text override; pass null to hide the footer entirely. */
-  footer?: React.ReactNode | null;
+  footer?: ReactNode | null;
 }
 
 export function PipelineBar({
-  tiles, counts, total, selected, onSelect, phaseView, onPhaseChange, eyebrow, footer,
+  tiles, counts, total, selected, onSelect, phaseView, onPhaseChange, phaseCounts, eyebrow, footer,
 }: PipelineBarProps) {
+  const look = PHASE_STYLE[phaseView];
   return (
-    <div className="bg-surface-2 border border-border rounded-xl shadow-sm p-1">
-      <div className="flex items-center justify-between px-3 pt-2 pb-1.5">
-        <div className="text-[11px] font-bold tracking-[0.08em] uppercase text-fg-2">
-          {eyebrow ?? `${phaseView} pipeline`}
-        </div>
-        <div className="flex items-center gap-1 p-0.5 bg-surface/60 rounded-md">
-          {(['Pre-Sales', 'Post-Sales'] as const).map((p) => {
+    <div className="relative bg-surface-2 border border-border rounded-xl shadow-sm p-1 overflow-hidden">
+      {/* Phase band: the whole card reads blue or orange at a glance. */}
+      <div aria-hidden className="absolute inset-x-0 top-0 h-1 transition-colors" style={{ background: look.fill }} />
+
+      <div className="flex items-center justify-between gap-3 flex-wrap px-2 pt-3 pb-2">
+        <div
+          role="radiogroup"
+          aria-label="Project phase"
+          className="inline-flex items-center gap-1 p-1 rounded-lg border border-border bg-surface/60"
+        >
+          {PHASES.map((p) => {
             const active = phaseView === p;
+            const s = PHASE_STYLE[p];
             return (
               <button
                 key={p}
-                onClick={() => onPhaseChange(p)}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => { if (!active) onPhaseChange(p); }}
                 className={[
-                  'px-2.5 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap',
-                  active ? 'bg-surface-2 shadow-sm text-accent' : 'text-fg-2 hover:text-accent',
+                  'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap transition-colors',
+                  active ? 'shadow-sm' : 'text-fg-2 hover:bg-surface-2',
                 ].join(' ')}
+                style={active ? { background: s.fill, color: s.on } : undefined}
               >
                 {p}
+                {phaseCounts && (
+                  <span
+                    className="min-w-[1.5rem] text-center text-[11px] font-bold font-mono px-1.5 py-0.5 rounded-full"
+                    style={
+                      active
+                        ? { background: `color-mix(in srgb, ${s.on} 16%, transparent)` }
+                        : { background: s.tint, color: s.text }
+                    }
+                  >
+                    {phaseCounts[p]}
+                  </span>
+                )}
               </button>
             );
           })}
+        </div>
+        <div className="text-[11px] font-bold tracking-[0.08em] uppercase pr-1.5" style={{ color: look.text }}>
+          {eyebrow ?? `${phaseView} pipeline`}
         </div>
       </div>
       <div
@@ -83,12 +113,12 @@ export function PipelineBar({
         <PipelineTile
           active={selected === 'All'}
           onClick={() => onSelect('All')}
-          accent="var(--color-accent)"
-          accentBg="color-mix(in srgb, var(--color-accent) 6%, transparent)"
+          accent={look.text}
+          accentBg={look.tint}
           label="All"
           value={total}
           tagline={`${phaseView.toLowerCase()} projects`}
-          dotColor="var(--color-accent)"
+          dotColor={look.fill}
         />
         {tiles.map((s) => {
           const count = counts.get(s.key) ?? 0;
@@ -164,7 +194,7 @@ function PipelineTile({
       </div>
       <div
         className="text-[26px] font-bold leading-none font-mono"
-        style={{ color: active && label !== 'All' ? 'var(--color-fg)' : (label === 'All' ? 'var(--color-accent)' : 'var(--color-fg)') }}
+        style={{ color: label === 'All' ? accent : 'var(--color-fg)' }}
       >
         {value}
       </div>

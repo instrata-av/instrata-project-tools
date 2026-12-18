@@ -24,6 +24,16 @@
   --color-blue-light: #338FDB;
   --color-yellow: #FFCD00;
 
+  /* Project phase colors (Pre-Sales = blue, Post-Sales = orange).
+     fill: solid backgrounds · on: text on that fill · text: phase-colored
+     text on normal surfaces (darker than the fill so it stays readable). */
+  --color-phase-pre: #0072CE;
+  --color-phase-pre-on: #FFFFFF;
+  --color-phase-pre-text: #0062B0;
+  --color-phase-post: #F68D2E;
+  --color-phase-post-on: #1A2656;
+  --color-phase-post-text: #B85E0B;
+
   /* Navy used as text, borders, rings and light tints. Same as navy in light
      mode; a light periwinkle in dark mode, where navy text would vanish. */
   --color-accent: #22326E;
@@ -77,6 +87,12 @@
   --color-orange-dark: #E07A1A;
   --color-blue: #3B9BEB;
   --color-blue-light: #6AB4F0;
+  --color-phase-pre: #3B9BEB;
+  --color-phase-pre-on: #0B1630;
+  --color-phase-pre-text: #6AB4F0;
+  --color-phase-post: #F68D2E;
+  --color-phase-post-on: #1A2656;
+  --color-phase-post-text: #F8A45A;
   --color-accent: #A7B8F5;
   --color-sidebar: #141A30;
 

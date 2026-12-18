@@ -106,14 +106,11 @@ export function normalizePhone(raw: string): string {
   return String(raw).trim();
 }
 
+// Company logo from its domain via Google's favicon service. (Clearbit's free
+// logo API, used before, was shut down and no longer resolves.)
 export function logoUrl(domain: string): string {
   const d = cleanDomain(domain);
-  return d ? `https://logo.clearbit.com/${d}` : '';
-}
-
-export function fallbackLogoUrl(domain: string): string {
-  const d = cleanDomain(domain);
-  return d ? `https://www.google.com/s2/favicons?domain=${d}&sz=128` : '';
+  return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128` : '';
 }
 
 export function initialsFor(company: string): string {
@@ -184,7 +181,167 @@ export function groupByCompany(sorted: VendorContact[]): CompanyGroup[] {
   return groups;
 }
 
+/* ---- Company profiles (autocomplete + auto-fill) ---- */
+
+/**
+ * What we already know about a company from its saved contacts. Used to
+ * suggest companies while typing and to pre-fill company-level fields
+ * (type, website, brands) when adding another contact for it.
+ */
+export interface CompanyProfile {
+  company: string;
+  companyType: CompanyType | null;
+  website: string;
+  repFor: string;
+  contactCount: number;
+}
+
+function mostCommon<T>(values: T[]): T | undefined {
+  const counts = new Map<T, number>();
+  let best: T | undefined;
+  let bestN = 0;
+  for (const v of values) {
+    const n = (counts.get(v) ?? 0) + 1;
+    counts.set(v, n);
+    if (n > bestN) { best = v; bestN = n; }
+  }
+  return best;
+}
+
+export function buildCompanyProfiles(contacts: VendorContact[]): CompanyProfile[] {
+  const byKey = new Map<string, VendorContact[]>();
+  for (const c of contacts) {
+    const key = c.company.trim().toLowerCase();
+    if (!key) continue;
+    const list = byKey.get(key);
+    if (list) list.push(c); else byKey.set(key, [c]);
+  }
+  const profiles: CompanyProfile[] = [];
+  for (const list of byKey.values()) {
+    // Brands: union across contacts, first spelling wins.
+    const brands = new Map<string, string>();
+    for (const c of list) {
+      for (const b of c.repFor.split(',').map((s) => s.trim()).filter(Boolean)) {
+        if (!brands.has(b.toLowerCase())) brands.set(b.toLowerCase(), b);
+      }
+    }
+    profiles.push({
+      company: mostCommon(list.map((c) => c.company.trim())) ?? list[0].company.trim(),
+      companyType: mostCommon(list.map((c) => c.companyType).filter((t): t is CompanyType => !!t)) ?? null,
+      website: mostCommon(list.map((c) => cleanDomain(c.website)).filter(Boolean)) ?? '',
+      repFor: [...brands.values()].join(', '),
+      contactCount: list.length,
+    });
+  }
+  return profiles.sort((a, b) => a.company.localeCompare(b.company));
+}
+
+/** Companies whose name (or a word in it, or its website) starts with the
+ *  query come first, then any that contain it. */
+export function matchCompanies(profiles: CompanyProfile[], query: string, limit = 8): CompanyProfile[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const ranked: { p: CompanyProfile; rank: number }[] = [];
+  for (const p of profiles) {
+    const name = p.company.toLowerCase();
+    let rank = -1;
+    if (name.startsWith(q)) rank = 0;
+    else if (name.split(/[\s\-/&]+/).some((w) => w.startsWith(q)) || p.website.startsWith(q)) rank = 1;
+    else if (name.includes(q)) rank = 2;
+    if (rank >= 0) ranked.push({ p, rank });
+  }
+  ranked.sort((a, b) => a.rank - b.rank || a.p.company.localeCompare(b.p.company));
+  return ranked.slice(0, limit).map((r) => r.p);
+}
+
+/** Finds the saved company a draft belongs to: by website/email domain
+ *  first (catches "Crestron Electronics, Inc." vs "Crestron"), then by name. */
+export function findCompanyProfile(
+  profiles: CompanyProfile[],
+  d: Pick<VendorContactDraft, 'company' | 'email' | 'website'>,
+): CompanyProfile | null {
+  const domain = cleanDomain(d.website) || domainFromEmail(d.email);
+  if (domain) {
+    const hit = profiles.find((p) => p.website && p.website === domain);
+    if (hit) return hit;
+  }
+  const name = d.company.trim().toLowerCase();
+  return (name && profiles.find((p) => p.company.toLowerCase() === name)) || null;
+}
+
+/** Fills company-level fields from a saved company. Uses the company's
+ *  canonical name and type; website and brands only fill blanks so
+ *  anything already typed or parsed is kept. Values that were filled from
+ *  `prev` (an earlier pick) count as blank, so switching companies swaps
+ *  them out. */
+export function applyCompanyProfile(
+  d: VendorContactDraft,
+  p: CompanyProfile,
+  prev?: CompanyProfile | null,
+): VendorContactDraft {
+  const replaceable = (current: string, prevValue: string | undefined, norm: (s: string) => string) =>
+    !current.trim() || (prevValue !== undefined && norm(current) === norm(prevValue));
+  const sameText = (s: string) => s.trim().toLowerCase();
+  return {
+    ...d,
+    company: p.company,
+    companyType: p.companyType ?? d.companyType,
+    website: replaceable(d.website, prev?.website, cleanDomain) ? p.website : d.website,
+    repFor: replaceable(d.repFor, prev?.repFor, sameText) ? p.repFor : d.repFor,
+  };
+}
+
+/** Clears company-level values that were filled from `prev` and are still
+ *  untouched — used when the company is changed to something else. */
+export function clearCompanyProfile(d: VendorContactDraft, prev: CompanyProfile): VendorContactDraft {
+  return {
+    ...d,
+    website: cleanDomain(d.website) === prev.website ? '' : d.website,
+    repFor: d.repFor.trim().toLowerCase() === prev.repFor.trim().toLowerCase() ? '' : d.repFor,
+  };
+}
+
 /* ---- Signature parsing ---- */
+
+// Domains that show up in signatures but are never the company's website.
+const NON_COMPANY_DOMAIN_RE =
+  /(?:^|\.)(?:linkedin|twitter|x|facebook|fb|instagram|youtube|youtu|tiktok|vimeo|calendly|bit|aka|zoom|teams)\.[a-z.]+$/i;
+// File names that look like domains ("logo.png").
+const FILE_EXT_RE = /\.(?:png|jpe?g|gif|svg|pdf|docx?|xlsx?|pptx?|zip|msg|htm|html?)$/i;
+// TLDs we'll accept for a bare domain with no www./http prefix.
+const COMMON_TLD_RE =
+  /\.(?:com|net|org|io|co|us|ca|tv|biz|info|tech|ai|eu|uk|de|au|nz|edu|gov|app|global|audio|video|systems|solutions|pro|me)$/i;
+
+/**
+ * Picks the company website out of signature text. A www./http link beats a
+ * bare domain; bare domains must have a common TLD. Social links and file
+ * names are ignored, and email addresses are removed first so their domains
+ * don't count. Returns a clean domain ("extron.com") or ''.
+ */
+export function extractWebsite(text: string, links: string[] = []): string {
+  const candidates: { domain: string; score: number; idx: number }[] = [];
+  const consider = (raw: string, hasPrefix: boolean, idx: number) => {
+    const domain = cleanDomain(raw.replace(/[.,;:)\]]+$/, ''));
+    if (!domain || NON_COMPANY_DOMAIN_RE.test(domain) || FILE_EXT_RE.test(domain)) return;
+    if (!hasPrefix && !COMMON_TLD_RE.test(domain)) return;
+    candidates.push({ domain, score: hasPrefix ? 2 : 1, idx });
+  };
+
+  // Hyperlinks from pasted HTML count as prefixed.
+  links.forEach((href, i) => {
+    if (/^https?:\/\//i.test(href)) consider(href, true, -1000 + i);
+  });
+
+  const noEmails = text.replace(/(?:mailto:)?[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi, ' ');
+  const urlRe = /(?<![\w@.-])((?:https?:\/\/)?(?:www\.)?)((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})(?:\/[^\s]*)?(?![\w@-])/gi;
+  let m: RegExpExecArray | null;
+  while ((m = urlRe.exec(noEmails)) !== null) {
+    consider(m[0], m[1].length > 0, m.index);
+  }
+
+  candidates.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return candidates[0]?.domain ?? '';
+}
 
 export interface ParsedSignature {
   name: string;
@@ -198,9 +355,13 @@ export interface ParsedSignature {
 export function parseSignature(text: string): ParsedSignature | null {
   if (!text) return null;
   let t = text;
+  const links: string[] = [];
   if (/<[a-z][\s\S]*>/i.test(t) && typeof document !== 'undefined') {
     const div = document.createElement('div');
-    div.innerHTML = t;
+    // A detached element's innerText ignores layout, so turn line breaks and
+    // block ends into newlines first or the whole signature becomes one line.
+    div.innerHTML = t.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, '$&\n');
+    div.querySelectorAll('a[href]').forEach((a) => links.push(a.getAttribute('href') ?? ''));
     t = div.innerText || div.textContent || '';
   }
   t = t.replace(/\u00a0/g, ' ').replace(/[\t\r]+/g, ' ');
@@ -255,6 +416,9 @@ export function parseSignature(text: string): ParsedSignature | null {
     phoneRe.lastIndex = 0;
     if (phoneRe.test(l) && l.replace(phoneRe, '').replace(/[\s:|.-]/g, '').length < 6) return true;
     if (/^(www\.|https?:)/i.test(l)) return true;
+    // A bare domain on its own line ("extron.com") is the website, not a
+    // title or company name.
+    if (/^[\w-]+(\.[\w-]+)+\/?\S*$/.test(l) && COMMON_TLD_RE.test(cleanDomain(l))) return true;
     if (l.length > 0 && /^[\s\-_=*•·|]+$/.test(l)) return true;
     return false;
   };
@@ -323,8 +487,12 @@ export function parseSignature(text: string): ParsedSignature | null {
     if (candidateLines[2]) company = candidateLines[2];
   }
 
-  if (!company && domain) {
-    const stem = domain.split('.')[0];
+  // A website written in the signature wins over the email's domain (they
+  // can differ, e.g. a parent-company email domain).
+  const website = extractWebsite(lines.join('\n'), links) || domain;
+
+  if (!company && website) {
+    const stem = website.split('.')[0];
     company = stem.charAt(0).toUpperCase() + stem.slice(1);
   }
 
@@ -337,6 +505,6 @@ export function parseSignature(text: string): ParsedSignature | null {
     company: clean(company),
     email: email.trim(),
     phone,
-    website: domain,
+    website,
   };
 }
