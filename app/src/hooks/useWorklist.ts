@@ -13,18 +13,18 @@ import { useAuth } from '../contexts/AuthContext';
 import { SAMPLE_BRIEFING, SAMPLE_REVIEWED } from '../components/worklist/sampleData';
 import { addDays, daysBetween, easternDate } from '../components/worklist/format';
 import type {
-  Briefing, NoteTarget, ReadMeItem, ReadMeState, ReviewedRow, WorkItem, WorkItemKind, WorkItemStatus, Urgency, WorkType, WorkTypeAccuracy,
+  Briefing, NoteTarget, ReadMeItem, ReadMeState, ReviewedRow, WorkItem, WorkItemKind, WorkItemStatus, Urgency,
 } from '../components/worklist/types';
 
 const ITEM_BASE_COLS =
   'id, source, source_key, kind, title, from_label, summary, link, due, due_basis, urgency, urgency_reason, user_urgency, ' +
   'effective_urgency, status, snoozed_until, closed_at, closed_by, first_seen, options, answer';
-// The work-type columns come with the 2.3 migration (add_worklist_work_type.sql),
-// the project columns with 2.4 (add_worklist_projects.sql). Newest first; a load
-// that hits a missing column (42703) steps down to the next set.
-const ITEM_WT_COLS = `${ITEM_BASE_COLS}, work_type, work_confidence, user_work_type, effective_work_type`;
-const ITEM_COLS = `${ITEM_WT_COLS}, project_id, suggested_project_id`;
-const ITEM_COL_SETS = [ITEM_COLS, ITEM_WT_COLS, ITEM_BASE_COLS];
+// The project columns come with 2.4 (add_worklist_projects.sql). Newest first; a
+// load that hits a missing column (42703) steps down to the next set. The 2.3
+// work-type columns are still in the table but the page no longer reads them
+// (phase 3 moved to a future release on 2026-12-17).
+const ITEM_COLS = `${ITEM_BASE_COLS}, project_id, suggested_project_id`;
+const ITEM_COL_SETS = [ITEM_COLS, ITEM_BASE_COLS];
 const BRIEFING_COLS =
   'id, briefing_date, ran_at, window_since, missing, source_counts, schedule, open_blocks, read_me, set_aside';
 const REVIEWED_BASE_COLS =
@@ -90,10 +90,6 @@ interface ItemRow {
   first_seen: string;
   options: string[] | null;
   answer: string | null;
-  work_type?: WorkType | null;
-  work_confidence?: number | null;
-  user_work_type?: WorkType | null;
-  effective_work_type?: WorkType | null;
   project_id?: string | null;
   suggested_project_id?: string | null;
 }
@@ -136,10 +132,6 @@ export interface Worklist {
   loadReviewed: () => void;
   /** "Surface this": put a reviewed conversation on the list. */
   surface: (reviewedId: string, kind: Exclude<WorkItemKind, 'question'>, urgency: Urgency) => void;
-  /** Confirm or correct a task's work type (2.3); both count toward the phase 3 gate. */
-  setWorkType: (id: string, workType: WorkType) => void;
-  /** Of the run's tags Seth checked in the last 30 days, how many he agreed with. Null until loaded. */
-  workTypeAccuracy: WorkTypeAccuracy | null;
   /** Connect a task to a project, or unlink it (null) (2.4). */
   linkProject: (id: string, projectId: string | null) => void;
   /** Yes or no to the run's suggested project. No is remembered, so it isn't suggested again. */
@@ -193,10 +185,6 @@ function toItem(r: ItemRow, today: string): WorkItem {
     summary: r.summary ?? undefined,
     snoozedUntil: r.snoozed_until ?? undefined,
     answer: r.answer ?? undefined,
-    workType: r.effective_work_type ?? undefined,
-    claudeWorkType: r.work_type ?? undefined,
-    workConfidence: r.work_confidence == null ? undefined : Number(r.work_confidence),
-    workTypeChecked: r.user_work_type != null,
     projectId: r.project_id ?? undefined,
     suggestedProjectId: r.suggested_project_id ?? undefined,
   };
@@ -462,57 +450,6 @@ export function useWorklist(): Worklist {
   );
 
   const dismissError = useCallback(() => setError(null), []);
-
-  // ── Work type (2.3) ────────────────────────────────────────────────────────
-  const [accuracy, setAccuracy] = useState<WorkTypeAccuracy | null>(null);
-
-  const loadAccuracy = useCallback(() => {
-    if (mode !== 'live' || !userId) return;
-    void supabase.rpc('work_type_accuracy', { p_days: 30 }).then(({ data, error: e }) => {
-      if (!e && data) setAccuracy(data as WorkTypeAccuracy);
-    });
-  }, [mode, userId]);
-
-  useEffect(() => { loadAccuracy(); }, [loadAccuracy]);
-
-  const sampleAccuracy = useMemo((): WorkTypeAccuracy | null => {
-    if (mode !== 'sample') return null;
-    const graded = sampleItems.filter((i) => i.workTypeChecked && i.claudeWorkType);
-    const misses = new Map<string, { tagged: WorkType; was: WorkType; n: number }>();
-    for (const i of graded) {
-      if (i.claudeWorkType === i.workType || !i.workType || !i.claudeWorkType) continue;
-      const k = `${i.claudeWorkType}>${i.workType}`;
-      const m = misses.get(k) ?? { tagged: i.claudeWorkType, was: i.workType, n: 0 };
-      misses.set(k, { ...m, n: m.n + 1 });
-    }
-    return {
-      days: 30,
-      checked: graded.length,
-      agreed: graded.filter((i) => i.claudeWorkType === i.workType).length,
-      untagged: sampleItems.filter((i) => i.workTypeChecked && !i.claudeWorkType).length,
-      misses: [...misses.values()].sort((a, b) => b.n - a.n),
-    };
-  }, [mode, sampleItems]);
-
-  const setWorkType = useCallback(
-    (id: string, workType: WorkType) => {
-      if (mode === 'sample') {
-        setSampleItems((prev) => prev.map((i) => (i.id === id ? { ...i, workType, workTypeChecked: true } : i)));
-        return;
-      }
-      patchRow(id, { user_work_type: workType, effective_work_type: workType });
-      void (async () => {
-        const { error: e } = await supabase.from('worklist_items').update({ user_work_type: workType }).eq('id', id);
-        if (e) {
-          setError(`The work type didn't save: ${e.message}`);
-          load();
-          return;
-        }
-        loadAccuracy();
-      })();
-    },
-    [mode, patchRow, load, loadAccuracy],
-  );
 
   // ── Connect project (2.4) ──────────────────────────────────────────────────
   const linkProject = useCallback(
@@ -819,8 +756,6 @@ export function useWorklist(): Worklist {
     reviewedError,
     loadReviewed,
     surface,
-    setWorkType,
-    workTypeAccuracy: mode === 'sample' ? sampleAccuracy : accuracy,
     linkProject,
     answerSuggestion,
     readMeState,
