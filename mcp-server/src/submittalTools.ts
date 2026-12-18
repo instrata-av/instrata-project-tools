@@ -309,10 +309,34 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         owner_furnished: c.owner_furnished === true,
       }));
 
+      // RFIs raised on the old lines, keyed by the old line's product, so
+      // they can follow it to the rebuilt line after the insert.
+      const rfiKeys: Array<{ rfiId: string; key: string }> = [];
+
       // Items the user removed stay removed across a repopulate: a rebuilt row
       // with the same manufacturer+model+OFE keeps its removed stamp. Twin:
       // app/src/store/index.ts populateSubmittalFromBoM.
       if (replace && (existingCount ?? 0) > 0) {
+        const { data: oldItems, error: oldErr } = await supa
+          .from('submittal_items')
+          .select('id, manufacturer, model, owner_furnished')
+          .eq('submittal_id', submittal_id);
+        if (oldErr) return fail(oldErr.message);
+        const oldKeyById = new Map(
+          (oldItems ?? []).map((o) => [o.id as string, dedupKey(o.manufacturer ?? '', o.model ?? '', o.owner_furnished)]),
+        );
+        if (oldKeyById.size > 0) {
+          const { data: linkedRfis, error: rfiErr } = await supa
+            .from('rfis')
+            .select('id, submittal_item_id')
+            .in('submittal_item_id', [...oldKeyById.keys()]);
+          if (rfiErr) return fail(rfiErr.message);
+          for (const r of linkedRfis ?? []) {
+            const key = oldKeyById.get(r.submittal_item_id as string);
+            if (key) rfiKeys.push({ rfiId: r.id as string, key });
+          }
+        }
+
         const { data: removedRows, error: remErr } = await supa
           .from('submittal_items')
           .select('manufacturer, model, owner_furnished, removed_at, removed_by_name')
@@ -341,6 +365,22 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         .select('id, manufacturer, model, description, category, qty, owner_furnished, sort_order, cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at');
       if (rlsDenied(insErr)) return fail(NOT_MEMBER_MSG);
       if (insErr) return fail(insErr.message);
+
+      // Re-point RFIs to the rebuilt line with the same product. An RFI whose
+      // product left the BoM keeps the null the old row's delete set.
+      let rfisRelinked = 0;
+      if (rfiKeys.length > 0) {
+        const newIdByKey = new Map(
+          (inserted ?? []).map((it) => [dedupKey(it.manufacturer ?? '', it.model ?? '', it.owner_furnished), it.id as string]),
+        );
+        for (const { rfiId, key } of rfiKeys) {
+          const itemId = newIdByKey.get(key);
+          if (!itemId) continue;
+          const { error: relinkErr } = await supa.from('rfis').update({ submittal_item_id: itemId }).eq('id', rfiId);
+          if (relinkErr) console.warn('[populate_submittal_from_bom] RFI relink failed:', relinkErr.message);
+          else rfisRelinked++;
+        }
+      }
 
       // Auto-attach cutsheets already in the approved repository. Non-fatal
       // (matches the app's fire-and-forget behavior) — report the failure so
@@ -388,6 +428,7 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
           excluded: bom.length - eligible.length,
           items: withStatus.length,
           kept_removed: removedCount,
+          rfis_relinked: rfisRelinked,
           repo_matched: repoMatched,
           missing_cutsheets: missing,
         },

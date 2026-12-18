@@ -243,6 +243,7 @@ function rowToRFI(r: any): RFI {
     createdAt: String(r.created_at ?? '').slice(0, 10),
     attachments: Array.isArray(r.attachments) ? r.attachments : [],
     locationRef: r.location_ref ?? undefined, productRef: r.product_ref ?? undefined,
+    productLabel: r.product_label ?? undefined, submittalItemId: r.submittal_item_id ?? undefined,
   };
 }
 function rfiToRow(r: Partial<RFI>): Record<string, any> {
@@ -263,6 +264,8 @@ function rfiToRow(r: Partial<RFI>): Record<string, any> {
   if ('responseSummary' in r) row.response_summary = r.responseSummary ?? null;
   if ('locationRef' in r) row.location_ref = r.locationRef || null;
   if ('productRef' in r) row.product_ref = r.productRef || null;
+  if ('productLabel' in r) row.product_label = r.productLabel || null;
+  if ('submittalItemId' in r) row.submittal_item_id = r.submittalItemId || null;
   if (r.attachments !== undefined) row.attachments = r.attachments;
   return row;
 }
@@ -1894,18 +1897,45 @@ export const useStore = create<AppState>((set, get) => ({
       }
     }
 
+    // RFIs raised on the old lines follow their product to the rebuilt line
+    // (same manufacturer+model+OFE). One whose product is no longer in the
+    // BoM loses its link; deleting the old row nulls it in the DB anyway.
+    // Twin: mcp-server/src/submittalTools.ts populate.
+    const oldSub = get().submittals.find((x) => x.id === submittalId);
+    const oldKeyById = new Map(
+      [...(oldSub?.items ?? []), ...(oldSub?.removedItems ?? [])]
+        .map((i) => [i.id, submittalDedupKey(i.manufacturer, i.model, i.ownerFurnished)]),
+    );
+    const newIdByKey = new Map(newItems.map((i) => [submittalDedupKey(i.manufacturer, i.model, i.ownerFurnished), i.id]));
+    const relinks = new Map<string, string | undefined>();
+    for (const r of get().rfis) {
+      const oldKey = r.submittalItemId ? oldKeyById.get(r.submittalItemId) : undefined;
+      if (oldKey) relinks.set(r.id, newIdByKey.get(oldKey));
+    }
+
     set((s) => ({
       submittals: s.submittals.map((x) => {
         if (x.id !== submittalId) return x;
         return { ...x, ...splitSubmittalItems(newItems) };
       }),
+      rfis: relinks.size === 0 ? s.rfis : s.rfis.map((r) => (
+        relinks.has(r.id) ? { ...r, submittalItemId: relinks.get(r.id) } : r
+      )),
     }));
 
-    // Sync: delete old items, insert new
+    // Sync: delete old items, insert new, then re-point the RFIs (after the
+    // insert, so the new rows exist for the FK).
     if (isSupabaseConfigured()) {
       dbExec(async () => {
         await supabase.from('submittal_items').delete().eq('submittal_id', submittalId);
-        return supabase.from('submittal_items').insert(newItems.map(submittalItemToRow));
+        const ins = await supabase.from('submittal_items').insert(newItems.map(submittalItemToRow));
+        if (ins.error) return ins;
+        for (const [rfiId, itemId] of relinks) {
+          if (!itemId) continue;
+          const upd = await supabase.from('rfis').update({ submittal_item_id: itemId }).eq('id', rfiId);
+          if (upd.error) return upd;
+        }
+        return ins;
       });
     }
 

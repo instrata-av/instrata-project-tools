@@ -113,7 +113,7 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     async ({ project_id, open_only }) => {
       let q = supa
         .from('rfis')
-        .select('id, number, subject, spec_section, description, status, response_due, answered_at, answered_by, response_summary, location_ref, product_ref, created_at')
+        .select('id, number, subject, spec_section, description, status, response_due, answered_at, answered_by, response_summary, location_ref, product_ref, product_label, submittal_item_id, created_at')
         .eq('project_id', project_id)
         .order('created_at', { ascending: false });
       if (open_only) q = q.eq('status', 'Open');

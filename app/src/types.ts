@@ -522,7 +522,14 @@ export interface RFI {
   createdAt: string;
   attachments: RFIAttachment[];
   locationRef?: string;
+  /** project_bom_items.id of the product in question. */
   productRef?: string;
+  /** The product as display text. Set alone for a custom product (not in the
+   *  BoM); also snapshotted beside productRef so the name survives a BoM
+   *  re-sync replacing that row. */
+  productLabel?: string;
+  /** submittal_items.id of the submittal line this RFI was raised on. */
+  submittalItemId?: string;
 }
 
 /** An image attached to an RFI (rfi-attachments bucket; rfis.attachments jsonb). */

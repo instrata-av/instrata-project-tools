@@ -1,5 +1,6 @@
 import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes } from 'pdf-lib';
-import type { Submittal, SubmittalItem, Project } from '../types';
+import type { Submittal, SubmittalItem, Project, RFI } from '../types';
+import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
 import { fetchCutsheetBytes, hasCutsheet } from './cutsheetSource';
 import { sanitizePdfText as sanitize } from './pdfText';
@@ -104,6 +105,9 @@ function wrapText(text: string, font: PDFFont, size: number, maxW: number): stri
 export async function exportSubmittalPDF(
   submittal: Submittal,
   project: Project,
+  /** Project RFIs. Those raised on a line item (submittalItemId) print under
+   *  the item, after its note. */
+  rfis: RFI[] = [],
 ): Promise<void> {
   console.log('[PDF Export] Starting export for:', submittal.title);
   const pdfDoc = await PDFDocument.create();
@@ -321,7 +325,8 @@ export async function exportSubmittalPDF(
   const bomStartPage = currentPageNum + 1;
 
   // Gather all rooms from items
-  type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; ownerFurnished: boolean };
+  type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[]; ownerFurnished: boolean };
+  const rfiLinesFor = (itemId: string) => rfiExportLines(rfisForItem(rfis, itemId));
   const roomMap = new Map<string, BomLine[]>();
   for (const item of sortedItems) {
     if (item.locations && item.locations.length > 0) {
@@ -333,6 +338,7 @@ export async function exportSubmittalPDF(
           description: item.description,
           qty: loc.qty,
           notes: item.notes,
+          rfiLines: rfiLinesFor(item.id),
           ownerFurnished: item.ownerFurnished === true,
         });
       }
@@ -348,6 +354,7 @@ export async function exportSubmittalPDF(
       description: i.description,
       qty: i.qty,
       notes: i.notes,
+      rfiLines: rfiLinesFor(i.id),
       ownerFurnished: i.ownerFurnished === true,
     })));
   }
@@ -434,11 +441,16 @@ export async function exportSubmittalPDF(
       ], fontRegular, 9, BLACK, bg);
       bomY -= 18;
 
-      // Item notes, wrapped, indented beneath the row. Each wrapped line gets
-      // its own page-break check so long notes can spill to the next page.
+      // Item note, then any RFIs raised on the line, wrapped and indented
+      // beneath the row. Each wrapped line gets its own page-break check so
+      // long notes can spill to the next page.
       const noteText = sanitize(item.notes);
-      if (noteText) {
-        const noteLines = wrapText(`Note: ${noteText}`, fontItalic, 8, CONTENT_W - 24);
+      const paragraphs = [
+        ...(noteText ? [`Note: ${noteText}`] : []),
+        ...item.rfiLines.map((l) => sanitize(l)).filter(Boolean),
+      ];
+      if (paragraphs.length > 0) {
+        const noteLines = paragraphs.flatMap((para) => wrapText(para, fontItalic, 8, CONTENT_W - 24));
         for (const nl of noteLines) {
           if (bomY < MARGIN + 40) {
             addFooter(bomPage, fontRegular, currentPageNum, 'Bill of Materials by Room');

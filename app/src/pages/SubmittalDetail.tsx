@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2 } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -11,6 +11,7 @@ import { exportSubmittalPDF } from '../utils/exportSubmittalPDF';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { uploadFile } from '../lib/storage';
 import { listExcludedForSubmittal } from '../utils/submittalExclusions';
+import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
 import type { ItemCategory, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
@@ -54,6 +55,9 @@ export function SubmittalDetail() {
     return () => clearTimeout(t);
   }, [removedToast]);
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  // Line item whose Notes | RFI modal is open.
+  const [notesItemId, setNotesItemId] = useState<string | null>(null);
+  const allRfis = useStore((s) => s.rfis);
 
   // Writes to submittal_items are RLS-gated to project-team members (admins
   // bypass). Cutsheet auto-attach writes back to those rows, so a non-member's
@@ -315,7 +319,7 @@ export function SubmittalDetail() {
               if (!project) return;
               setExporting(true);
               try {
-                await exportSubmittalPDF(submittal, project);
+                await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId));
               } catch (err) {
                 console.error('PDF export failed:', err);
                 alert(`PDF export failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -458,6 +462,19 @@ export function SubmittalDetail() {
           )}
         </div>
       )}
+
+      {notesItemId && (() => {
+        const notesItem = submittal.items.find((i) => i.id === notesItemId);
+        return notesItem ? (
+          <SubmittalItemNotesModal
+            item={notesItem}
+            projectId={projectId!}
+            canEdit={canEdit}
+            onSaveNote={(next) => updateItem(submittalId!, notesItem.id, { notes: next })}
+            onClose={() => setNotesItemId(null)}
+          />
+        ) : null;
+      })()}
 
       {removedToast && (
         <div
@@ -602,11 +619,35 @@ export function SubmittalDetail() {
                       </label>
                     )}
                   </td>
-                  <td className="px-4 py-3 max-w-[200px]">
-                    <InlineNotesField
-                      value={item.notes}
-                      onSave={(next) => updateItem(submittalId!, item.id, { notes: next })}
-                    />
+                  <td className="px-4 py-3">
+                    {(() => {
+                      const itemRfis = allRfis.filter((r) => r.submittalItemId === item.id && r.status !== 'Void');
+                      const openCount = itemRfis.filter((r) => r.status === 'Open').length;
+                      const hasNote = item.notes.trim().length > 0;
+                      return (
+                        <button
+                          onClick={() => setNotesItemId(item.id)}
+                          title={hasNote ? item.notes : 'Add a note or log an RFI'}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                            hasNote || itemRfis.length > 0
+                              ? 'border-border text-accent hover:bg-surface'
+                              : 'border-dashed border-border text-text-secondary hover:text-accent hover:bg-surface'
+                          }`}
+                        >
+                          <StickyNote size={12} />
+                          {hasNote ? 'Note' : 'Notes'}
+                          {openCount > 0 ? (
+                            <span className="ml-0.5 px-1.5 py-px rounded-full bg-orange text-white text-[10px] font-semibold">
+                              {openCount} open RFI{openCount === 1 ? '' : 's'}
+                            </span>
+                          ) : itemRfis.length > 0 ? (
+                            <span className="ml-0.5 text-[10px] text-text-secondary">
+                              {itemRfis.length} RFI{itemRfis.length === 1 ? '' : 's'}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 py-3">
                     <button onClick={() => handleRemoveItem(item.id)} title="Remove from submittal (you can restore it from Excluded items)" className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
@@ -673,10 +714,6 @@ export function SubmittalDetail() {
   );
 }
 
-// Notes are edited in place inside the line items table. The field looks
-// like static text until you click into it; saves on blur or Enter, reverts
-// on Escape. Updating the persisted value from props (e.g. someone else
-// edits the same row) keeps the local draft in sync when not focused.
 /**
  * One-line text that truncates with an ellipsis and, when it is actually cut
  * off, shows the full text in a popover on hover. The popover is portaled to
@@ -716,38 +753,6 @@ function TruncatedText({ text }: { text: string }) {
         document.body,
       )}
     </>
-  );
-}
-
-function InlineNotesField({ value, onSave }: { value: string; onSave: (next: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  const [editing, setEditing] = useState(false);
-
-  // Re-sync when the canonical value changes and we're not actively editing.
-  useEffect(() => {
-    if (!editing) setDraft(value);
-  }, [value, editing]);
-
-  const commit = () => {
-    setEditing(false);
-    const trimmed = draft.trim();
-    if (trimmed !== value.trim()) onSave(trimmed);
-  };
-
-  return (
-    <input
-      type="text"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onFocus={() => setEditing(true)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur(); }
-        else if (e.key === 'Escape') { setDraft(value); setEditing(false); (e.currentTarget as HTMLInputElement).blur(); }
-      }}
-      placeholder="—"
-      className="w-full bg-transparent text-sm text-text-secondary placeholder:text-text-secondary/50 px-2 py-1 -mx-2 -my-1 rounded border border-transparent hover:border-border focus:border-accent focus:bg-surface-2 focus:text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/20 transition-colors"
-    />
   );
 }
 
