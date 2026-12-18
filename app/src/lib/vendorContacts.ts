@@ -106,14 +106,11 @@ export function normalizePhone(raw: string): string {
   return String(raw).trim();
 }
 
+// Company logo from its domain via Google's favicon service. (Clearbit's free
+// logo API, used before, was shut down and no longer resolves.)
 export function logoUrl(domain: string): string {
   const d = cleanDomain(domain);
-  return d ? `https://logo.clearbit.com/${d}` : '';
-}
-
-export function fallbackLogoUrl(domain: string): string {
-  const d = cleanDomain(domain);
-  return d ? `https://www.google.com/s2/favicons?domain=${d}&sz=128` : '';
+  return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128` : '';
 }
 
 export function initialsFor(company: string): string {
