@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2 } from 'lucide-react';
 import { useStore } from '../store';
@@ -499,7 +500,6 @@ export function SubmittalDetail() {
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Manufacturer</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Model</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Description</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Category</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-center">Qty</th>
                 {showApprovalColumn && (
                   <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Approval</th>
@@ -520,8 +520,9 @@ export function SubmittalDetail() {
                       <span className="ml-2 align-middle text-[9px] font-sans font-semibold bg-purple-100 text-purple-700 px-1 rounded" title="Owner Furnished Equipment">OFE</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[200px] truncate">{item.description}</td>
-                  <td className="px-4 py-3"><span className="text-xs font-medium px-2 py-0.5 rounded bg-surface text-text-secondary">{item.category}</span></td>
+                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[320px]">
+                    <TruncatedText text={item.description} />
+                  </td>
                   <td className="px-4 py-3 text-sm text-text-primary text-center font-medium">{item.qty}</td>
                   {showApprovalColumn && (
                     <td className="px-4 py-3">
@@ -676,6 +677,48 @@ export function SubmittalDetail() {
 // like static text until you click into it; saves on blur or Enter, reverts
 // on Escape. Updating the persisted value from props (e.g. someone else
 // edits the same row) keeps the local draft in sync when not focused.
+/**
+ * One-line text that truncates with an ellipsis and, when it is actually cut
+ * off, shows the full text in a popover on hover. The popover is portaled to
+ * <body> with fixed positioning so the table card's overflow-hidden can't
+ * clip it on the bottom rows.
+ */
+function TruncatedText({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+
+  const show = () => {
+    const el = ref.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return; // fits, nothing hidden
+    const r = el.getBoundingClientRect();
+    // Open below the cell; flip above when too close to the bottom edge.
+    const above = r.bottom + 160 > window.innerHeight;
+    setPos({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 408)),
+      top: above ? r.top - 6 : r.bottom + 6,
+      above,
+    });
+  };
+
+  return (
+    <>
+      <div ref={ref} className="truncate" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
+        {text}
+      </div>
+      {pos && createPortal(
+        <div
+          role="tooltip"
+          className="fixed z-50 max-w-[400px] rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text-primary shadow-lg pointer-events-none whitespace-normal break-words"
+          style={{ left: pos.left, top: pos.top, transform: pos.above ? 'translateY(-100%)' : undefined }}
+        >
+          {text}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 function InlineNotesField({ value, onSave }: { value: string; onSave: (next: string) => void }) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
