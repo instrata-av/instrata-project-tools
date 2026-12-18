@@ -16,7 +16,7 @@ export function hasCutsheet(item: Pick<SubmittalItem, 'cutSheetData' | 'cutsheet
   return !!(item.cutSheetData || item.cutsheetRepositoryId || item.cutsheetStagingId);
 }
 
-async function getSharepointDownloadUrl(sharepointItemId: string): Promise<string> {
+export async function getSharepointDownloadUrl(sharepointItemId: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke<{ downloadUrl: string }>(
     'sharepoint-cutsheet',
     { body: { op: 'getDownloadUrl', sharepointItemId } },
