@@ -48,6 +48,7 @@
 | 2.9 | Scheduled run: desktop schedule now, cloud routine + regression replay later | S, then M | 2.1–2.2; the cloud step needs IT/Lee sign-off |
 | 2.10 | Optional: in-app Claude API (Ask box, Claude-proposed rules) | M | 2.8, API key decision |
 | 2.11 | Team rollout: per-person settings, opt-in, each person's own connectors | M–L | 2.6, 2.7, 2.9, IT/Lee sign-off |
+| 2.12 | My projects: your own initiatives with tasks and a progress bar (added 2026-12-18) | M | 2.4 |
 
 **Renumbered 2026-11-19:** 2.7 (project open items) and 2.11 (team rollout) are new. Old 2.7 search → 2.8, old 2.8 cloud schedule → 2.9, old 2.9 API → 2.10. 2.6 kept its number because migrations and code comments cite it.
 
@@ -531,6 +532,30 @@ Every teammate gets their own My Day page, their own brain and their own morning
 - A second person (pilot) runs their own morning briefing against their own mail and monday, and sees only their own My Day.
 - Their project-linked items and notes show on the shared project pages, and their personal notes don't show anywhere else.
 - Turning `enabled` off removes their tool access on the next call.
+
+## 2.12 My projects (added 2026-12-18)
+
+Seth wanted a way to group his work into his own initiatives, apart from jobs: "Project Tools rollout", "2027 AVSS kickoff". A job (`projects`) is a customer project with a code, a team and a wiki; a **my project** is personal and private.
+
+**Built 2026-12-18** (`add_my_projects.sql` + `supabase/tests/my_projects_smoke.sql`):
+- **Data:**
+  - `my_projects`: name (required), optional `start_date` / `end_date` (end can't be before start), `archived_at`.
+  - `my_project_tasks`: tasks typed in on the project (title, optional due, `done_at`). They stay on the project and don't go onto the daily worklist.
+  - `worklist_items.my_project_id`: a My Day item added to a project. It's separate from `project_id`, so an item can be on a job and in one of your projects at once.
+  - Owner-only RLS on both tables. A task must belong to one of your own projects.
+- **The run can't add items to projects.** `worklist_guard_my_project()` keeps `my_project_id` as it was while the briefing writer flag is set, and refuses a link to someone else's project.
+- **Progress** = done ÷ (project tasks + linked My Day items, not counting dismissed ones). A linked item the morning run closes as resolved counts as done.
+- **Delete** removes the project's tasks; its My Day items stay on the list, unlinked. **Archive** hides a finished project under "N archived" with Restore.
+- **Page:**
+  - A **My projects** card at the top of My Day's side column. Collapsed, each project is its name and a progress bar (counts on hover).
+  - Expanded, it shows the dates, open lines first (project tasks, then My Day items tagged "My Day · Respond/Do/Decide"), then done ones, and an "Add a task" line. The pencil opens edit, archive and delete.
+  - The task row's project button (now "Add to a project") lists your projects first, then jobs. Typing a new name offers **Create project "…"**, which creates it and adds the task in one step.
+  - A linked task shows an orange project chip with an unlink ×, next to the job chip.
+- **Not yet:**
+  - The morning run doesn't see or suggest your projects (no MCP change).
+  - Quick notes and read-me lines can't be filed to a my project.
+  - The phone launcher's My Day doesn't show them.
+  - Add any of these if the card earns its keep.
 
 ---
 

@@ -1,12 +1,39 @@
 // Connect a task to a project (My Day 2.4). Linking is always Seth's call: the
 // morning run can only suggest (suggested_project_id), and the database puts
 // back any link the run tries to make. A link writes the project's activity log.
+// Tasks can also go into one of your own projects (My projects), listed first.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { FolderOpen, X, Check, Search } from 'lucide-react';
+import { FolderOpen, FolderKanban, X, Check, Search, Plus } from 'lucide-react';
 import type { Project } from '../../types';
+import type { MyProject } from './types';
 import { projectCode, searchProjects, shortName } from './projects';
+
+// ── The chip for one of your own projects ─────────────────────────────────────
+export function MyProjectChip({ project, onUnlink }: { project: MyProject | undefined; onUnlink?: () => void }) {
+  const label = project ? shortName(project.name, 36) : 'My project';
+  return (
+    <span className="inline-flex items-center rounded border border-orange/40 bg-orange/[0.06] text-[10px] font-semibold text-fg max-w-[300px]">
+      <span className="flex items-center gap-1 pl-1.5 pr-1 py-px truncate" title={project ? `In your project: ${project.name}` : undefined}>
+        <FolderKanban size={11} className="flex-shrink-0 text-orange" />
+        <span className="truncate">{label}</span>
+      </span>
+      {onUnlink && (
+        <button
+          type="button"
+          onClick={onUnlink}
+          className="px-1 py-px border-l border-orange/25 text-fg-3 hover:text-status-danger-fg"
+          title="Take off this project"
+          aria-label="Take off this project"
+        >
+          <X size={10} />
+        </button>
+      )}
+    </span>
+  );
+}
 
 // ── The chip on a linked task ─────────────────────────────────────────────────
 export function ProjectChip({ project, onUnlink }: { project: Project | undefined; onUnlink?: () => void }) {
@@ -84,9 +111,22 @@ interface ModalProps {
   recent: Project[];
   onPick: (projectId: string) => void;
   onClose: () => void;
+  /** Your own active projects (tasks only). Shown first; a name with no match can be created. */
+  mine?: MyProject[];
+  onPickMine?: (myProjectId: string) => void;
+  onCreateMine?: (name: string) => void;
 }
 
-export function ConnectProjectModal({ title, heading = 'Connect project', hint, projects, recent, onPick, onClose }: ModalProps) {
+type Entry =
+  | { type: 'mine'; project: MyProject }
+  | { type: 'create'; name: string }
+  | { type: 'job'; project: Project };
+
+const entryKey = (e: Entry) => (e.type === 'create' ? 'create' : `${e.type}:${e.project.id}`);
+
+export function ConnectProjectModal({
+  title, heading = 'Connect project', hint, projects, recent, onPick, onClose, mine, onPickMine, onCreateMine,
+}: ModalProps) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -100,8 +140,29 @@ export function ConnectProjectModal({ title, heading = 'Connect project', hint, 
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  const results = useMemo(() => (query.trim() ? searchProjects(projects, query) : recent.slice(0, 6)), [projects, recent, query]);
-  const pick = (p: Project | undefined) => { if (p) onPick(p.id); };
+  const q = query.trim();
+  const jobs = useMemo(() => (q ? searchProjects(projects, q) : recent.slice(0, 6)), [projects, recent, q]);
+  const mineHits = useMemo(() => {
+    if (!mine || !onPickMine) return [];
+    if (!q) return mine.slice(0, 6);
+    const words = q.toLowerCase().split(/\s+/);
+    return mine.filter((p) => words.every((w) => p.name.toLowerCase().includes(w))).slice(0, 6);
+  }, [mine, onPickMine, q]);
+  const canCreate = !!onCreateMine && q.length > 0 && !mine?.some((p) => p.name.trim().toLowerCase() === q.toLowerCase());
+  const entries: Entry[] = [
+    ...mineHits.map((p): Entry => ({ type: 'mine', project: p })),
+    ...(canCreate ? [{ type: 'create', name: q } as Entry] : []),
+    ...jobs.map((p): Entry => ({ type: 'job', project: p })),
+  ];
+  const pick = (e: Entry | undefined) => {
+    if (!e) return;
+    if (e.type === 'mine') onPickMine?.(e.project.id);
+    else if (e.type === 'create') onCreateMine?.(e.name.slice(0, 120));
+    else onPick(e.project.id);
+  };
+  const firstJob = entries.findIndex((e) => e.type === 'job');
+  // Jobs get a heading when they follow your projects, or when they're the recent list.
+  const jobsLabel = onPickMine ? (q ? 'Jobs' : 'Jobs linked recently') : (q ? null : 'Linked recently');
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4">
@@ -124,47 +185,64 @@ export function ConnectProjectModal({ title, heading = 'Connect project', hint, 
               value={query}
               onChange={(e) => { setQuery(e.target.value); setActive(0); }}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+                if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, entries.length - 1)); }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-                if (e.key === 'Enter') { e.preventDefault(); pick(results[active]); }
+                if (e.key === 'Enter') { e.preventDefault(); pick(entries[active]); }
               }}
-              placeholder="Name, number, client or code"
+              placeholder={onPickMine ? 'Your project, or a job name, number or code' : 'Name, number, client or code'}
               aria-label="Search projects"
               className="flex-1 text-sm outline-none bg-transparent"
             />
           </label>
         </div>
 
-        <div className="px-2 py-2 min-h-[120px]">
-          {!query.trim() && results.length > 0 && (
-            <div className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-fg-3">Linked recently</div>
-          )}
-          {results.map((p, idx) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => pick(p)}
-              onMouseEnter={() => setActive(idx)}
-              className={[
-                'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left',
-                idx === active ? 'bg-surface' : '',
-              ].join(' ')}
-            >
-              <span className="text-[11px] font-semibold text-accent tabular-nums w-[104px] flex-shrink-0 truncate">{projectCode(p)}</span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm text-fg truncate">{p.name}</span>
-                <span className="block text-xs text-fg-3 truncate">{[p.client, p.status].filter(Boolean).join(' · ')}</span>
-              </span>
-            </button>
+        <div className="px-2 py-2 min-h-[120px] max-h-[60vh] overflow-y-auto">
+          {entries.map((e, idx) => (
+            <div key={entryKey(e)}>
+              {idx === 0 && e.type !== 'job' && <SectionLabel>My projects</SectionLabel>}
+              {idx === firstJob && jobsLabel && <SectionLabel>{jobsLabel}</SectionLabel>}
+              <button
+                type="button"
+                onClick={() => pick(e)}
+                onMouseEnter={() => setActive(idx)}
+                className={['w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left', idx === active ? 'bg-surface' : ''].join(' ')}
+              >
+                {e.type === 'job' ? (
+                  <>
+                    <span className="text-[11px] font-semibold text-accent tabular-nums w-[104px] flex-shrink-0 truncate">{projectCode(e.project)}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm text-fg truncate">{e.project.name}</span>
+                      <span className="block text-xs text-fg-3 truncate">{[e.project.client, e.project.status].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  </>
+                ) : e.type === 'mine' ? (
+                  <>
+                    <FolderKanban size={15} className="text-orange flex-shrink-0" />
+                    <span className="flex-1 min-w-0 text-sm text-fg truncate">{e.project.name}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus size={15} className="text-accent flex-shrink-0" />
+                    <span className="flex-1 min-w-0 text-sm text-fg truncate">
+                      Create project <span className="font-semibold">"{e.name}"</span>
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
           ))}
-          {query.trim() && results.length === 0 && (
-            <p className="px-3 py-6 text-center text-sm text-fg-2">No project matches "{query.trim()}".</p>
+          {q && entries.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-fg-2">No project matches "{q}".</p>
           )}
-          {!query.trim() && results.length === 0 && (
+          {!q && entries.length === 0 && (
             <p className="px-3 py-6 text-center text-sm text-fg-3">Type to search {projects.length.toLocaleString()} projects.</p>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-fg-3">{children}</div>;
 }

@@ -1,7 +1,7 @@
 // Fictional sample briefing used until the worklist tables exist. Names,
 // projects and links are made up; nothing here comes from real mail or chat.
 
-import type { Briefing, ProjectActivity, ReviewedRow, TriageRule } from './types';
+import type { Briefing, MyProject, MyProjectTask, ProjectActivity, ReviewedRow, TriageRule } from './types';
 
 export const SAMPLE_BRIEFING: Briefing = {
   date: '2026-11-05',
@@ -47,14 +47,14 @@ export const SAMPLE_BRIEFING: Briefing = {
       link: '#', carriedDays: 2, status: 'open',
     },
     {
-      id: 'w5', kind: 'do', source: 'email',
+      id: 'w5', kind: 'do', source: 'email', myProjectId: 'mp1',
       title: 'You promised Casey the updated sync-engine mapping',
       from: 'you promised Casey', due: '2026-11-06', dueBasis: 'inferred', urgency: 2,
       urgencyReason: 'Said "by end of week" in chat',
       link: '#', carriedDays: 0, status: 'open',
     },
     {
-      id: 'w6', kind: 'respond', source: 'email',
+      id: 'w6', kind: 'respond', source: 'email', myProjectId: 'mp2',
       title: 'Pick dates for the manufacturer visit (Nov 17–19?)',
       from: 'Riley Chen', due: '2026-11-10', dueBasis: 'inferred', urgency: 3,
       urgencyReason: 'Needs an answer this week to book travel',
@@ -75,7 +75,7 @@ export const SAMPLE_BRIEFING: Briefing = {
       carriedDays: 4, status: 'open',
     },
     {
-      id: 'w9', kind: 'do', source: 'manual',
+      id: 'w9', kind: 'do', source: 'manual', myProjectId: 'mp1',
       title: 'Clean up stale Post-Sales items',
       from: 'manual', due: null, dueBasis: 'none', urgency: 4,
       urgencyReason: 'No date, nobody blocked',
@@ -159,3 +159,18 @@ export const SAMPLE_PROJECT_ACTIVITY: Record<string, ProjectActivity[]> = {
     { id: 'pa1', kind: 'linked', title: 'Send the revised rack elevation to the GC', occurredAt: '2026-11-02T08:05:00-05:00' },
   ],
 };
+
+// ── My projects ───────────────────────────────────────────────────────────────
+export const SAMPLE_MY_PROJECTS: MyProject[] = [
+  { id: 'mp1', name: 'Project Tools rollout', startDate: '2026-11-02', endDate: '2027-01-29', createdAt: '2026-11-02T09:00:00-05:00' },
+  { id: 'mp2', name: '2027 AVSS kickoff', startDate: '2027-01-05', createdAt: '2026-11-03T09:00:00-05:00' },
+  { id: 'mp3', name: 'Vendor scorecards', createdAt: '2026-11-04T09:00:00-05:00' },
+];
+
+export const SAMPLE_MY_PROJECT_TASKS: MyProjectTask[] = [
+  { id: 'mpt1', projectId: 'mp1', title: 'Pick three pilot users', done: true, createdAt: '2026-11-02T09:05:00-05:00' },
+  { id: 'mpt2', projectId: 'mp1', title: 'Record the My Day walkthrough', due: '2026-11-12', done: false, createdAt: '2026-11-02T09:06:00-05:00' },
+  { id: 'mpt3', projectId: 'mp1', title: 'Training session for post-sales', due: '2026-12-03', done: false, createdAt: '2026-11-02T09:07:00-05:00' },
+  { id: 'mpt4', projectId: 'mp2', title: 'Draft the kickoff agenda', done: false, createdAt: '2026-11-03T09:05:00-05:00' },
+  { id: 'mpt5', projectId: 'mp2', title: 'Book the room', done: true, createdAt: '2026-11-03T09:06:00-05:00' },
+];

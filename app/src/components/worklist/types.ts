@@ -48,6 +48,8 @@ export interface WorkItem {
   projectId?: string;
   /** The morning run's suggested project, shown as "Link to ...?" until confirmed or dismissed. */
   suggestedProjectId?: string;
+  /** One of Seth's own projects (My projects) this item was added to. Only Seth adds; the run can't. */
+  myProjectId?: string;
 }
 
 /** One row of a project's activity log (2.4), written by the database when a linked task changes. */
@@ -218,4 +220,43 @@ export interface RulePreview {
   wouldChange: number;
   matched30d: number;
   rows: { id: string; source: ReviewedRow['source']; title: string; from: string; outcome: ReviewedOutcome; reasonGroup: string; changes: boolean }[];
+}
+
+// ── My projects (supabase/migrations/add_my_projects.sql) ────────────────────
+
+/** One of your own initiatives, separate from jobs: "Project Tools rollout". */
+export interface MyProject {
+  id: string;
+  name: string;
+  /** YYYY-MM-DD, optional. */
+  startDate?: string;
+  endDate?: string;
+  archivedAt?: string;
+  createdAt: string;
+}
+
+/** A task typed in on the project. It stays on the project, not the daily list. */
+export interface MyProjectTask {
+  id: string;
+  projectId: string;
+  title: string;
+  due?: string;
+  done: boolean;
+  createdAt: string;
+}
+
+/** A My Day item added to a project. */
+export interface MyProjectItem {
+  id: string;
+  projectId: string;
+  title: string;
+  kind: WorkItemKind;
+  status: WorkItemStatus;
+  due?: string;
+  link?: string;
+}
+
+export interface MyProjectProgress {
+  done: number;
+  total: number;
 }
