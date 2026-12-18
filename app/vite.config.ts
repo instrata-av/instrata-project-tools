@@ -7,9 +7,10 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // Field Notes PWA (Product Spec/wiki-notes-spec.md §9.6). The service worker is
-    // registered from the /field page only (src/pages/FieldPage.tsx), so desktop users
-    // who never open /field don't get one. It precaches the built app so /field opens
+    // The Instrata phone app (Product Spec/wiki-notes-spec.md §9.6): /field, a launcher
+    // for Field Notes, Directory and My Day. The service worker is registered from the
+    // /field screens only (src/components/field/FieldShell.tsx), so desktop users who
+    // never open /field don't get one. It precaches the built app so /field opens
     // with no signal; Supabase calls are never cached. nginx.conf serves sw.js and the
     // manifest no-cache so installed apps pick up new deploys.
     VitePWA({
@@ -17,9 +18,9 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
-        name: 'Instrata Field Notes',
-        short_name: 'Field Notes',
-        description: 'Log project notes and photos from the field; Claude files them into the project wiki.',
+        name: 'Instrata Field',
+        short_name: 'Instrata',
+        description: 'Field Notes, the vendor Directory and My Day, on your phone.',
         start_url: '/field',
         scope: '/',
         display: 'standalone',

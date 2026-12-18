@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 import { ChangePassword } from './pages/ChangePassword';
 import { FEATURES } from './config/featureFlags';
 import { Layout } from './components/Layout';
@@ -37,6 +37,11 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { isSupabaseConfigured } from './lib/supabase';
 import { useSupabaseSync } from './hooks/useSupabaseSync';
 import { FieldPage } from './pages/FieldPage';
+import { FieldHome } from './pages/field/FieldHome';
+import { FieldDirectory } from './pages/field/FieldDirectory';
+import { FieldMyDay } from './pages/field/FieldMyDay';
+import { FieldLayout } from './components/field/FieldShell';
+import { storedUserId } from './lib/fieldUser';
 
 function ProtectedRoute() {
   const { session, loading } = useAuth();
@@ -69,28 +74,17 @@ function ProtectedRoute() {
   return <DataLoader />;
 }
 
-/** The signed-in user id saved by Supabase on this device, if any (Field Notes offline use). */
-function storedUserId(): string | null {
-  try {
-    const key = Object.keys(localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
-    if (!key) return null;
-    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as { user?: { id?: string } } | null;
-    return parsed?.user?.id ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Gate for the Field Notes app (/field): signed in, but none of the main app's
- * full data load. With no signal and a sign-in saved on the phone it still opens,
- * so notes can be written offline and sent later.
+ * Gate for the Instrata phone app (/field and its apps): signed in, but none of the
+ * main app's full data load. With no signal and a sign-in saved on the phone it
+ * still opens, so notes and My Day changes can be made offline and sent later.
  */
 function FieldGate() {
   const { session, loading } = useAuth();
+  const { pathname } = useLocation();
   const [passwordChanged, setPasswordChanged] = useState(false);
   const offlineUser = typeof navigator !== 'undefined' && navigator.onLine === false ? storedUserId() : null;
-  if (offlineUser && !session) return <FieldPage />;
+  if (offlineUser && !session) return <FieldLayout />;
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-navy">
@@ -98,12 +92,12 @@ function FieldGate() {
       </div>
     );
   }
-  if (!isSupabaseConfigured()) return <FieldPage />;
-  if (!session) return <Navigate to="/login?next=/field" replace />;
+  if (!isSupabaseConfigured()) return <FieldLayout />;
+  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
   if (session.user.user_metadata?.must_change_password && !passwordChanged) {
     return <ChangePassword onDone={() => setPasswordChanged(true)} />;
   }
-  return <FieldPage />;
+  return <FieldLayout />;
 }
 
 /**
@@ -151,8 +145,14 @@ export default function App() {
           {/* Accounts are made by admins (Settings → Team Members); no self sign-up. */}
           <Route path="/register" element={<Navigate to="/login" replace />} />
 
-          {/* Field Notes phone app: its own gate, no main layout or full data load. */}
-          <Route path="/field" element={<FieldGate />} />
+          {/* Instrata phone app: its own gate, no main layout or full data load. */}
+          <Route path="/field" element={<FieldGate />}>
+            <Route index element={<FieldHome />} />
+            <Route path="notes" element={<FieldPage />} />
+            <Route path="directory" element={<FieldDirectory />} />
+            <Route path="my-day" element={<FieldMyDay />} />
+            <Route path="*" element={<Navigate to="/field" replace />} />
+          </Route>
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>
