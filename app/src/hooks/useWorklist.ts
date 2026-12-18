@@ -23,8 +23,10 @@ export const ITEM_BASE_COLS =
 // load that hits a missing column (42703) steps down to the next set. The 2.3
 // work-type columns are still in the table but the page no longer reads them
 // (phase 3 moved to a future release on 2026-12-17).
-const ITEM_COLS = `${ITEM_BASE_COLS}, project_id, suggested_project_id`;
-const ITEM_COL_SETS = [ITEM_COLS, ITEM_BASE_COLS];
+// my_project_id comes with add_my_projects.sql.
+const ITEM_PROJECT_COLS = `${ITEM_BASE_COLS}, project_id, suggested_project_id`;
+const ITEM_COLS = `${ITEM_PROJECT_COLS}, my_project_id`;
+const ITEM_COL_SETS = [ITEM_COLS, ITEM_PROJECT_COLS, ITEM_BASE_COLS];
 const BRIEFING_COLS =
   'id, briefing_date, ran_at, window_since, missing, source_counts, schedule, open_blocks, read_me, set_aside';
 const REVIEWED_BASE_COLS =
@@ -92,6 +94,7 @@ export interface ItemRow {
   answer: string | null;
   project_id?: string | null;
   suggested_project_id?: string | null;
+  my_project_id?: string | null;
 }
 
 export interface BriefingRow {
@@ -136,6 +139,8 @@ export interface Worklist {
   linkProject: (id: string, projectId: string | null) => void;
   /** Yes or no to the run's suggested project. No is remembered, so it isn't suggested again. */
   answerSuggestion: (id: string, accept: boolean) => void;
+  /** Add a task to one of your own projects, or take it off (null). */
+  linkMyProject: (id: string, myProjectId: string | null) => void;
   /** Log / Hide state of a line in the shown briefing's Read me (2.5). */
   readMeState: (line: ReadMeItem) => ReadMeState | undefined;
   /** Log or hide a read-me line; null undoes. Logging puts it in the second brain's inbox. */
@@ -187,6 +192,7 @@ export function toItem(r: ItemRow, today: string): WorkItem {
     answer: r.answer ?? undefined,
     projectId: r.project_id ?? undefined,
     suggestedProjectId: r.suggested_project_id ?? undefined,
+    myProjectId: r.my_project_id ?? undefined,
   };
 }
 
@@ -491,6 +497,21 @@ export function useWorklist(): Worklist {
     [mode, rows, linkProject, patchRow, write],
   );
 
+  // ── My projects ────────────────────────────────────────────────────────────
+  const linkMyProject = useCallback(
+    (id: string, myProjectId: string | null) => {
+      if (mode === 'sample') {
+        setSampleItems((prev) => prev.map((i) => (i.id === id ? { ...i, myProjectId: myProjectId ?? undefined } : i)));
+        return;
+      }
+      patchRow(id, { my_project_id: myProjectId });
+      void write(myProjectId ? 'Adding it to your project' : 'Taking it off your project', () =>
+        supabase.from('worklist_items').update({ my_project_id: myProjectId }).eq('id', id),
+      );
+    },
+    [mode, patchRow, write],
+  );
+
   // ── Read me Log / Hide + quick notes (2.5) ─────────────────────────────────
   // States are keyed by read-me id, but a same-day re-run reuses ids for other
   // lines, so a state only applies while its text snapshot still matches.
@@ -758,6 +779,7 @@ export function useWorklist(): Worklist {
     surface,
     linkProject,
     answerSuggestion,
+    linkMyProject,
     readMeState,
     setReadMe,
     readMeTarget,

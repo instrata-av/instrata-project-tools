@@ -15,10 +15,12 @@ import { ReviewedDrawer } from '../components/worklist/ReviewedDrawer';
 import { RulesDrawer } from '../components/worklist/RulesDrawer';
 import { RuleModal, type RuleTarget } from '../components/worklist/RuleModal';
 import { ConnectProjectModal } from '../components/worklist/ProjectLink';
+import { MyProjectsCard } from '../components/worklist/MyProjectsCard';
 import { useStore } from '../store';
 import type { Project } from '../types';
 import { useWorklist } from '../hooks/useWorklist';
 import { useTriageRules } from '../hooks/useTriageRules';
+import { useMyProjects } from '../hooks/useMyProjects';
 import { formatClock, formatDayClock, formatDue, formatLongDate, URGENCY_STYLE } from '../components/worklist/format';
 import type { Briefing, NoteTarget, ReadMeItem, WorkItem, WorkItemKind, Urgency } from '../components/worklist/types';
 import { KIND_LABEL, URGENCY_LABEL } from '../components/worklist/types';
@@ -42,6 +44,12 @@ export function MyDayPage() {
   const wl = useWorklist();
   const tr = useTriageRules(wl.mode, user?.id, wl.reviewed);
   const { briefing, items, today, setStatus, setUrgency, addTask, answer } = wl;
+  // My projects: your own initiatives, separate from jobs.
+  const mp = useMyProjects(wl.mode, items);
+  const myProjectsById = useMemo(
+    () => (mp.available ? new Map([...mp.projects, ...mp.archived].map((p) => [p.id, p])) : undefined),
+    [mp.available, mp.projects, mp.archived],
+  );
   const [filter, setFilter] = useState<KindFilter>('all');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -118,6 +126,7 @@ export function MyDayPage() {
   const rowProps = {
     today, onStatus: setStatus, onUrgency: setUrgency, onAnswer: answer, onLessLike: lessLike,
     projectsById, onLink: (item: WorkItem) => setPicking({ kind: 'task', item }), onUnlink: (id: string) => wl.linkProject(id, null), onSuggestion: wl.answerSuggestion,
+    myProjectsById, onUnlinkMine: (id: string) => wl.linkMyProject(id, null),
   };
 
   const counts = (k: KindFilter) => (k === 'all' ? open.length : open.filter((i) => i.kind === k).length);
@@ -274,31 +283,41 @@ export function MyDayPage() {
         </div>
 
         {/* Side column */}
-        {briefing && (
-          <div className="space-y-6">
-            <NoteCard
-              onAdd={wl.addNote}
-              inboxCount={wl.inboxCount}
-              target={noteTarget}
-              onTarget={setNoteTarget}
-              onPickProject={() => setPicking({ kind: 'note' })}
-              projectsById={projectsById}
+        <div className="space-y-6">
+          {mp.available && (
+            <MyProjectsCard
+              mp={mp}
+              today={today}
+              onItemStatus={setStatus}
+              onUnlinkItem={(id) => wl.linkMyProject(id, null)}
             />
-            {!wl.stale && <ScheduleCard briefing={briefing} />}
-            <ReadMeCard
-              briefing={briefing}
-              stateOf={wl.readMeState}
-              onSet={wl.setReadMe}
-              onLessLike={lessReadMe}
-              targetOf={wl.readMeTarget}
-              onTarget={wl.setReadMeTarget}
-              onPickProject={(line) => setPicking({ kind: 'readme', line })}
-              projectsById={projectsById}
-            />
-            <ClosedCard briefing={briefing} />
-            <SetAsideCard briefing={briefing} />
-          </div>
-        )}
+          )}
+          {briefing && (
+            <>
+              <NoteCard
+                onAdd={wl.addNote}
+                inboxCount={wl.inboxCount}
+                target={noteTarget}
+                onTarget={setNoteTarget}
+                onPickProject={() => setPicking({ kind: 'note' })}
+                projectsById={projectsById}
+              />
+              {!wl.stale && <ScheduleCard briefing={briefing} />}
+              <ReadMeCard
+                briefing={briefing}
+                stateOf={wl.readMeState}
+                onSet={wl.setReadMe}
+                onLessLike={lessReadMe}
+                targetOf={wl.readMeTarget}
+                onTarget={wl.setReadMeTarget}
+                onPickProject={(line) => setPicking({ kind: 'readme', line })}
+                projectsById={projectsById}
+              />
+              <ClosedCard briefing={briefing} />
+              <SetAsideCard briefing={briefing} />
+            </>
+          )}
+        </div>
       </div>
       {briefing && (
         <ReviewedDrawer
@@ -328,7 +347,7 @@ export function MyDayPage() {
       {picking && (
         <ConnectProjectModal
           title={picking.kind === 'task' ? picking.item.title : picking.kind === 'readme' ? picking.line.text : 'Your next quick note'}
-          heading={picking.kind === 'task' ? 'Connect project' : 'Share with a project'}
+          heading={picking.kind === 'task' ? (mp.available ? 'Add to a project' : 'Connect project') : 'Share with a project'}
           hint={picking.kind === 'task' ? undefined : "It goes into that project's wiki Notes, where everyone on the project can read it."}
           projects={projects}
           recent={recentProjects}
@@ -339,6 +358,22 @@ export function MyDayPage() {
             setPicking(null);
           }}
           onClose={() => setPicking(null)}
+          {...(picking.kind === 'task' && mp.available
+            ? {
+                mine: mp.projects,
+                onPickMine: (myProjectId: string) => {
+                  wl.linkMyProject(picking.item.id, myProjectId);
+                  setPicking(null);
+                },
+                onCreateMine: (name: string) => {
+                  const item = picking.item;
+                  setPicking(null);
+                  void mp.create({ name, startDate: null, endDate: null }).then((id) => {
+                    if (id) wl.linkMyProject(item.id, id);
+                  });
+                },
+              }
+            : {})}
         />
       )}
       {modalTarget && (

@@ -4,7 +4,8 @@ import type { Project } from '../../types';
 import type { WorkItem, WorkItemSource, Urgency } from './types';
 import { KIND_LABEL, URGENCY_LABEL } from './types';
 import { formatDue, URGENCY_STYLE } from './format';
-import { ProjectChip, SuggestionLine } from './ProjectLink';
+import { MyProjectChip, ProjectChip, SuggestionLine } from './ProjectLink';
+import type { MyProject } from './types';
 
 const SOURCE_ICON: Record<WorkItemSource, typeof Mail> = {
   email: Mail,
@@ -43,10 +44,13 @@ interface Props {
   onLink?: (item: WorkItem) => void;
   onUnlink?: (id: string) => void;
   onSuggestion?: (id: string, accept: boolean) => void;
+  /** My projects: your own projects by id, and taking a task off one. */
+  myProjectsById?: Map<string, MyProject>;
+  onUnlinkMine?: (id: string) => void;
 }
 
 export function WorkItemRow({
-  item, today, onStatus, onUrgency, onAnswer, onLessLike, projectsById, onLink, onUnlink, onSuggestion,
+  item, today, onStatus, onUrgency, onAnswer, onLessLike, projectsById, onLink, onUnlink, onSuggestion, myProjectsById, onUnlinkMine,
 }: Props) {
   const SourceIcon = SOURCE_ICON[item.source];
   const due = item.due ? formatDue(item.due, today) : null;
@@ -93,6 +97,9 @@ export function WorkItemRow({
           </span>
           {item.projectId && (
             <ProjectChip project={linked} onUnlink={onUnlink ? () => onUnlink(item.id) : undefined} />
+          )}
+          {item.myProjectId && myProjectsById && (
+            <MyProjectChip project={myProjectsById.get(item.myProjectId)} onUnlink={onUnlinkMine ? () => onUnlinkMine(item.id) : undefined} />
           )}
           {due && (
             <span
@@ -165,8 +172,8 @@ export function WorkItemRow({
             <>
               <IconButton title="Snooze until tomorrow" onClick={() => onStatus(item.id, 'snoozed')}><Clock size={14} /></IconButton>
               <IconButton title="Dismiss" onClick={() => onStatus(item.id, 'dismissed')}><X size={14} /></IconButton>
-              {onLink && item.kind !== 'question' && !item.projectId && (
-                <IconButton title="Connect project" onClick={() => onLink(item)}><FolderPlus size={14} /></IconButton>
+              {onLink && item.kind !== 'question' && !(item.projectId && (item.myProjectId || !myProjectsById)) && (
+                <IconButton title={myProjectsById ? 'Add to a project' : 'Connect project'} onClick={() => onLink(item)}><FolderPlus size={14} /></IconButton>
               )}
               {onLessLike && (item.source === 'email' || item.source === 'teams' || item.source === 'monday') && (
                 <IconButton title="Surface less like this" onClick={() => onLessLike(item)}><ThumbsDown size={14} /></IconButton>
