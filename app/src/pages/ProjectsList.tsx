@@ -9,6 +9,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { DToolsSyncDot } from '../components/DToolsSyncDot';
 import { PageHeader } from '../components/ui';
 import { PipelineBar, tilesForPhase, buildPipelineCounts } from '../components/PipelineBar';
+import { countByPhase, otherPhase, useStoredPhase, PHASE_STYLE } from '../lib/phase';
 import type { ProjectPhase, ProjectStatus } from '../types';
 
 // Rows per page. The choice is remembered per browser.
@@ -53,7 +54,8 @@ export function ProjectsList() {
   const addSelfToProject = useStore((s) => s.addSelfToProject);
 
   const [search, setSearch] = useState('');
-  const [phaseView, setPhaseView] = useState<ProjectPhase>('Pre-Sales');
+  // Remembered per browser; first visit defaults to Pre-Sales.
+  const [phaseView, setPhaseView] = useStoredPhase('ipt.projectsList.phase');
   const [statusFilter, setStatusFilter] = useState<'All' | ProjectStatus>('All');
   const [buFilter, setBuFilter] = useState<string>('All');
 
@@ -78,23 +80,34 @@ export function ProjectsList() {
     return Array.from(set).sort();
   }, [projects]);
 
+  const query = search.trim().toLowerCase();
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return projects
       .filter((p) => {
         if (p.phase !== phaseView) return false;
         if (statusFilter !== 'All' && p.status !== statusFilter) return false;
         if (buFilter !== 'All' && p.businessUnit !== buFilter) return false;
-        if (!q) return true;
-        return (
-          p.name.toLowerCase().includes(q)
-          || p.number.toLowerCase().includes(q)
-          || p.client.toLowerCase().includes(q)
-          || (p.businessUnit?.toLowerCase().includes(q) ?? false)
-        );
+        return matchesQuery(p, query);
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [projects, search, phaseView, statusFilter, buFilter]);
+  }, [projects, query, phaseView, statusFilter, buFilter]);
+
+  const phaseCounts = useMemo(() => countByPhase(projects), [projects]);
+
+  // When someone searches, count matches on the *other* phase too, so a
+  // project that's on the wrong side of the toggle doesn't just look missing.
+  // Status filter is ignored here: the two phases use different statuses and
+  // switching phase resets it anyway.
+  const altPhase = otherPhase(phaseView);
+  const altPhaseMatches = useMemo(() => {
+    if (!query) return 0;
+    return projects.filter((p) =>
+      p.phase === altPhase
+      && (buFilter === 'All' || p.businessUnit === buFilter)
+      && matchesQuery(p, query),
+    ).length;
+  }, [projects, query, altPhase, buFilter]);
 
   const filtersActive = search.trim() !== '' || statusFilter !== 'All' || buFilter !== 'All';
   const totalInPhase = projects.filter((p) => p.phase === phaseView).length;
@@ -217,6 +230,7 @@ export function ProjectsList() {
         onSelect={updateStatus}
         phaseView={phaseView}
         onPhaseChange={updatePhase}
+        phaseCounts={phaseCounts}
       />
 
       {/* Filter bar */}
@@ -255,6 +269,24 @@ export function ProjectsList() {
         )}
       </div>
 
+      {/* Search also matches on the other phase: say so above the table. */}
+      {filtered.length > 0 && altPhaseMatches > 0 && (
+        <div
+          className="flex items-center gap-3 mb-3 px-3.5 py-2 rounded-lg text-[13px] text-fg-2"
+          style={{ background: PHASE_STYLE[altPhase].tint }}
+        >
+          <span>
+            <span className="font-semibold" style={{ color: PHASE_STYLE[altPhase].text }}>
+              {altPhaseMatches} more
+            </span>{' '}
+            match{altPhaseMatches === 1 ? 'es' : ''} “{search.trim()}” in {altPhase}.
+          </span>
+          <SwitchPhaseButton phase={altPhase} onClick={() => updatePhase(altPhase)} compact>
+            Show {altPhase.toLowerCase()}
+          </SwitchPhaseButton>
+        </div>
+      )}
+
       {/* Table in card. The table scrolls sideways inside the card when the
           columns can't all fit; the Project column stays pinned on the left
           so the name is always readable. The pager sits below the scroll
@@ -263,7 +295,22 @@ export function ProjectsList() {
       <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
         {filtered.length === 0 ? (
           <div className="px-6 py-16 text-center text-sm text-fg-2">
-            No projects match these filters.
+            {altPhaseMatches > 0 ? (
+              <div className="flex flex-col items-center gap-3">
+                <div>
+                  No {phaseView.toLowerCase()} projects match these filters.{' '}
+                  <span className="font-semibold text-fg">
+                    {altPhaseMatches} {altPhase.toLowerCase()} project{altPhaseMatches === 1 ? '' : 's'} match
+                    {altPhaseMatches === 1 ? 'es' : ''} “{search.trim()}”.
+                  </span>
+                </div>
+                <SwitchPhaseButton phase={altPhase} onClick={() => updatePhase(altPhase)}>
+                  Show {altPhase.toLowerCase()} matches
+                </SwitchPhaseButton>
+              </div>
+            ) : (
+              'No projects match these filters.'
+            )}
           </div>
         ) : (
           <>
@@ -445,5 +492,40 @@ function PagerButton({ label, disabled, onClick, children }: {
 }
 
 function phaseAccent(phase: ProjectPhase): string {
-  return phase === 'Pre-Sales' ? 'var(--color-blue)' : 'var(--color-orange)';
+  return PHASE_STYLE[phase].fill;
+}
+
+function matchesQuery(
+  p: { name: string; number: string; client: string; businessUnit?: string | null },
+  q: string,
+): boolean {
+  if (!q) return true;
+  return (
+    p.name.toLowerCase().includes(q)
+    || p.number.toLowerCase().includes(q)
+    || p.client.toLowerCase().includes(q)
+    || (p.businessUnit?.toLowerCase().includes(q) ?? false)
+  );
+}
+
+function SwitchPhaseButton({ phase, onClick, compact, children }: {
+  phase: ProjectPhase;
+  onClick: () => void;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  const s = PHASE_STYLE[phase];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 font-semibold rounded-md transition-opacity hover:opacity-90 ${
+        compact ? 'text-[12px] px-2.5 py-1' : 'text-[13px] px-3.5 py-1.5'
+      }`}
+      style={{ background: s.fill, color: s.on }}
+    >
+      {children}
+      <ChevronRight size={compact ? 13 : 14} />
+    </button>
+  );
 }

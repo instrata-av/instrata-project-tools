@@ -10,6 +10,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { DToolsSyncDot } from '../components/DToolsSyncDot';
 import { Eyebrow, PageHeader } from '../components/ui';
 import { PipelineBar, tilesForPhase, buildPipelineCounts } from '../components/PipelineBar';
+import { countByPhase, useStoredPhase } from '../lib/phase';
 import { AdminDashboardSection } from '../components/AdminDashboardSection';
 import { FEATURES } from '../config/featureFlags';
 import type { Project, ProjectStatus, ProjectPhase } from '../types';
@@ -24,9 +25,9 @@ export function Dashboard() {
   const closeouts = useStore((s) => s.closeouts);
   const reviewRuns = useStore((s) => s.reviewRuns);
 
-  // Phase toggle: which board's pipeline are we looking at? Defaults to
-  // Pre-Sales since that's where the active sales work lives.
-  const [phaseView, setPhaseView] = useState<ProjectPhase>('Pre-Sales');
+  // Phase toggle: which board's pipeline are we looking at? Remembered per
+  // browser; first visit defaults to Pre-Sales.
+  const [phaseView, setPhaseView] = useStoredPhase('ipt.dashboard.phase');
   const [statusFilter, setStatusFilter] = useState<'All' | ProjectStatus>('All');
 
   // Reset status filter when phase flips so a Pre-Sales-only status doesn't
@@ -54,6 +55,8 @@ export function Dashboard() {
     () => buildPipelineCounts(myProjects, phaseView, tiles),
     [myProjects, phaseView, tiles],
   );
+
+  const phaseCounts = useMemo(() => countByPhase(myProjects), [myProjects]);
 
   return (
     <div className="px-8 pt-7 pb-10 max-w-[1400px]">
@@ -86,6 +89,7 @@ export function Dashboard() {
             onSelect={setStatusFilter}
             phaseView={phaseView}
             onPhaseChange={(p) => { setPhaseView(p); setStatusFilter('All'); }}
+            phaseCounts={phaseCounts}
             footer={<>Showing <strong className="text-fg">your</strong> {phaseView.toLowerCase()} projects · click a status to filter</>}
           />
 
