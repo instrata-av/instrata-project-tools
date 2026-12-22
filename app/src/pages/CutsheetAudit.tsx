@@ -393,7 +393,7 @@ export function CutsheetAuditPage() {
                     className="btn-primary disabled:opacity-60"
                     title={dryPassed.length === 0 ? 'Run the dry run first' : `Strip the ${dryPassed.length} files that passed the dry run`}
                   >
-                    <Eraser size={14} /> Strip {dryPassed.length || ''} file{dryPassed.length === 1 ? '' : 's'}
+                    <Eraser size={14} /> {dryPassed.length ? `Strip ${dryPassed.length} file${dryPassed.length === 1 ? '' : 's'}` : 'Strip files'}
                   </button>
                 </div>
               </div>
