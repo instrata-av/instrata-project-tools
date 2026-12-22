@@ -24,17 +24,23 @@ const plusDaysISO = (days: number) => {
  * in the BoM). Its RFIs also print under the item on the PDF.
  */
 export function SubmittalItemNotesModal({
-  item, projectId, canEdit, onSaveNote, onClose,
+  item, projectId, canEditNote, canLogRfi, lineage, onSaveNote, onClose,
 }: {
   item: SubmittalItem;
   projectId: string;
-  canEdit: boolean;
+  /** False once the revision is submitted (frozen). */
+  canEditNote: boolean;
+  /** RFIs are project records, so they can still be raised on a frozen line. */
+  canLogRfi: boolean;
+  /** The line plus its earlier-revision copies, so RFIs raised before a
+   *  Revise still show. */
+  lineage?: (itemId: string) => string[];
   onSaveNote: (next: string) => void;
   onClose: () => void;
 }) {
   const allRfis = useStore((s) => s.rfis);
   const allBoM = useStore((s) => s.projectBoM);
-  const linked = rfisForItem(allRfis, item.id);
+  const linked = rfisForItem(allRfis, item.id, lineage);
   const [tab, setTab] = useState<Tab>(linked.some((r) => r.status === 'Open') ? 'rfi' : 'notes');
   const [draft, setDraft] = useState(item.notes);
   const [formKey, setFormKey] = useState(0);
@@ -84,7 +90,7 @@ export function SubmittalItemNotesModal({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               rows={5}
-              disabled={!canEdit}
+              disabled={!canEditNote}
               autoFocus
               placeholder="e.g. White finish to match ceiling"
               className="input mt-1.5 resize-y"
@@ -92,7 +98,7 @@ export function SubmittalItemNotesModal({
           </label>
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
             <button type="button" onClick={close} className="btn-secondary">Cancel</button>
-            {canEdit && (
+            {canEditNote && (
               <button type="button" onClick={saveNote} disabled={!noteDirty} className="btn-primary disabled:opacity-60">Save note</button>
             )}
           </div>
@@ -124,7 +130,7 @@ export function SubmittalItemNotesModal({
               {linked.find((r) => r.id === justCreated)?.number ?? 'RFI'} added to the RFI log. You can log another below.
             </p>
           )}
-          {canEdit ? (
+          {canLogRfi ? (
             <>
               <h3 className="text-sm font-semibold text-accent mb-0 pt-1">New RFI</h3>
               <NewRFIForm

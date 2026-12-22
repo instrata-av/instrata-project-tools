@@ -4,7 +4,7 @@ import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
 import { fetchCutsheetBytes, hasCutsheet } from './cutsheetSource';
 import { sanitizePdfText as sanitize } from './pdfText';
-import { fileGeneratedPdf } from '../lib/projectFiles';
+import { fileGeneratedPdf, type ProjectFile } from '../lib/projectFiles';
 
 // Brand colors
 const NAVY = rgb(0.133, 0.196, 0.431); // #22326E
@@ -108,7 +108,15 @@ export async function exportSubmittalPDF(
   /** Project RFIs. Those raised on a line item (submittalItemId) print under
    *  the item, after its note. */
   rfis: RFI[] = [],
-): Promise<void> {
+  opts: {
+    /** All revisions of the project's package, for the cover's revision
+     *  history (only revisions up to this one are listed). */
+    revisions?: Submittal[];
+    /** Line lineage across revisions (utils/submittalRfis buildLineage), so
+     *  RFIs raised on an earlier revision's line print here too. */
+    lineage?: (itemId: string) => string[];
+  } = {},
+): Promise<ProjectFile | null> {
   console.log('[PDF Export] Starting export for:', submittal.title);
   const pdfDoc = await PDFDocument.create();
   console.log('[PDF Export] PDFDocument created');
@@ -192,7 +200,8 @@ export async function exportSubmittalPDF(
   const titleBottomY = titleTopY - (titleLines.length - 1) * titleLineH;
 
   // Revision
-  const revText = sanitize(submittal.revision);
+  const revLabel = submittal.revNumber !== undefined ? `Rev ${submittal.revNumber}` : submittal.revision;
+  const revText = sanitize(`${revLabel}${submittal.status === 'Draft' ? ' (Draft)' : ''}`);
   const revY = titleBottomY - 25;
   const revW = fontItalic.widthOfTextAtSize(revText, 11);
   coverPage.drawText(revText, {
@@ -221,6 +230,45 @@ export async function exportSubmittalPDF(
     const startX = (PAGE_W - totalW) / 2;
     coverPage.drawText(d.label, { x: startX, y, size: 11, font: fontBold, color: NAVY });
     coverPage.drawText(d.value, { x: startX + labelW + 8, y, size: 11, font: fontRegular, color: DARK_GRAY });
+  }
+
+  // Revision history: this revision and the ones before it (an older
+  // revision's PDF never lists revisions made after it). Newest last, the
+  // latest 8 when there are more.
+  const thisRev = submittal.revNumber ?? 0;
+  const history = (opts.revisions ?? [])
+    .filter((r) => r.revNumber !== undefined && r.revNumber <= thisRev)
+    .sort((a, b) => (a.revNumber ?? 0) - (b.revNumber ?? 0));
+  if (history.length > 0) {
+    const shown = history.slice(-8);
+    const fmt = (iso?: string) => (iso
+      ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+      : '');
+    let hy = detailsY - detailLines.length * 24 - 36;
+    const hTitle = 'Revision History';
+    coverPage.drawText(hTitle, { x: (PAGE_W - fontBold.widthOfTextAtSize(hTitle, 10)) / 2, y: hy, size: 10, font: fontBold, color: NAVY });
+    hy -= 6;
+    coverPage.drawLine({ start: { x: PAGE_W / 2 - 150, y: hy }, end: { x: PAGE_W / 2 + 150, y: hy }, thickness: 0.5, color: MID_GRAY });
+    hy -= 14;
+    if (history.length > shown.length) {
+      const more = sanitize(`+ ${history.length - shown.length} earlier revision${history.length - shown.length === 1 ? '' : 's'}`);
+      coverPage.drawText(more, { x: (PAGE_W - fontItalic.widthOfTextAtSize(more, 8)) / 2, y: hy, size: 8, font: fontItalic, color: MID_GRAY });
+      hy -= 13;
+    }
+    for (const r of shown) {
+      const isThis = r.id === submittal.id;
+      const font = isThis ? fontBold : fontRegular;
+      const date = r.status === 'Draft' ? fmt(r.createdAt) : fmt(r.submittedAt ?? r.createdAt);
+      const cols = [
+        { text: `Rev ${r.revNumber}`, x: PAGE_W / 2 - 150 },
+        { text: r.status, x: PAGE_W / 2 - 80 },
+        { text: date, x: PAGE_W / 2 + 60 },
+      ];
+      for (const c of cols) {
+        coverPage.drawText(sanitize(c.text), { x: c.x, y: hy, size: 9, font, color: isThis ? NAVY : DARK_GRAY });
+      }
+      hy -= 13;
+    }
   }
 
   // Orange accent bar at bottom
@@ -326,7 +374,7 @@ export async function exportSubmittalPDF(
 
   // Gather all rooms from items
   type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[]; ownerFurnished: boolean };
-  const rfiLinesFor = (itemId: string) => rfiExportLines(rfisForItem(rfis, itemId));
+  const rfiLinesFor = (itemId: string) => rfiExportLines(rfisForItem(rfis, itemId, opts.lineage));
   const roomMap = new Map<string, BomLine[]>();
   for (const item of sortedItems) {
     if (item.locations && item.locations.length > 0) {
@@ -585,7 +633,8 @@ export async function exportSubmittalPDF(
   // Download the PDF directly (avoids popup blocker issues)
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${project.number} - ${submittal.title}.pdf`;
+  const fileName = `${project.number} - ${submittal.title} - ${revLabel}.pdf`;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -593,10 +642,10 @@ export async function exportSubmittalPDF(
   // Clean up after a delay to allow the download to start
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-  // Fire-and-forget: file a copy into the project's SharePoint folder.
-  void fileGeneratedPdf(
-    project.id, 'submittals', 'submittal_package',
-    `${project.number} - ${submittal.title}.pdf`, pdfBytes,
-  );
+  // File a copy into the project's SharePoint folder (never throws). The
+  // caller records the first filed copy after a revision froze as the PDF
+  // as sent.
+  const filed = await fileGeneratedPdf(project.id, 'submittals', 'submittal_package', fileName, pdfBytes);
   console.log('[PDF Export] Done!');
+  return filed;
 }

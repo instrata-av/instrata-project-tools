@@ -454,6 +454,20 @@ export interface Submittal {
   status: SubmittalStatus;
   notes: string;
   createdAt: string;
+  /** A project has one submittal package, tracked as revisions: each
+   *  Submittal is a revision, numbered per project (0, 1, 2…). The current
+   *  revision is the highest number. Optional only so legacy callers can
+   *  omit it; the DB assigns it on insert. */
+  revNumber?: number;
+  /** The revision this one was copied from (Revise). */
+  basedOnId?: string;
+  /** When it left Draft. A submitted revision is frozen. */
+  submittedAt?: string;
+  /** Web link to the PDF as sent (first export after it froze). */
+  sentFileUrl?: string;
+  /** Draft Rev 0 on a project with no change orders: D-Tools syncs update
+   *  its BoM lines in place. Off once submitted or a CO appears. */
+  followsBom?: boolean;
   /** Active line items only. Everything that reads `items` (PDF export,
    *  counts, approval rollup, cutsheet sync, purchasing) sees just these. */
   items: SubmittalItem[];
@@ -503,6 +517,11 @@ export interface SubmittalItem {
   removedAt?: string;
   /** Full name of whoever removed it, for the "Removed by" line. */
   removedByName?: string;
+  /** Came from the D-Tools BoM (populate / BoM follow), not a manual add.
+   *  BoM follow only ever touches these lines. */
+  fromBom?: boolean;
+  /** The same line in the revision this one was copied from. */
+  carriedFromItemId?: string;
 }
 
 // ===================== RFIs =====================

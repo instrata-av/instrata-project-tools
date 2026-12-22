@@ -5,6 +5,7 @@ import {
   MessageSquareWarning, ScanLine, FileText, ClipboardCheck,
 } from 'lucide-react';
 import { useStore } from '../store';
+import { currentRevisions } from '../utils/submittalRevisions';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 import { DToolsSyncDot } from '../components/DToolsSyncDot';
@@ -239,7 +240,8 @@ interface MyWorkCardProps {
 function MyWorkCard({ myProjectIds, allRfis, allSubmittals, allReviewRuns, allCloseouts }: MyWorkCardProps) {
   const inMine = (id: string) => myProjectIds.has(id);
   const rfis = allRfis.filter((r) => inMine(r.projectId) && r.status === 'Open').length;
-  const subs = allSubmittals.filter((s) => inMine(s.projectId) && (s.status === 'Submitted' || s.status === 'Revise & Resubmit')).length;
+  // One package per project: count each project's current revision only.
+  const subs = currentRevisions(allSubmittals).filter((s) => inMine(s.projectId) && (s.status === 'Submitted' || s.status === 'Revise & Resubmit')).length;
   // Engineer-side "waiting on you" reviews: pre-review they haven't escalated
   // yet, or runs the manager sent back. submitted_for_review / in_review are
   // on the manager's plate and surface in the admin Needs Review card instead.

@@ -3,7 +3,7 @@
 // on the submittal PDF.
 
 import { richToPlainText } from '../lib/richText';
-import type { ProjectBoMItem, RFI, SubmittalItem } from '../types';
+import type { ProjectBoMItem, RFI, Submittal, SubmittalItem } from '../types';
 
 const norm = (v: string | undefined) => (v ?? '').trim().toLowerCase();
 
@@ -23,10 +23,34 @@ export function findBoMMatch(
   return hits.find((b) => !!b.ownerFurnished === !!item.ownerFurnished) ?? hits[0];
 }
 
-/** RFIs logged on a submittal line, in RFI-number order. */
-export function rfisForItem(rfis: RFI[], itemId: string): RFI[] {
+/**
+ * Maps a line to itself plus the lines it was copied from in earlier
+ * revisions (carriedFromItemId chain). Revise copies every line, so an RFI
+ * raised on Rev 0's line stays linked there and follows the product forward:
+ * later revisions see it, earlier ones never see RFIs raised after them.
+ */
+export function buildLineage(submittals: Submittal[]): (itemId: string) => string[] {
+  const parent = new Map<string, string | undefined>();
+  for (const sub of submittals) {
+    for (const i of [...sub.items, ...(sub.removedItems ?? [])]) parent.set(i.id, i.carriedFromItemId);
+  }
+  return (itemId) => {
+    const out: string[] = [];
+    let cur: string | undefined = itemId;
+    while (cur && !out.includes(cur)) {
+      out.push(cur);
+      cur = parent.get(cur);
+    }
+    return out;
+  };
+}
+
+/** RFIs logged on a submittal line (or, given its lineage, on the same line
+ *  in an earlier revision), in RFI-number order. */
+export function rfisForItem(rfis: RFI[], itemId: string, lineage?: (itemId: string) => string[]): RFI[] {
+  const ids = new Set(lineage ? lineage(itemId) : [itemId]);
   return rfis
-    .filter((r) => r.submittalItemId === itemId)
+    .filter((r) => !!r.submittalItemId && ids.has(r.submittalItemId))
     .sort((a, b) => a.number.localeCompare(b.number));
 }
 

@@ -128,8 +128,10 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     {
       title: 'List submittals',
       description:
-        'List submittal packages for a project. Set include_items to also return each ' +
-        'package’s line items, including per-item cutsheet match status: has_cutsheet is ' +
+        'List a project’s submittal package revisions, newest first (rev_number). A project ' +
+        'has one package tracked as revisions; only the Draft one (if any) can be edited, ' +
+        'and a submitted revision is read-only. Set include_items to also return each ' +
+        'revision’s line items, including per-item cutsheet match status: has_cutsheet is ' +
         'true when a cutsheet PDF is already attached, and cutsheet_source says where it ' +
         'came from ("repository" = approved SharePoint repo, "staging" = uploaded and ' +
         'pending admin approval, "legacy" = direct upload). Items with has_cutsheet false ' +
@@ -141,15 +143,15 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     },
     async ({ project_id, include_items }) => {
       const cols = include_items
-        ? 'id, title, revision, prepared_by, submitted_to, status, notes, created_at, ' +
+        ? 'id, title, revision, rev_number, based_on_id, submitted_at, follows_bom, prepared_by, submitted_to, status, notes, created_at, ' +
           'submittal_items(id, manufacturer, model, description, category, qty, owner_furnished, approval_state, sort_order, ' +
           'cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at)'
-        : 'id, title, revision, prepared_by, submitted_to, status, notes, created_at';
+        : 'id, title, revision, rev_number, based_on_id, submitted_at, follows_bom, prepared_by, submitted_to, status, notes, created_at';
       const { data, error } = await supa
         .from('submittals')
         .select(cols)
         .eq('project_id', project_id)
-        .order('created_at', { ascending: false });
+        .order('rev_number', { ascending: false });
       if (error) return fail(error.message);
       if (!include_items) return ok(data);
       // Items the user removed in the app (removed_at set) are left out; they

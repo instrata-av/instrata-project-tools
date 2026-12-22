@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -12,6 +12,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { uploadFile } from '../lib/storage';
 import { listExcludedForSubmittal } from '../utils/submittalExclusions';
 import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
+import { buildLineage } from '../utils/submittalRfis';
 import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
@@ -42,6 +43,9 @@ export function SubmittalDetail() {
   const deleteItem = useStore((s) => s.deleteSubmittalItem);
   const setItemApproval = useStore((s) => s.setSubmittalItemApproval);
   const reorderItems = useStore((s) => s.reorderSubmittalItems);
+  const reviseSubmittal = useStore((s) => s.reviseSubmittal);
+  const syncDraftWithBoM = useStore((s) => s.syncDraftWithBoM);
+  const allSubmittals = useStore((s) => s.submittals);
   const populateFromBoM = useStore((s) => s.populateSubmittalFromBoM);
   const attachRepoCutsheets = useStore((s) => s.attachRepoCutsheetsToSubmittal);
   const myProjectIds = useStore((s) => s.myProjectIds);
@@ -83,22 +87,74 @@ export function SubmittalDetail() {
   // bypass). Cutsheet auto-attach writes back to those rows, so a non-member's
   // sync would silently fail — only run/offer it for editors.
   const canEdit = isAdmin || (!!projectId && myProjectIds.has(projectId));
+  // A revision that left Draft is frozen: only the client's response
+  // (status, per-item approval) and RFIs can still change. Revise to edit.
+  const isDraft = submittal?.status === 'Draft';
+  const editable = canEdit && isDraft;
 
   // Auto-pull repository cutsheets for any item that's still missing one when
   // an existing submittal is opened. Previously this only ran at populate
   // time, so submittals built before a cutsheet was added to the repository
   // never picked it up.
   useEffect(() => {
-    if (!submittal || !canEdit || !isSupabaseConfigured()) return;
+    if (!submittal || !editable || !isSupabaseConfigured()) return;
     if (autoSyncedRef.current === submittal.id) return;
     const hasCandidates = submittal.items.some((it) => !it.cutSheetData && !it.cutsheetRepositoryId);
     if (!hasCandidates) return;
     autoSyncedRef.current = submittal.id;
     void attachRepoCutsheets(submittal.id).catch((err) =>
       console.warn('[SubmittalDetail] auto cutsheet sync failed:', err));
-  }, [submittal, canEdit, attachRepoCutsheets]);
+  }, [submittal, editable, attachRepoCutsheets]);
+
+  // A following Draft Rev 0 catches up with the current BoM when opened.
+  const followsBom = !!submittal?.followsBom && isDraft;
+  useEffect(() => {
+    if (followsBom && canEdit && submittalId) syncDraftWithBoM(submittalId);
+  }, [followsBom, canEdit, submittalId, bomItems.length, syncDraftWithBoM]);
+
+  const [revising, setRevising] = useState(false);
+  const [detailsForm, setDetailsForm] = useState<{ title: string; preparedBy: string; submittedTo: string; notes: string } | null>(null);
 
   if (!submittal) return <div className="p-8 text-text-secondary">Submittal not found.</div>;
+
+  // Revisions of this project's package, newest first; and the line lineage
+  // (carried-from chain) so RFIs raised on an earlier revision's line show here.
+  const projectRevisions = allSubmittals
+    .filter((x) => x.projectId === submittal.projectId)
+    .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0));
+  const openDraft = projectRevisions.find((x) => x.status === 'Draft');
+  const lineage = buildLineage(projectRevisions);
+  const priorLineById = new Map(
+    projectRevisions.flatMap((r) => [...r.items, ...(r.removedItems ?? [])]).map((i) => [i.id, i]),
+  );
+  const revLabel = `Rev ${submittal.revNumber ?? 0}`;
+
+  const handleSubmitRevision = () => {
+    if (!confirm(`Submit ${revLabel}? This freezes it: lines, cutsheets, notes and order become read-only. You can still record the client's response, and Revise starts Rev ${(submittal.revNumber ?? 0) + 1} for changes.`)) return;
+    try {
+      updateSubmittal(submittalId!, { status: 'Submitted' });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleStatus = (status: SubmittalStatus) => {
+    try {
+      updateSubmittal(submittalId!, { status });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleRevise = async () => {
+    setRevising(true);
+    try {
+      const id = await reviseSubmittal(submittal.id);
+      navigate(`/projects/${projectId}/submittals/${id}`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRevising(false);
+    }
+  };
 
   const handleSyncCutsheets = async () => {
     setSyncingCutsheets(true);
@@ -263,7 +319,7 @@ export function SubmittalDetail() {
         return (activeSort.dir === 'asc' ? cmp : -cmp) || a.sortOrder - b.sortOrder;
       })
     : customOrder;
-  const canReorder = canEdit && !activeSort;
+  const canReorder = editable && !activeSort;
 
   // Header click cycles ascending → descending → off (back to custom order).
   const toggleSort = (key: SortKey) => {
@@ -346,30 +402,79 @@ export function SubmittalDetail() {
       <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold text-accent">{submittal.title}</h2>
+            <h2 className="text-xl font-bold text-accent flex items-center gap-2">
+              {submittal.title}
+              {editable && (
+                <button
+                  onClick={() => setDetailsForm({ title: submittal.title, preparedBy: submittal.preparedBy, submittedTo: submittal.submittedTo, notes: submittal.notes })}
+                  className="p-1 rounded text-text-secondary hover:text-accent"
+                  title="Edit package details"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+            </h2>
             <div className="flex items-center gap-3 mt-1 text-sm text-text-secondary">
-              <span className="font-mono">{submittal.revision}</span>
+              <span className="font-mono font-semibold text-accent">{revLabel}</span>
               <span>&middot;</span>
-              <span>Prepared by {submittal.preparedBy}</span>
+              <span>Prepared by {submittal.preparedBy || '—'}</span>
               <span>&middot;</span>
-              <span>For {submittal.submittedTo}</span>
+              <span>For {submittal.submittedTo || '—'}</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={submittal.status} />
-            <select
-              value={submittal.status}
-              onChange={(e) => updateSubmittal(submittalId!, { status: e.target.value as SubmittalStatus })}
-              className="input text-sm py-1.5"
-            >
-              <option>Draft</option>
-              <option>Submitted</option>
-              <option>Approved</option>
-              <option>Revise & Resubmit</option>
-            </select>
+            {isDraft ? (
+              canEdit && (
+                <button onClick={handleSubmitRevision} className="btn-orange text-sm" title={`Mark ${revLabel} as sent to the client. This freezes it.`}>
+                  <Send size={14} /> Submit {revLabel}
+                </button>
+              )
+            ) : (
+              canEdit && (
+                <select
+                  value={submittal.status}
+                  onChange={(e) => handleStatus(e.target.value as SubmittalStatus)}
+                  className="input text-sm py-1.5"
+                  title="Record the client's response"
+                >
+                  <option>Submitted</option>
+                  <option>Approved</option>
+                  <option>Revise & Resubmit</option>
+                </select>
+              )
+            )}
           </div>
         </div>
         {submittal.notes && <p className="text-sm text-text-secondary">{submittal.notes}</p>}
+        {!isDraft && (
+          <div className="mt-4 flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-fg-2">
+            <Lock size={15} className="text-accent shrink-0" />
+            <span className="flex-1">
+              {revLabel} was submitted{submittal.submittedAt ? ` on ${new Date(submittal.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''} and is read-only.
+              {' '}Record the client's response with the status menu; make changes in a new revision.
+            </span>
+            {canEdit && (openDraft ? (
+              <button onClick={() => navigate(`/projects/${projectId}/submittals/${openDraft.id}`)} className="btn-secondary text-sm whitespace-nowrap">
+                Open Rev {openDraft.revNumber} (Draft)
+              </button>
+            ) : projectRevisions[0]?.id === submittal.id ? (
+              <button onClick={handleRevise} disabled={revising} className="btn-orange text-sm whitespace-nowrap disabled:opacity-60">
+                {revising ? <Loader2 size={14} className="animate-spin" /> : <GitBranch size={14} />}
+                Revise → Rev {(submittal.revNumber ?? 0) + 1}
+              </button>
+            ) : null)}
+          </div>
+        )}
+        {followsBom && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-fg-2">
+            <Info size={15} className="text-accent shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-accent">{revLabel} follows the D-Tools BoM.</strong> Each sync updates its lines
+              until it's submitted or a change order appears. Your cutsheets, notes, RFIs, removed items and order are kept.
+            </span>
+          </div>
+        )}
         <div className="flex gap-3 mt-4 pt-4 border-t border-border">
           <button
             disabled={exporting}
@@ -377,7 +482,14 @@ export function SubmittalDetail() {
               if (!project) return;
               setExporting(true);
               try {
-                await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId));
+                const filed = await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId), {
+                  revisions: projectRevisions,
+                  lineage,
+                });
+                // The first export after a revision froze is the PDF as sent.
+                if (!isDraft && !submittal.sentFileUrl && filed?.sharepointWebUrl && canEdit) {
+                  updateSubmittal(submittalId!, { sentFileUrl: filed.sharepointWebUrl });
+                }
               } catch (err) {
                 console.error('PDF export failed:', err);
                 alert(`PDF export failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -390,9 +502,13 @@ export function SubmittalDetail() {
             {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
             {exporting ? 'Generating...' : 'Export PDF'}
           </button>
-          <button onClick={() => setShowCSVImport(true)} className="btn-secondary text-sm"><Upload size={14} /> Import CSV</button>
-          <button onClick={() => setShowAddItem(true)} className="btn-secondary text-sm"><Plus size={14} /> Add Line Item</button>
-          {canEdit && isSupabaseConfigured() && (
+          {editable && (
+            <>
+              <button onClick={() => setShowCSVImport(true)} className="btn-secondary text-sm"><Upload size={14} /> Import CSV</button>
+              <button onClick={() => setShowAddItem(true)} className="btn-secondary text-sm"><Plus size={14} /> Add Line Item</button>
+            </>
+          )}
+          {editable && isSupabaseConfigured() && (
             <button
               onClick={handleSyncCutsheets}
               disabled={syncingCutsheets}
@@ -467,7 +583,7 @@ export function SubmittalDetail() {
                           Removed{item.removedByName ? ` by ${item.removedByName}` : ''}{when ? `, ${when}` : ''}
                         </td>
                         <td className="px-5 py-2.5">
-                          <div className="flex items-center justify-end gap-1.5">
+                          {editable && <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => handleRestoreItem(item.id)}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
@@ -482,7 +598,7 @@ export function SubmittalDetail() {
                             >
                               <Trash2 size={13} />
                             </button>
-                          </div>
+                          </div>}
                         </td>
                       </tr>
                     );
@@ -502,7 +618,7 @@ export function SubmittalDetail() {
                       <td className="px-5 py-2.5 text-[13px] font-mono font-semibold text-center">{row.qty}</td>
                       <td className="px-5 py-2.5 text-[12px] text-fg-2 italic">{row.reason}</td>
                       <td className="px-5 py-2.5">
-                        <div className="flex items-center justify-end">
+                        {editable && <div className="flex items-center justify-end">
                           <button
                             onClick={() => handleAddExcluded(row)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
@@ -510,7 +626,7 @@ export function SubmittalDetail() {
                           >
                             <Plus size={12} /> Add to submittal
                           </button>
-                        </div>
+                        </div>}
                       </td>
                     </tr>
                   ))}
@@ -527,7 +643,9 @@ export function SubmittalDetail() {
           <SubmittalItemNotesModal
             item={notesItem}
             projectId={projectId!}
-            canEdit={canEdit}
+            canEditNote={editable}
+            canLogRfi={canEdit}
+            lineage={lineage}
             onSaveNote={(next) => updateItem(submittalId!, notesItem.id, { notes: next })}
             onClose={() => setNotesItemId(null)}
           />
@@ -553,8 +671,8 @@ export function SubmittalDetail() {
       {/* Line items table */}
       {sortedItems.length === 0 ? (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-12 text-center">
-          <p className="text-text-secondary mb-4">No line items yet. Add equipment to this submittal.</p>
-          <div className="flex items-center justify-center gap-3">
+          <p className="text-text-secondary mb-4">No line items yet.{editable ? ' Add equipment to this submittal.' : ''}</p>
+          {editable && <div className="flex items-center justify-center gap-3">
             <button onClick={() => setShowAddItem(true)} className="btn-primary"><Plus size={16} /> Add First Item</button>
             {bomItems.length > 0 && (
               <button
@@ -564,7 +682,7 @@ export function SubmittalDetail() {
                 <Upload size={16} /> Populate from Project BoM
               </button>
             )}
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
@@ -628,6 +746,15 @@ export function SubmittalDetail() {
                     {item.ownerFurnished && (
                       <span className="ml-2 align-middle text-[9px] font-sans font-semibold bg-purple-100 text-purple-700 px-1 rounded" title="Owner Furnished Equipment">OFE</span>
                     )}
+                    {isDraft && item.carriedFromItemId && priorLineById.get(item.carriedFromItemId)?.approvalState === 'revise' && (
+                      <span
+                        className="ml-2 align-middle text-[9px] font-sans font-semibold px-1 rounded"
+                        style={{ background: 'var(--color-status-warn-bg)', color: 'var(--color-status-warn-fg)' }}
+                        title="The client marked this line Revise on the previous revision"
+                      >
+                        REVISE REQUESTED
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-sm text-text-secondary max-w-[320px]">
                     <TruncatedText text={item.description} />
@@ -657,13 +784,13 @@ export function SubmittalDetail() {
                           <FolderCheck size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetName || 'Repository'}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutsheetRepositoryId: undefined, cutSheetName: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                           title="Detach repository cutsheet"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
                     ) : item.cutsheetStagingId ? (
                       <div className="flex items-center gap-1.5">
@@ -674,13 +801,13 @@ export function SubmittalDetail() {
                           <Clock size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetName || 'Pending review'}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutsheetStagingId: undefined, cutSheetName: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                           title="Detach staged cutsheet (file remains in /Staging/ for admin to clean up)"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
                     ) : item.cutSheetPath ? (
                       <div className="flex items-center gap-1.5">
@@ -688,13 +815,15 @@ export function SubmittalDetail() {
                           <Check size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetPath}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutSheetPath: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
+                    ) : !editable ? (
+                      <span className="text-xs text-text-secondary">No cutsheet</span>
                     ) : (
                       <label className="text-xs text-accent hover:text-orange cursor-pointer font-medium transition-colors flex items-center gap-1">
                         <FileText size={12} />
@@ -713,7 +842,8 @@ export function SubmittalDetail() {
                   </td>
                   <td className="px-4 py-3">
                     {(() => {
-                      const itemRfis = allRfis.filter((r) => r.submittalItemId === item.id && r.status !== 'Void');
+                      const lineIds = new Set(lineage(item.id));
+                      const itemRfis = allRfis.filter((r) => !!r.submittalItemId && lineIds.has(r.submittalItemId) && r.status !== 'Void');
                       const openCount = itemRfis.filter((r) => r.status === 'Open').length;
                       const hasNote = item.notes.trim().length > 0;
                       return (
@@ -742,9 +872,9 @@ export function SubmittalDetail() {
                     })()}
                   </td>
                   <td className="px-3 py-3">
-                    <button onClick={() => handleRemoveItem(item.id)} title="Remove from submittal (you can restore it from Excluded items)" className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
+                    {editable && <button onClick={() => handleRemoveItem(item.id)} title="Remove from submittal (you can restore it from Excluded items)" className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
                       <Trash2 size={14} />
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}
@@ -802,6 +932,43 @@ export function SubmittalDetail() {
             <button type="submit" className="btn-primary">Add Item</button>
           </div>
         </form>
+      </Modal>
+
+      {/* Package details (Draft only) */}
+      <Modal open={!!detailsForm} onClose={() => setDetailsForm(null)} title={`${revLabel} details`}>
+        {detailsForm && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateSubmittal(submittalId!, { ...detailsForm, title: detailsForm.title.trim() || submittal.title });
+              setDetailsForm(null);
+            }}
+            className="space-y-4"
+          >
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Package title</span>
+              <input value={detailsForm.title} onChange={(e) => setDetailsForm({ ...detailsForm, title: e.target.value })} className="input mt-1.5" />
+            </label>
+            <div className="grid grid-cols-2 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Prepared by</span>
+                <input value={detailsForm.preparedBy} onChange={(e) => setDetailsForm({ ...detailsForm, preparedBy: e.target.value })} className="input mt-1.5" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Submitted to</span>
+                <input value={detailsForm.submittedTo} onChange={(e) => setDetailsForm({ ...detailsForm, submittedTo: e.target.value })} className="input mt-1.5" placeholder="Client contact / GC" />
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Notes</span>
+              <textarea value={detailsForm.notes} onChange={(e) => setDetailsForm({ ...detailsForm, notes: e.target.value })} rows={3} className="input mt-1.5" />
+            </label>
+            <div className="flex justify-end gap-3 pt-4 border-t border-border">
+              <button type="button" onClick={() => setDetailsForm(null)} className="btn-secondary">Cancel</button>
+              <button type="submit" className="btn-primary">Save</button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* CSV Import modal */}
