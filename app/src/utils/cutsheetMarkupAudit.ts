@@ -138,3 +138,89 @@ export async function auditCutsheetPdf(bytes: Uint8Array): Promise<MarkupAudit> 
 
   return { result, pages: pages.length, markupCount, markupTypes, producer, creator, bluebeamSaved, highlighterBlending };
 }
+
+export interface StripResult {
+  /** The cleaned file, or null when nothing was removed or it was skipped. */
+  bytes: Uint8Array | null;
+  /** Markups removed, per subtype. */
+  removed: Record<string, number>;
+  removedCount: number;
+  pages: number;
+  /** Why the file was left alone (encrypted, unreadable, failed check). */
+  skipped?: string;
+}
+
+/**
+ * Remove live markup annotations (highlights, boxes, clouds, notes, ink, …)
+ * and their popups from a cutsheet PDF, leaving the manufacturer's content,
+ * links and form fields untouched. Read-only on the input; returns new bytes.
+ *
+ * Verified before returning: the cleaned file must re-open, keep the same
+ * page count and show no markups. Encrypted files are skipped: pdf-lib can't
+ * re-save them safely.
+ */
+export async function stripCutsheetMarkups(input: Uint8Array): Promise<StripResult> {
+  const empty = (skipped?: string, pages = 0): StripResult => ({ bytes: null, removed: {}, removedCount: 0, pages, skipped });
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(input, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
+  } catch (err) {
+    return empty(`Couldn't read: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (doc.isEncrypted) return empty('Encrypted PDF: replace it with a clean copy by hand', doc.getPageCount());
+
+  const removed: Record<string, number> = {};
+  let removedCount = 0;
+  let pages: ReturnType<PDFDocument['getPages']>;
+  try {
+    pages = doc.getPages();
+  } catch (err) {
+    return empty(`Couldn't read pages: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  for (const page of pages) {
+    const annots = page.node.Annots();
+    if (!annots) continue;
+    const refs = annots.asArray();
+    // First pass: which annotations are markups.
+    const drop = new Set<PDFObject>();
+    for (const ref of refs) {
+      const dict = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
+      if (!(dict instanceof PDFDict)) continue;
+      const subtype = nameOf(dict.get(PDFName.of('Subtype')));
+      if (subtype && MARKUP_SUBTYPES.has(subtype)) {
+        drop.add(ref);
+        removed[subtype] = (removed[subtype] ?? 0) + 1;
+        removedCount++;
+        // The bubble a note opens is its own Popup annotation.
+        const popup = dict.get(PDFName.of('Popup'));
+        if (popup) drop.add(popup);
+      }
+    }
+    if (drop.size === 0) continue;
+    // Popups whose parent markup is going too.
+    for (const ref of refs) {
+      const dict = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
+      if (!(dict instanceof PDFDict)) continue;
+      if (nameOf(dict.get(PDFName.of('Subtype'))) !== 'Popup') continue;
+      const parent = dict.get(PDFName.of('Parent'));
+      if (parent && drop.has(parent)) drop.add(ref);
+    }
+    const keep = refs.filter((r) => !drop.has(r));
+    if (keep.length) page.node.set(PDFName.of('Annots'), doc.context.obj(keep));
+    else page.node.delete(PDFName.of('Annots'));
+  }
+
+  if (removedCount === 0) return { bytes: null, removed, removedCount, pages: pages.length };
+
+  const bytes = await doc.save();
+  // Verify the result before anyone uploads it.
+  const check = await auditCutsheetPdf(bytes);
+  if (check.result === 'unreadable' || check.pages !== pages.length || check.markupCount > 0) {
+    return {
+      ...empty(`Cleaned copy failed its check (${check.result}, ${check.pages}/${pages.length} pages, ${check.markupCount} markups left)`, pages.length),
+      removed, removedCount,
+    };
+  }
+  return { bytes, removed, removedCount, pages: pages.length };
+}

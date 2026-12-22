@@ -4,19 +4,26 @@
 // same SharePoint download the PDF export uses) and checks it with
 // utils/cutsheetMarkupAudit. Sorts files into Clean / Removable markups /
 // Possibly flattened / Couldn't read, so we can size the cleanup needed
-// before the repository holds clean manufacturer sheets only. Never writes
-// to a file, the repository table or usage analytics. Results live in this
-// page only; download the CSV to keep them.
+// before the repository holds clean manufacturer sheets only. The audit
+// itself never writes to a file, the repository table or usage analytics.
+// Results live in this page only; download the CSV to keep them.
+//
+// Cleanup (Phase B): a dry run strips the "Removable markups" files in the
+// browser and checks each cleaned copy, without uploading anything. The real
+// strip (run when Phase C's in-app highlight layer goes live) uploads each
+// cleaned copy; the edge function archives the original under
+// /Cutsheets/Archive/ before overwriting the file in place. Retire takes a
+// file that isn't a manufacturer cutsheet out of the repository.
 
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Download, ExternalLink, Loader2, Play, Square as StopIcon } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Download, ExternalLink, Loader2, Play, Square as StopIcon, Eraser, FlaskConical, Archive } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { fetchFileBytes } from '../lib/storage';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui';
 import { getSharepointDownloadUrl } from '../utils/cutsheetSource';
-import { auditCutsheetPdf, type AuditResult, type MarkupAudit } from '../utils/cutsheetMarkupAudit';
+import { auditCutsheetPdf, stripCutsheetMarkups, type AuditResult, type MarkupAudit } from '../utils/cutsheetMarkupAudit';
 
 interface RepoRow {
   id: string;
@@ -24,7 +31,17 @@ interface RepoRow {
   model_number: string;
   sharepoint_item_id: string;
   sharepoint_path: string;
+  markups_stripped_at: string | null;
+  archived_original_path: string | null;
 }
+
+/** Per-file cleanup state, keyed by repository id. */
+type CleanupState =
+  | { kind: 'dry-ok'; text: string }
+  | { kind: 'skip'; text: string }
+  | { kind: 'working'; text: string }
+  | { kind: 'done'; text: string }
+  | { kind: 'failed'; text: string };
 
 interface AuditRow extends RepoRow {
   audit: MarkupAudit;
@@ -46,7 +63,7 @@ async function loadRepository(): Promise<RepoRow[]> {
   for (let from = 0; ; from += PAGE_ROWS) {
     const { data, error } = await supabase
       .from('cutsheet_repository')
-      .select('id, manufacturer, model_number, sharepoint_item_id, sharepoint_path')
+      .select('id, manufacturer, model_number, sharepoint_item_id, sharepoint_path, markups_stripped_at, archived_original_path')
       .order('manufacturer', { ascending: true })
       .order('model_number', { ascending: true })
       .range(from, from + PAGE_ROWS - 1);
@@ -75,6 +92,9 @@ export function CutsheetAuditPage() {
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
   const cancelRef = useRef(false);
+  const [cleanup, setCleanup] = useState<Record<string, CleanupState>>({});
+  const [cleanupRunning, setCleanupRunning] = useState<null | 'dry' | 'live'>(null);
+  const setRowCleanup = (id: string, state: CleanupState) => setCleanup((cur) => ({ ...cur, [id]: state }));
 
   const counts = useMemo(() => {
     const c: Record<AuditResult, number> = { clean: 0, removable: 0, flattened: 0, unreadable: 0 };
@@ -146,12 +166,106 @@ export function CutsheetAuditPage() {
     }
   };
 
+  const removableRows = rows.filter((r) => r.audit.result === 'removable');
+  const dryPassed = removableRows.filter((r) => cleanup[r.id]?.kind === 'dry-ok');
+  const summarize = (removed: Record<string, number>) => Object.entries(removed).map(([t, n]) => `${n} ${t}`).join(', ');
+
+  // Run one cleanup step over files with a few in flight at once.
+  const overFiles = async (list: AuditRow[], step: (r: AuditRow) => Promise<void>) => {
+    const queue = [...list];
+    const worker = async () => {
+      while (queue.length > 0) await step(queue.shift()!);
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  };
+
+  /** Strip each file in the browser and check the cleaned copy. Uploads nothing. */
+  const dryRunStrip = async () => {
+    setCleanupRunning('dry');
+    await overFiles(removableRows, async (r) => {
+      setRowCleanup(r.id, { kind: 'working', text: 'Checking…' });
+      try {
+        const res = await stripCutsheetMarkups(await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id)));
+        if (res.skipped || !res.bytes) {
+          setRowCleanup(r.id, { kind: 'skip', text: res.skipped ?? 'Nothing to remove' });
+        } else {
+          setRowCleanup(r.id, { kind: 'dry-ok', text: `Would remove ${summarize(res.removed)}; cleaned copy checks out` });
+        }
+      } catch (err) {
+        setRowCleanup(r.id, { kind: 'failed', text: err instanceof Error ? err.message : String(err) });
+      }
+    });
+    setCleanupRunning(null);
+  };
+
+  /** Strip for real: originals are archived by the edge function first. */
+  const runStrip = async () => {
+    const list = dryPassed;
+    if (list.length === 0) return;
+    if (!confirm(
+      `Strip markups from ${list.length} repository file${list.length === 1 ? '' : 's'}?\n\n` +
+      'Each original is copied to /Cutsheets/Archive/{Manufacturer}/ first, then the repository file is overwritten ' +
+      'in place (same link). Projects using these sheets will print them without highlights until the in-app ' +
+      'highlight layer (Phase C) is live.',
+    )) return;
+    setCleanupRunning('live');
+    await overFiles(list, async (r) => {
+      setRowCleanup(r.id, { kind: 'working', text: 'Stripping…' });
+      try {
+        const res = await stripCutsheetMarkups(await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id)));
+        if (res.skipped || !res.bytes) {
+          setRowCleanup(r.id, { kind: 'skip', text: res.skipped ?? 'Nothing to remove' });
+          return;
+        }
+        const tempPath = `cleanup/${r.id}-${Date.now()}.pdf`;
+        const { error: upErr } = await supabase.storage
+          .from('cutsheet-temp')
+          .upload(tempPath, new Blob([res.bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), { upsert: false });
+        if (upErr) throw upErr;
+        const { data, error } = await supabase.functions.invoke<{ archivedOriginalPath?: string; error?: string }>('sharepoint-cutsheet', {
+          body: { op: 'replaceRepositoryFile', repositoryId: r.id, storagePath: tempPath, removedCount: res.removedCount },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        setRowCleanup(r.id, { kind: 'done', text: `Removed ${summarize(res.removed)}; original at ${data?.archivedOriginalPath ?? '/Archive/'}` });
+      } catch (err) {
+        setRowCleanup(r.id, { kind: 'failed', text: err instanceof Error ? err.message : String(err) });
+      }
+    });
+    setCleanupRunning(null);
+  };
+
+  /** Take a non-cutsheet file out of the repository (file moves to /Archive/Retired/). */
+  const retire = async (r: AuditRow) => {
+    const reason = prompt(
+      `Retire ${r.manufacturer} ${r.model_number} from the repository?\n\n` +
+      'The file moves to /Cutsheets/Archive/Retired/ and its repository entry is deleted. Submittal lines using it ' +
+      'lose their cutsheet link. Reason (kept in the function log):',
+      'Not a manufacturer cutsheet',
+    );
+    if (reason === null) return;
+    setRowCleanup(r.id, { kind: 'working', text: 'Retiring…' });
+    try {
+      const { data, error } = await supabase.functions.invoke<{ retiredPath?: string; unlinkedSubmittalLines?: number; error?: string }>('sharepoint-cutsheet', {
+        body: { op: 'retireRepositoryEntry', repositoryId: r.id, reason },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      setRows((cur) => cur.filter((x) => x.id !== r.id));
+      setTotal((t) => Math.max(0, t - 1));
+      alert(`Retired. File moved to ${data?.retiredPath}. ${data?.unlinkedSubmittalLines ?? 0} submittal line(s) lost the link.`);
+    } catch (err) {
+      setRowCleanup(r.id, { kind: 'failed', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
   const downloadCsv = () => {
-    const header = ['Manufacturer', 'Model', 'Result', 'Live markups', 'Markup types', 'Last saved by (producer)', 'Creator', 'Saved by Bluebeam', 'Highlighter-style blending', 'Pages', 'SharePoint path', 'Error'];
+    const header = ['Manufacturer', 'Model', 'Result', 'Live markups', 'Markup types', 'Last saved by (producer)', 'Creator', 'Saved by Bluebeam', 'Highlighter-style blending', 'Pages', 'SharePoint path', 'Error', 'Cleanup'];
     const lines = visible.map((r) => [
       r.manufacturer, r.model_number, RESULT_META[r.audit.result].label, r.audit.markupCount, markupSummary(r.audit),
       r.audit.producer, r.audit.creator, r.audit.bluebeamSaved ? 'yes' : 'no', r.audit.highlighterBlending ? 'yes' : 'no',
       r.audit.pages, r.sharepoint_path, r.audit.error ?? '',
+      cleanup[r.id]?.text ?? (r.markups_stripped_at ? `Cleaned ${r.markups_stripped_at.slice(0, 10)}` : ''),
     ].map(csvEscape).join(','));
     const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
@@ -243,6 +357,49 @@ export function CutsheetAuditPage() {
             })}
           </div>
 
+          {removableRows.length > 0 && !running && (
+            <div className="mb-5 rounded-xl border border-border bg-surface-2 shadow-sm px-5 py-4">
+              <div className="flex items-start gap-4">
+                <Eraser size={18} className="text-accent shrink-0 mt-0.5" />
+                <div className="flex-1 text-sm text-fg-2">
+                  <div className="font-semibold text-accent">Strip markups from {removableRows.length} file{removableRows.length === 1 ? '' : 's'}</div>
+                  <p className="m-0 mt-1">
+                    The dry run strips each file in your browser and checks the cleaned copy (same pages, no markups left)
+                    without uploading anything. The real strip archives each original under /Cutsheets/Archive/ first, then
+                    overwrites the repository file in place.
+                  </p>
+                  <p className="m-0 mt-1 text-orange-dark">
+                    Planned to run when the in-app highlight layer (Phase C) goes live: until then these sheets would print
+                    without highlights.
+                  </p>
+                  {(cleanupRunning || Object.keys(cleanup).length > 0) && (
+                    <div className="mt-2 text-xs">
+                      {['dry-ok', 'skip', 'done', 'failed'].map((k) => {
+                        const n = removableRows.filter((r) => cleanup[r.id]?.kind === k).length;
+                        const label = { 'dry-ok': 'ready', skip: 'skipped', done: 'stripped', failed: 'failed' }[k];
+                        return n ? <span key={k} className="mr-3">{n} {label}</span> : null;
+                      })}
+                      {cleanupRunning && <span className="inline-flex items-center gap-1"><Loader2 size={12} className="animate-spin" /> working…</span>}
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button onClick={dryRunStrip} disabled={!!cleanupRunning} className="btn-secondary disabled:opacity-60">
+                    <FlaskConical size={14} /> Dry run
+                  </button>
+                  <button
+                    onClick={runStrip}
+                    disabled={!!cleanupRunning || dryPassed.length === 0}
+                    className="btn-primary disabled:opacity-60"
+                    title={dryPassed.length === 0 ? 'Run the dry run first' : `Strip the ${dryPassed.length} files that passed the dry run`}
+                  >
+                    <Eraser size={14} /> Strip {dryPassed.length || ''} file{dryPassed.length === 1 ? '' : 's'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
             <div className="px-5 py-2.5 border-b border-border text-xs text-fg-2 flex items-center justify-between">
               <span>{filter === 'all' ? `All ${visible.length} cutsheets` : `${visible.length} ${RESULT_META[filter].label.toLowerCase()}`}</span>
@@ -258,6 +415,7 @@ export function CutsheetAuditPage() {
                   <th className="px-4 py-2.5 font-semibold">Last saved by</th>
                   <th className="px-4 py-2.5 font-semibold" title="Multiply/Darken blending or a see-through fill: what a flattened highlighter leaves behind, but also common in manufacturer artwork">Highlighter blending</th>
                   <th className="px-4 py-2.5 font-semibold text-center">Pages</th>
+                  <th className="px-4 py-2.5 font-semibold">Cleanup</th>
                   <th className="px-4 py-2.5"></th>
                 </tr>
               </thead>
@@ -279,9 +437,30 @@ export function CutsheetAuditPage() {
                       </td>
                       <td className="px-4 py-2.5 text-text-secondary">{r.audit.highlighterBlending ? 'Yes' : '—'}</td>
                       <td className="px-4 py-2.5 text-text-secondary text-center">{r.audit.pages || '—'}</td>
-                      <td className="px-4 py-2.5 text-right">
+                      <td className="px-4 py-2.5 text-xs max-w-[260px]">
+                        {(() => {
+                          const c = cleanup[r.id];
+                          if (c) {
+                            const color = c.kind === 'failed' ? 'text-red-600' : c.kind === 'done' || c.kind === 'dry-ok' ? 'text-green-700' : 'text-fg-2';
+                            return <span className={color} title={c.text}>{c.text}</span>;
+                          }
+                          if (r.markups_stripped_at) {
+                            return <span className="text-green-700" title={r.archived_original_path ?? undefined}>Cleaned {r.markups_stripped_at.slice(0, 10)}</span>;
+                          }
+                          return <span className="text-fg-2">—</span>;
+                        })()}
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
                         <button onClick={() => openFile(r.sharepoint_item_id)} className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-accent">
                           Open <ExternalLink size={11} />
+                        </button>
+                        <button
+                          onClick={() => retire(r)}
+                          disabled={!!cleanupRunning}
+                          className="ml-3 inline-flex items-center gap-1 text-xs text-text-secondary hover:text-red-600 disabled:opacity-50"
+                          title="Not a manufacturer cutsheet? Move it out of the repository"
+                        >
+                          <Archive size={11} /> Retire
                         </button>
                       </td>
                     </tr>

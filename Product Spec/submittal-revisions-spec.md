@@ -272,9 +272,23 @@ When a cutsheet is attached, the app searches the sheet's text for the model num
   - strip live markups from the 111 files (originals kept in a SharePoint `/Archive/` folder);
   - check the 5 unreadable files by hand;
   - move the misfiled Planar "Maricopa County Dunlap TI Package" out of the repository;
-  - normalize manufacturer names (`Samsung` / `Samsung Pro AV`, `Netgear` / `NETGEAR`, `RP Visual Solutions` / `RPVisual Solutions`, `Yamaha` / `Yamaha Pro Audio`).
+  - manufacturer spellings (`Samsung` / `Samsung Pro AV`, `Netgear` / `NETGEAR`, `RP Visual Solutions` / `RPVisual Solutions`, `Yamaha` / `Yamaha Pro Audio`).
 
-  This needs to happen **before** the highlight layer goes live. Otherwise sheets print with old baked-in highlights plus new ones.
+**Decided (Dec 22):**
+- **Manufacturer names stay as they are.** Matching becomes tolerant instead. Renaming would break auto-attach for whichever spelling D-Tools uses. The rule, in tiers:
+  1. exact match, as before;
+  2. the same model, where the manufacturers are equal once spacing and punctuation are ignored, or one is a whole-word prefix of the other (`Samsung` matches `Samsung Pro AV`);
+  3. the same, with model punctuation ignored too.
+
+  Tiers 2 and 3 only count when exactly one repository row fits. The same rule guards uploads and approvals against near-duplicate entries.
+- **The strip is built and dry-run tested in Phase B, but it runs on the real files when Phase C goes live.** Stripping earlier would leave those sheets with no highlights at all until then.
+
+**Built (Phase B):**
+- On the Repository Markup Audit page:
+  - **Dry run** strips each file in the browser and checks the cleaned copy (same pages, no markups left) without uploading anything.
+  - **Strip** uploads each cleaned copy. The edge function (`replaceRepositoryFile`) copies the original to `/Cutsheets/Archive/{Manufacturer}/` and then overwrites the file in place, keeping the same link. The row records `markups_stripped_at` and `archived_original_path`.
+  - **Retire** (`retireRepositoryEntry`) moves a non-cutsheet file to `/Cutsheets/Archive/Retired/` and deletes its repository row.
+- Strip-and-convert on new uploads moves to Phase C, because converting markups needs the highlight layer to exist.
 
 ---
 
@@ -285,8 +299,8 @@ Each phase ships on its own and leaves the tool working.
 | Phase | Scope | Depends on |
 |---|---|---|
 | **A. Packages and revisions** | One package per project; landing page with revision list; auto-scaffold Rev 0 on first open; Connect D-Tools from the landing page; Draft Rev 0 follows the BoM on each sync; Submit freezes; Revise → next Draft; frozen PDF kept; revision history page; migrate existing submittals (one rev each); update the MCP submittal tools. | — |
-| **B. Repository cleanup** | Strip the 111, check the 5, archive originals, fix the misfiled doc, normalize manufacturer names; strip-and-convert on new uploads. | Audit (done) |
-| **C. Highlight layer** | Viewer, manual highlights, stored per line, drawn in at export, copied on revise, file-version check. | A, B |
+| **B. Repository cleanup** | Strip tool with dry run and archive-first replace (run on the real files when C goes live); retire misfiled entries; tolerant manufacturer/model matching instead of renaming. The 5 unreadable files are a manual check. | Audit (done) |
+| **C. Highlight layer** | Viewer, manual highlights, stored per line, drawn in at export, copied on revise, file-version check; strip-and-convert on new uploads; run the Phase B strip on the 111 files at go-live. | A, B |
 | **D. Change detection** | "Changes since Rev N" section; BoM-vs-revision diff matched to COs, incl. qty splits (§3.7); pending / external / internal / no-impact / unmerged / no-CO groups; the phase-dependent no-CO rule; Internal "Include in package" (hidden until on). | A |
 | **E. CO revisions and printing** | Review approved changes → build the next revision with Added / Removed / Qty tags; fold into an open Draft; first package with approved COs already in place (§3.6); inline CO flags and strike-throughs in the printed BoM; COs on cover and history page. | D |
 | **F. Pending CO workspace** | Separate pending area with not-contracted styling; prep carries into the revision on approval; discard on rejection; watermarked pending packet with a sent log. | D, C |
