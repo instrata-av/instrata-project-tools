@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info, Highlighter, AlertTriangle } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -13,6 +13,9 @@ import { uploadFile } from '../lib/storage';
 import { listExcludedForSubmittal } from '../utils/submittalExclusions';
 import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
 import { buildLineage } from '../utils/submittalRfis';
+import { CutsheetHighlighter } from '../components/CutsheetHighlighter';
+import { currentFileRefs, hasCutsheet } from '../utils/cutsheetSource';
+import { highlightState, prepareCutsheetUpload, type HighlightState } from '../utils/cutsheetHighlights';
 import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
@@ -81,6 +84,11 @@ export function SubmittalDetail() {
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   // Line item whose Notes | RFI modal is open.
   const [notesItemId, setNotesItemId] = useState<string | null>(null);
+  // Line item whose cutsheet is open in the highlight viewer.
+  const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
+  // Which file each highlighted line's cutsheet is now (SharePoint item id),
+  // to tell highlights that still fit from ones drawn on a replaced file.
+  const [fileRefs, setFileRefs] = useState<Map<string, string>>(new Map());
   const allRfis = useStore((s) => s.rfis);
 
   // Writes to submittal_items are RLS-gated to project-team members (admins
@@ -111,6 +119,24 @@ export function SubmittalDetail() {
   useEffect(() => {
     if (followsBom && canEdit && submittalId) syncDraftWithBoM(submittalId);
   }, [followsBom, canEdit, submittalId, bomItems.length, syncDraftWithBoM]);
+
+  // Only lines that have highlights need their current file looked up.
+  const highlighted = (submittal?.items ?? []).filter((i) => i.cutsheetHighlights?.boxes.length && hasCutsheet(i));
+  const fileRefsKey = highlighted
+    .map((i) => `${i.id}:${i.cutsheetRepositoryId ?? ''}:${i.cutsheetStagingId ?? ''}:${i.cutSheetData?.length ?? 0}`)
+    .join('|');
+  useEffect(() => {
+    if (!fileRefsKey) return;
+    let cancelled = false;
+    const lines = (useStore.getState().submittals.find((x) => x.id === submittalId)?.items ?? [])
+      .filter((i) => i.cutsheetHighlights?.boxes.length && hasCutsheet(i));
+    currentFileRefs(lines)
+      .then((refs) => { if (!cancelled) setFileRefs(refs); })
+      .catch((err) => console.warn('[SubmittalDetail] cutsheet file lookup failed:', err));
+    return () => { cancelled = true; };
+  }, [fileRefsKey, submittalId]);
+  const highlightStateOf = (item: SubmittalItem): HighlightState =>
+    hasCutsheet(item) ? highlightState(item, fileRefs.get(item.id)) : 'none';
 
   const [revising, setRevising] = useState(false);
   const [detailsForm, setDetailsForm] = useState<{ title: string; preparedBy: string; submittedTo: string; notes: string } | null>(null);
@@ -227,11 +253,16 @@ export function SubmittalDetail() {
     });
   };
 
-  const handleCutSheetUpload = async (itemId: string, file: File) => {
+  const handleCutSheetUpload = async (itemId: string, chosen: File) => {
+    let file = chosen;
     const item = submittal.items.find((i) => i.id === itemId);
     if (!item) return;
     setUploadingItemId(itemId);
     try {
+      // Strip-and-convert: markups in the file become this line's highlights,
+      // and only the clean file is uploaded.
+      const prepared = await prepareCutsheetUpload(file);
+      file = prepared.file;
       if (isSupabaseConfigured()) {
         // Upload directly to a temp Storage bucket to bypass the ~5MB edge
         // function body limit — image-heavy PDFs easily exceed that threshold.
@@ -270,11 +301,18 @@ export function SubmittalDetail() {
           updateItem(submittalId!, itemId, {
             cutsheetRepositoryId: data.matched.repositoryId,
             cutSheetName: path,
+            // The file's markups were drawn on the upload, not on the
+            // repository's copy: keep them, flagged for a check.
+            ...(prepared.boxes.length ? { cutsheetHighlights: { fileRef: `upload:${crypto.randomUUID()}`, boxes: prepared.boxes } } : {}),
           });
         } else if (data?.staged) {
+          const stagingId = data.staged.stagingId;
+          const refs = prepared.boxes.length ? await currentFileRefs([{ id: itemId, cutsheetStagingId: stagingId }]) : new Map<string, string>();
+          const ref = refs.get(itemId);
           updateItem(submittalId!, itemId, {
-            cutsheetStagingId: data.staged.stagingId,
+            cutsheetStagingId: stagingId,
             cutSheetName: file.name,
+            ...(ref ? { cutsheetHighlights: { fileRef: ref, boxes: prepared.boxes } } : {}),
           });
         } else {
           throw new Error('SharePoint upload returned no result');
@@ -290,8 +328,13 @@ export function SubmittalDetail() {
           reader.onerror = () => reject(reader.error);
           reader.readAsDataURL(file);
         });
-        updateItem(submittalId!, itemId, { cutSheetPath: file.name, cutSheetData: base64 });
+        const ref = prepared.boxes.length ? (await currentFileRefs([{ id: itemId, cutSheetData: base64 }])).get(itemId) : undefined;
+        updateItem(submittalId!, itemId, {
+          cutSheetPath: file.name, cutSheetData: base64,
+          ...(ref ? { cutsheetHighlights: { fileRef: ref, boxes: prepared.boxes } } : {}),
+        });
       }
+      if (prepared.note) alert(prepared.note);
     } catch (err) {
       console.error('Cutsheet upload failed:', err);
       alert(`Cutsheet upload failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -480,6 +523,10 @@ export function SubmittalDetail() {
             disabled={exporting}
             onClick={async () => {
               if (!project) return;
+              const stale = submittal.items.filter((i) => highlightStateOf(i) === 'stale');
+              if (stale.length && !window.confirm(
+                `${stale.length} line${stale.length === 1 ? ' has' : 's have'} highlights drawn on an older cutsheet (${stale.map((i) => i.model).join(', ')}). They won't print until checked. Export anyway?`,
+              )) return;
               setExporting(true);
               try {
                 const filed = await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId), {
@@ -637,6 +684,23 @@ export function SubmittalDetail() {
         </div>
       )}
 
+      {highlightItemId && (() => {
+        const hlItem = submittal.items.find((i) => i.id === highlightItemId);
+        return hlItem ? (
+          <CutsheetHighlighter
+            item={hlItem}
+            projectId={projectId!}
+            editable={editable}
+            readOnlyReason={!isDraft ? `${revLabel} was submitted and is read-only.` : 'Only the project team can edit highlights.'}
+            onSave={(next) => {
+              updateItem(submittalId!, hlItem.id, { cutsheetHighlights: next });
+              if (next) setFileRefs((m) => new Map(m).set(hlItem.id, next.fileRef));
+            }}
+            onClose={() => setHighlightItemId(null)}
+          />
+        ) : null;
+      })()}
+
       {notesItemId && (() => {
         const notesItem = submittal.items.find((i) => i.id === notesItemId);
         return notesItem ? (
@@ -770,6 +834,7 @@ export function SubmittalDetail() {
                     </td>
                   )}
                   <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                     {uploadingItemId === item.id ? (
                       <span className="text-xs text-text-secondary inline-flex items-center gap-1.5">
                         <Loader2 size={12} className="animate-spin" />
@@ -839,6 +904,15 @@ export function SubmittalDetail() {
                         />
                       </label>
                     )}
+                    {uploadingItemId !== item.id && hasCutsheet(item) && (
+                      <HighlightButton
+                        state={highlightStateOf(item)}
+                        count={item.cutsheetHighlights?.boxes.length ?? 0}
+                        editable={editable}
+                        onClick={() => setHighlightItemId(item.id)}
+                      />
+                    )}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     {(() => {
@@ -1122,5 +1196,39 @@ function ItemApprovalCell({
         )}
       </div>
     </div>
+  );
+}
+
+/** Opens the cutsheet viewer. Shows the highlight count, or a warning when
+ *  the highlights were drawn on a file that has since been replaced. */
+function HighlightButton({ state, count, editable, onClick }: {
+  state: HighlightState;
+  count: number;
+  editable: boolean;
+  onClick: () => void;
+}) {
+  if (state === 'stale') {
+    return (
+      <button
+        onClick={onClick}
+        className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 hover:bg-amber-100"
+        title="The cutsheet changed since these highlights were drawn. They won't print until checked."
+      >
+        <AlertTriangle size={10} /> Check highlights
+      </button>
+    );
+  }
+  if (!count && !editable) return null;
+  return (
+    <button
+      onClick={onClick}
+      className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors ${
+        count ? 'text-yellow-900 bg-yellow-100 hover:bg-yellow-200' : 'text-text-secondary hover:text-accent hover:bg-surface'
+      }`}
+      title={count ? `${count} highlight${count === 1 ? '' : 's'}: open the cutsheet` : 'Open the cutsheet to highlight it'}
+    >
+      <Highlighter size={11} />
+      {count ? count : 'Highlight'}
+    </button>
   );
 }

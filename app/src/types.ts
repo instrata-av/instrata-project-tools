@@ -522,6 +522,33 @@ export interface SubmittalItem {
   fromBom?: boolean;
   /** The same line in the revision this one was copied from. */
   carriedFromItemId?: string;
+  /** Highlights drawn on this line's cutsheet (Phase C). Printed onto a copy
+   *  of the sheet at export; the repository file stays clean. null clears. */
+  cutsheetHighlights?: CutsheetHighlights | null;
+}
+
+/** Where a highlight box came from: drawn in the app, placed automatically
+ *  from the model number, or carried over from markups in an uploaded file. */
+export type HighlightSource = 'manual' | 'auto' | 'imported';
+
+/** One highlight box, in 0-1 coordinates of the page's crop box, PDF
+ *  orientation (origin bottom-left, page rotation not applied). */
+export interface HighlightBox {
+  /** 1-based page number. */
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  source: HighlightSource;
+}
+
+export interface CutsheetHighlights {
+  /** The file the boxes were drawn on: its SharePoint item id, or
+   *  `file:...` / `inline:...` for legacy and demo uploads. When the line's
+   *  cutsheet no longer matches, the boxes don't print until checked. */
+  fileRef: string;
+  boxes: HighlightBox[];
 }
 
 // ===================== RFIs =====================

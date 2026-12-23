@@ -45,8 +45,58 @@ function recordUsage(opts: { cutsheetId: string; projectId: string; usedIn: stri
   })();
 }
 
+/** The legacy/demo half of a file reference: a storage URL, or a short
+ *  fingerprint of an inline base64 upload (demo mode). */
+function legacyFileRef(cutSheetData: string): string {
+  if (isUrl(cutSheetData)) return `file:${cutSheetData}`;
+  // FNV-1a over the whole string: cheap, and stable across reloads.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < cutSheetData.length; i++) {
+    h ^= cutSheetData.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `inline:${cutSheetData.length}:${(h >>> 0).toString(16)}`;
+}
+
+type CutsheetSourceFields = Pick<SubmittalItem, 'cutSheetData' | 'cutsheetRepositoryId' | 'cutsheetStagingId'>;
+
 /**
- * Fetch the cutsheet bytes for a submittal item from its current source.
+ * Which file a line's cutsheet is right now, as a highlight fileRef: the
+ * SharePoint item id for repository and staged files (approving a staged
+ * upload moves it but keeps the id), `file:`/`inline:` for legacy uploads.
+ * Looks up every line in two queries. Lines with no cutsheet are left out.
+ */
+export async function currentFileRefs(items: (CutsheetSourceFields & { id: string })[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const repoIds = [...new Set(items.map((i) => i.cutsheetRepositoryId).filter((x): x is string => !!x))];
+  const stagingIds = [...new Set(items
+    .filter((i) => !i.cutsheetRepositoryId && i.cutsheetStagingId)
+    .map((i) => i.cutsheetStagingId!))];
+  const [repo, staging] = await Promise.all([
+    repoIds.length
+      ? supabase.from('cutsheet_repository').select('id, sharepoint_item_id').in('id', repoIds)
+      : Promise.resolve({ data: [] as { id: string; sharepoint_item_id: string }[], error: null }),
+    stagingIds.length
+      ? supabase.from('cutsheet_staging').select('id, sharepoint_item_id').in('id', stagingIds)
+      : Promise.resolve({ data: [] as { id: string; sharepoint_item_id: string }[], error: null }),
+  ]);
+  if (repo.error) throw new Error(`Repository lookup failed: ${repo.error.message}`);
+  if (staging.error) throw new Error(`Staging lookup failed: ${staging.error.message}`);
+  const repoMap = new Map((repo.data ?? []).map((r) => [r.id, r.sharepoint_item_id]));
+  const stagingMap = new Map((staging.data ?? []).map((r) => [r.id, r.sharepoint_item_id]));
+  for (const i of items) {
+    const ref = i.cutsheetRepositoryId ? repoMap.get(i.cutsheetRepositoryId)
+      : i.cutsheetStagingId ? stagingMap.get(i.cutsheetStagingId)
+      : i.cutSheetData ? legacyFileRef(i.cutSheetData)
+      : undefined;
+    if (ref) out.set(i.id, ref);
+  }
+  return out;
+}
+
+/**
+ * Fetch the cutsheet for a submittal item from its current source, with the
+ * fileRef that identifies that file (see currentFileRefs).
  * Order of precedence:
  *   1. cutsheetRepositoryId — approved canonical cutsheet (also records usage)
  *   2. cutsheetStagingId    — pending review, staged in SharePoint
@@ -55,11 +105,11 @@ function recordUsage(opts: { cutsheetId: string; projectId: string; usedIn: stri
  * @param projectId Used by the usage analytics insert when the source is repo.
  * @param usedIn   Tag for the usage row, e.g. 'submittal' / 'om_manual'.
  */
-export async function fetchCutsheetBytes(
-  item: Pick<SubmittalItem, 'cutSheetData' | 'cutsheetRepositoryId' | 'cutsheetStagingId'>,
+export async function fetchCutsheetSource(
+  item: CutsheetSourceFields,
   projectId: string,
   usedIn = 'submittal',
-): Promise<Uint8Array> {
+): Promise<{ bytes: Uint8Array; fileRef: string }> {
   // 1. Approved repository cutsheet
   if (item.cutsheetRepositoryId) {
     const { data: row, error } = await supabase
@@ -73,7 +123,7 @@ export async function fetchCutsheetBytes(
     const url = await getSharepointDownloadUrl(row.sharepoint_item_id);
     const bytes = await fetchFileBytes(url);
     recordUsage({ cutsheetId: item.cutsheetRepositoryId, projectId, usedIn });
-    return bytes;
+    return { bytes, fileRef: row.sharepoint_item_id };
   }
 
   // 2. Pending staged cutsheet — engineer can still ship the submittal while
@@ -88,14 +138,24 @@ export async function fetchCutsheetBytes(
     if (!row?.sharepoint_item_id) throw new Error('Staging row missing SharePoint item id');
 
     const url = await getSharepointDownloadUrl(row.sharepoint_item_id);
-    return fetchFileBytes(url);
+    return { bytes: await fetchFileBytes(url), fileRef: row.sharepoint_item_id };
   }
 
   // 3. Legacy Supabase storage (URL) or in-memory base64 (demo mode)
   if (item.cutSheetData) {
-    if (isUrl(item.cutSheetData)) return fetchFileBytes(item.cutSheetData);
-    return Uint8Array.from(atob(item.cutSheetData), (c) => c.charCodeAt(0));
+    const fileRef = legacyFileRef(item.cutSheetData);
+    if (isUrl(item.cutSheetData)) return { bytes: await fetchFileBytes(item.cutSheetData), fileRef };
+    return { bytes: Uint8Array.from(atob(item.cutSheetData), (c) => c.charCodeAt(0)), fileRef };
   }
 
   throw new Error('No cutsheet source on item');
+}
+
+/** Just the bytes; see fetchCutsheetSource. */
+export async function fetchCutsheetBytes(
+  item: CutsheetSourceFields,
+  projectId: string,
+  usedIn = 'submittal',
+): Promise<Uint8Array> {
+  return (await fetchCutsheetSource(item, projectId, usedIn)).bytes;
 }

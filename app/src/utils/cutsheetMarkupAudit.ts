@@ -15,6 +15,7 @@
 //     plenty of manufacturer PDFs use Multiply blending in their artwork.
 
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from 'pdf-lib';
+import type { HighlightBox } from '../types';
 
 export type AuditResult = 'clean' | 'removable' | 'flattened' | 'unreadable';
 
@@ -223,4 +224,86 @@ export async function stripCutsheetMarkups(input: Uint8Array): Promise<StripResu
     };
   }
   return { bytes, removed, removedCount, pages: pages.length };
+}
+
+// Markups that mark a place on the sheet, and so convert into highlight
+// boxes. Text-based ones (notes, free text, stamps, carets, plain lines)
+// have no box worth keeping and are only counted.
+const QUAD_SUBTYPES = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly']);
+const RECT_SUBTYPES = new Set(['Square', 'Circle', 'Polygon', 'PolyLine', 'Ink']);
+
+export interface MarkupBoxes {
+  /** Boxes in 0-1 coordinates of each page's crop box (PDF orientation). */
+  boxes: HighlightBox[];
+  /** Markups that had no box to convert (notes, free text, stamps, …). */
+  dropped: Record<string, number>;
+  droppedCount: number;
+}
+
+const numbersOf = (obj: PDFObject | undefined): number[] | undefined => {
+  if (!(obj instanceof PDFArray)) return undefined;
+  const out = obj.asArray().map((o) => (o instanceof PDFNumber ? o.asNumber() : NaN));
+  return out.some((n) => Number.isNaN(n)) ? undefined : out;
+};
+
+/**
+ * Read the live markups in a cutsheet as highlight boxes, before the file is
+ * stripped: highlights/underlines become one box per marked line (their
+ * QuadPoints), boxes/clouds/ink become their bounding box. Read-only.
+ */
+export async function extractMarkupBoxes(bytes: Uint8Array): Promise<MarkupBoxes> {
+  const result: MarkupBoxes = { boxes: [], dropped: {}, droppedCount: 0 };
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
+  } catch {
+    return result;
+  }
+  doc.getPages().forEach((page, idx) => {
+    const annots = page.node.Annots();
+    if (!annots) return;
+    // pdf.js shows the crop box clipped to the media box; match it.
+    const media = page.getMediaBox();
+    const crop = page.getCropBox();
+    const x0 = Math.max(media.x, crop.x);
+    const y0 = Math.max(media.y, crop.y);
+    const x1 = Math.min(media.x + media.width, crop.x + crop.width);
+    const y1 = Math.min(media.y + media.height, crop.y + crop.height);
+    const pw = x1 - x0;
+    const ph = y1 - y0;
+    if (pw <= 0 || ph <= 0) return;
+
+    const push = (xs: number[], ys: number[]) => {
+      const bx0 = Math.max(0, (Math.min(...xs) - x0) / pw);
+      const by0 = Math.max(0, (Math.min(...ys) - y0) / ph);
+      const bx1 = Math.min(1, (Math.max(...xs) - x0) / pw);
+      const by1 = Math.min(1, (Math.max(...ys) - y0) / ph);
+      if (bx1 - bx0 <= 0.002 || by1 - by0 <= 0.002) return;
+      result.boxes.push({ page: idx + 1, x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0, source: 'imported' });
+    };
+
+    for (let i = 0; i < annots.size(); i++) {
+      const annot = annots.lookupMaybe(i, PDFDict);
+      const subtype = annot ? nameOf(annot.get(PDFName.of('Subtype'))) : undefined;
+      if (!annot || !subtype || !MARKUP_SUBTYPES.has(subtype)) continue;
+      const rect = numbersOf(annot.get(PDFName.of('Rect')));
+      if (QUAD_SUBTYPES.has(subtype)) {
+        const quads = numbersOf(annot.get(PDFName.of('QuadPoints')));
+        if (quads && quads.length >= 8) {
+          for (let q = 0; q + 8 <= quads.length; q += 8) {
+            const pts = quads.slice(q, q + 8);
+            push([pts[0], pts[2], pts[4], pts[6]], [pts[1], pts[3], pts[5], pts[7]]);
+          }
+          continue;
+        }
+        if (rect && rect.length === 4) { push([rect[0], rect[2]], [rect[1], rect[3]]); continue; }
+      } else if (RECT_SUBTYPES.has(subtype) && rect && rect.length === 4) {
+        push([rect[0], rect[2]], [rect[1], rect[3]]);
+        continue;
+      }
+      result.dropped[subtype] = (result.dropped[subtype] ?? 0) + 1;
+      result.droppedCount++;
+    }
+  });
+  return result;
 }

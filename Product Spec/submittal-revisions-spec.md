@@ -220,12 +220,9 @@ These carry into a revision when the CO is approved.
 - sent by, sent at
 - `pdf_path` — the packet as sent
 
-**`submittal_item_highlights`** (new) — the highlight layer (§6)
-- `submittal_item_id`
-- `cutsheet_file_ref` — repository ID + SharePoint eTag of the file version
-- `page int`
-- `rects jsonb` — boxes in 0–1 page coordinates
-- `source` — `auto` / `manual` / `imported`
+**`submittal_items.cutsheet_highlights jsonb`** — the highlight layer (§6), built in Phase C as a column on the line rather than a separate table, so Revise, the freeze guard and the MCP tools pick it up with the rest of the line:
+- `fileRef` — the file the boxes were drawn on (its SharePoint item id; `file:` / `inline:` for legacy and demo uploads)
+- `boxes` — `{ page, x, y, w, h, source }`, 0–1 coordinates of the page's crop box; `source` is `manual` / `auto` / `imported`
 
 The RFI links (`submittal_item_id`), soft-remove and custom order from the earlier work on this branch carry straight over.
 
@@ -252,7 +249,8 @@ The repository holds **clean manufacturer sheets only**. Highlights belong to a 
 - An in-app cutsheet viewer (`pdfjs-dist`) opens from the line's Cutsheet cell.
 - Drag to draw a highlight box. Click a box to remove it.
 - Boxes are stored per page in 0–1 coordinates, so they survive zoom and page size.
-- Each highlight remembers the file version (SharePoint eTag) it was drawn on. If the repository file is later replaced, the line shows **"Cutsheet updated — check highlights"** instead of silently drawing boxes in the wrong place.
+- Each line's highlights remember the file they were drawn on. If the line's cutsheet changes, the line shows **"Check highlights"** instead of silently drawing boxes in the wrong place. Those highlights don't print until someone keeps or clears them in the viewer, and Export warns first.
+  - *Built differently from the first draft:* the file is identified by its SharePoint item id, not its eTag. The eTag changes when the markup strip rewrites a file, even though nothing on the page moves, so it would flag all 111 cleaned sheets. The item id survives approval (the staged file is moved, not copied) and the strip (overwritten in place), and changes when a line is pointed at another file (duplicate, new upload, another repository row). Not caught: someone replacing a repository file directly in SharePoint.
 
 ### 6.3 Shared cutsheets
 
@@ -289,6 +287,14 @@ When a cutsheet is attached, the app searches the sheet's text for the model num
   - **Strip** uploads each cleaned copy. The edge function (`replaceRepositoryFile`) copies the original to `/Cutsheets/Archive/{Manufacturer}/` and then overwrites the file in place, keeping the same link. The row records `markups_stripped_at` and `archived_original_path`.
   - **Retire** (`retireRepositoryEntry`) moves a non-cutsheet file to `/Cutsheets/Archive/Retired/` and deletes its repository row.
 - Strip-and-convert on new uploads moves to Phase C, because converting markups needs the highlight layer to exist.
+
+**Built (Phase C, Dec 22):**
+- **Viewer** (`CutsheetHighlighter`, pdf.js loaded on first open): Highlight button in each line's Cutsheet cell, with the count. Drag to draw, click to remove, zoom, Clear all. Saves as you go. Read-only on submitted revisions.
+- **Export** draws each line's boxes onto its copy of the sheet (yellow, multiply). Lines printed together (OFE and supplied copies of one part) combine their highlights on the one copy.
+- **Revise** copies highlights with the line; the freeze guard treats them as content.
+- **Uploads:** markups in an uploaded file become that line's highlights (`imported`), then the clean copy is uploaded. Highlights, underlines and strike-outs convert per marked line; boxes, clouds and ink convert to their outline. Notes and text boxes can't convert and are removed with a message. When the upload matches an existing repository file, the converted highlights are kept but flagged for a check, since they were drawn on the uploaded copy.
+- **Go-live strip** (Repository Markup Audit): before each file is stripped, its markups are copied into the highlights of open Draft lines that use it and have none of their own, so those packages print as before. The dry run reports how many lines would get them. If the replace fails, the copy is undone. Submitted revisions keep their PDF as sent.
+- **Not yet:** automatic model-number highlights (`auto`) are Phase G.
 
 ---
 

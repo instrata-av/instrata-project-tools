@@ -2,7 +2,8 @@ import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes } from 'pd
 import type { Submittal, SubmittalItem, Project, RFI } from '../types';
 import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
-import { fetchCutsheetBytes, hasCutsheet } from './cutsheetSource';
+import { fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
+import { drawHighlights, printableBoxes } from './cutsheetHighlights';
 import { sanitizePdfText as sanitize } from './pdfText';
 import { fileGeneratedPdf, type ProjectFile } from '../lib/projectFiles';
 
@@ -306,12 +307,16 @@ export async function exportSubmittalPDF(
   // owner-furnished copy of a part as a separate line item from the
   // Instrata-supplied copy (so the BoM-by-Room can flag it), and auto-attach
   // gives both the same repository cutsheet. Print it once.
-  const seenCutsheetKeys = new Set<string>();
+  const cutsheetKey = (item: SubmittalItem) => `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
+  // Every line that shares a printed cutsheet, so all their highlights land
+  // on the one copy.
+  const linesByCutsheetKey = new Map<string, SubmittalItem[]>();
   const itemsWithCutsheets = sortedItems.filter((item) => {
     if (!hasCutsheet(item)) return false;
-    const key = `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
-    if (seenCutsheetKeys.has(key)) return false;
-    seenCutsheetKeys.add(key);
+    const key = cutsheetKey(item);
+    const seen = linesByCutsheetKey.get(key);
+    if (seen) { seen.push(item); return false; }
+    linesByCutsheetKey.set(key, [item]);
     return true;
   });
   if (itemsWithCutsheets.length > 0) {
@@ -546,9 +551,14 @@ export async function exportSubmittalPDF(
       // fetchCutsheetBytes resolves the right source (repository → SharePoint
       // download URL, staging → SharePoint, legacy → Supabase storage or
       // base64) and records usage analytics for repository-sourced cutsheets.
-      const cutsheetBytes = await fetchCutsheetBytes(item, project.id, 'submittal');
+      const { bytes: cutsheetBytes, fileRef } = await fetchCutsheetSource(item, project.id, 'submittal');
       const cutsheetPdf = await PDFDocument.load(cutsheetBytes);
       const pages = await pdfDoc.copyPages(cutsheetPdf, cutsheetPdf.getPageIndices());
+      // The highlight layer: boxes drawn on this exact file, from every line
+      // that prints this sheet. Boxes drawn on another file don't print (the
+      // line shows "check highlights" in the app instead).
+      const boxes = printableBoxes(linesByCutsheetKey.get(cutsheetKey(item)) ?? [item], fileRef);
+      pages.forEach((page, i) => drawHighlights(page, boxes.filter((b) => b.page === i + 1)));
 
       const startPageNum = currentPageNum + 1;
       cutsheetPageMap.push({ item, startPage: startPageNum });

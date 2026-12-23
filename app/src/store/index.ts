@@ -206,6 +206,7 @@ function rowToSubmittalItem(r: any): SubmittalItem {
     removedByName: r.removed_by_name ?? undefined,
     fromBom: r.from_bom ?? false,
     carriedFromItemId: r.carried_from_item_id ?? undefined,
+    cutsheetHighlights: r.cutsheet_highlights ?? undefined,
   };
 }
 function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
@@ -231,6 +232,7 @@ function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
   if (item.removedByName !== undefined) row.removed_by_name = item.removedByName;
   if (item.fromBom !== undefined) row.from_bom = item.fromBom;
   if (item.carriedFromItemId !== undefined) row.carried_from_item_id = item.carriedFromItemId;
+  if (item.cutsheetHighlights !== undefined) row.cutsheet_highlights = item.cutsheetHighlights;
   return row;
 }
 

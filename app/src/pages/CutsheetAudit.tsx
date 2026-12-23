@@ -14,6 +14,11 @@
 // cleaned copy; the edge function archives the original under
 // /Cutsheets/Archive/ before overwriting the file in place. Retire takes a
 // file that isn't a manufacturer cutsheet out of the repository.
+//
+// Phase C: before a file is stripped, its markups are copied into the
+// highlight layer of every open (Draft) submittal line that uses it and has
+// no highlights of its own, so those packages print the same as before.
+// Submitted revisions keep the PDF as sent.
 
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,7 +28,8 @@ import { fetchFileBytes } from '../lib/storage';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui';
 import { getSharepointDownloadUrl } from '../utils/cutsheetSource';
-import { auditCutsheetPdf, stripCutsheetMarkups, type AuditResult, type MarkupAudit } from '../utils/cutsheetMarkupAudit';
+import { auditCutsheetPdf, extractMarkupBoxes, stripCutsheetMarkups, type AuditResult, type MarkupAudit } from '../utils/cutsheetMarkupAudit';
+import type { CutsheetHighlights } from '../types';
 
 interface RepoRow {
   id: string;
@@ -45,6 +51,20 @@ type CleanupState =
 
 interface AuditRow extends RepoRow {
   audit: MarkupAudit;
+}
+
+/** Open (Draft) submittal lines using a repository file, with no highlights
+ *  of their own: the lines a strip carries the file's markups over to. */
+async function draftLinesToCarry(repositoryId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('submittal_items')
+    .select('id, cutsheet_highlights, submittals!inner(status)')
+    .eq('cutsheet_repository_id', repositoryId)
+    .eq('submittals.status', 'Draft');
+  if (error) throw new Error(`Submittal line lookup failed: ${error.message}`);
+  return (data ?? [])
+    .filter((l) => !(l.cutsheet_highlights as CutsheetHighlights | null)?.boxes?.length)
+    .map((l) => l.id as string);
 }
 
 const PAGE_ROWS = 1000;
@@ -185,11 +205,17 @@ export function CutsheetAuditPage() {
     await overFiles(removableRows, async (r) => {
       setRowCleanup(r.id, { kind: 'working', text: 'Checking…' });
       try {
-        const res = await stripCutsheetMarkups(await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id)));
+        const bytes = await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id));
+        const [res, marks, lines] = await Promise.all([
+          stripCutsheetMarkups(bytes), extractMarkupBoxes(bytes), draftLinesToCarry(r.id),
+        ]);
         if (res.skipped || !res.bytes) {
           setRowCleanup(r.id, { kind: 'skip', text: res.skipped ?? 'Nothing to remove' });
         } else {
-          setRowCleanup(r.id, { kind: 'dry-ok', text: `Would remove ${summarize(res.removed)}; cleaned copy checks out` });
+          const carry = marks.boxes.length && lines.length
+            ? `; ${marks.boxes.length} highlight${marks.boxes.length === 1 ? '' : 's'} would carry over to ${lines.length} open draft line${lines.length === 1 ? '' : 's'}`
+            : '';
+          setRowCleanup(r.id, { kind: 'dry-ok', text: `Would remove ${summarize(res.removed)}${carry}; cleaned copy checks out` });
         }
       } catch (err) {
         setRowCleanup(r.id, { kind: 'failed', text: err instanceof Error ? err.message : String(err) });
@@ -205,29 +231,45 @@ export function CutsheetAuditPage() {
     if (!confirm(
       `Strip markups from ${list.length} repository file${list.length === 1 ? '' : 's'}?\n\n` +
       'Each original is copied to /Cutsheets/Archive/{Manufacturer}/ first, then the repository file is overwritten ' +
-      'in place (same link). Projects using these sheets will print them without highlights until the in-app ' +
-      'highlight layer (Phase C) is live.',
+      'in place (same link). Its markups are copied into the highlights of open draft submittal lines that use it ' +
+      'and have none of their own. Submitted revisions keep the PDF as sent.',
     )) return;
     setCleanupRunning('live');
     await overFiles(list, async (r) => {
       setRowCleanup(r.id, { kind: 'working', text: 'Stripping…' });
       try {
-        const res = await stripCutsheetMarkups(await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id)));
+        const bytes = await fetchFileBytes(await getSharepointDownloadUrl(r.sharepoint_item_id));
+        const [res, marks] = await Promise.all([stripCutsheetMarkups(bytes), extractMarkupBoxes(bytes)]);
         if (res.skipped || !res.bytes) {
           setRowCleanup(r.id, { kind: 'skip', text: res.skipped ?? 'Nothing to remove' });
           return;
         }
+        // Carry the markups over first; undone below if the replace fails.
+        // The strip leaves the page geometry alone and keeps the SharePoint
+        // item id, so boxes keyed to that id stay valid on the clean file.
+        const carried = marks.boxes.length ? await draftLinesToCarry(r.id) : [];
+        if (carried.length) {
+          const highlights: CutsheetHighlights = { fileRef: r.sharepoint_item_id, boxes: marks.boxes };
+          const { error: hlErr } = await supabase.from('submittal_items').update({ cutsheet_highlights: highlights }).in('id', carried);
+          if (hlErr) throw new Error(`Carrying highlights over failed: ${hlErr.message}`);
+        }
+        const undoCarry = async () => {
+          if (carried.length) await supabase.from('submittal_items').update({ cutsheet_highlights: null }).in('id', carried);
+        };
         const tempPath = `cleanup/${r.id}-${Date.now()}.pdf`;
         const { error: upErr } = await supabase.storage
           .from('cutsheet-temp')
           .upload(tempPath, new Blob([res.bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), { upsert: false });
-        if (upErr) throw upErr;
+        if (upErr) { await undoCarry(); throw upErr; }
         const { data, error } = await supabase.functions.invoke<{ archivedOriginalPath?: string; error?: string }>('sharepoint-cutsheet', {
           body: { op: 'replaceRepositoryFile', repositoryId: r.id, storagePath: tempPath, removedCount: res.removedCount },
         });
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
-        setRowCleanup(r.id, { kind: 'done', text: `Removed ${summarize(res.removed)}; original at ${data?.archivedOriginalPath ?? '/Archive/'}` });
+        if (error || data?.error) {
+          await undoCarry();
+          throw error ?? new Error(data!.error);
+        }
+        const carryText = carried.length ? `; highlights carried to ${carried.length} open draft line${carried.length === 1 ? '' : 's'}` : '';
+        setRowCleanup(r.id, { kind: 'done', text: `Removed ${summarize(res.removed)}${carryText}; original at ${data?.archivedOriginalPath ?? '/Archive/'}` });
       } catch (err) {
         setRowCleanup(r.id, { kind: 'failed', text: err instanceof Error ? err.message : String(err) });
       }
