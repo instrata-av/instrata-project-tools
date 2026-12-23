@@ -113,7 +113,7 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     async ({ project_id, open_only }) => {
       let q = supa
         .from('rfis')
-        .select('id, number, subject, spec_section, description, status, response_due, answered_at, answered_by, response_summary, location_ref, product_ref, created_at')
+        .select('id, number, subject, spec_section, description, status, response_due, answered_at, answered_by, response_summary, location_ref, product_ref, product_label, submittal_item_id, created_at')
         .eq('project_id', project_id)
         .order('created_at', { ascending: false });
       if (open_only) q = q.eq('status', 'Open');
@@ -128,8 +128,10 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     {
       title: 'List submittals',
       description:
-        'List submittal packages for a project. Set include_items to also return each ' +
-        'package’s line items, including per-item cutsheet match status: has_cutsheet is ' +
+        'List a project’s submittal package revisions, newest first (rev_number). A project ' +
+        'has one package tracked as revisions; only the Draft one (if any) can be edited, ' +
+        'and a submitted revision is read-only. Set include_items to also return each ' +
+        'revision’s line items, including per-item cutsheet match status: has_cutsheet is ' +
         'true when a cutsheet PDF is already attached, and cutsheet_source says where it ' +
         'came from ("repository" = approved SharePoint repo, "staging" = uploaded and ' +
         'pending admin approval, "legacy" = direct upload). Items with has_cutsheet false ' +
@@ -141,24 +143,31 @@ export function registerTools(server: ToolRegistrar, supa: SupabaseClient, userI
     },
     async ({ project_id, include_items }) => {
       const cols = include_items
-        ? 'id, title, revision, prepared_by, submitted_to, status, notes, created_at, ' +
+        ? 'id, title, revision, rev_number, based_on_id, submitted_at, follows_bom, prepared_by, submitted_to, status, notes, created_at, ' +
           'submittal_items(id, manufacturer, model, description, category, qty, owner_furnished, approval_state, sort_order, ' +
-          'cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name)'
-        : 'id, title, revision, prepared_by, submitted_to, status, notes, created_at';
+          'cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at)'
+        : 'id, title, revision, rev_number, based_on_id, submitted_at, follows_bom, prepared_by, submitted_to, status, notes, created_at';
       const { data, error } = await supa
         .from('submittals')
         .select(cols)
         .eq('project_id', project_id)
-        .order('created_at', { ascending: false });
+        .order('rev_number', { ascending: false });
       if (error) return fail(error.message);
       if (!include_items) return ok(data);
-      const withStatus = ((data ?? []) as unknown as Record<string, unknown>[]).map((s) => ({
-        ...s,
-        submittal_items: ((s.submittal_items as Record<string, unknown>[]) ?? []).map((it) => ({
-          ...it,
-          ...cutsheetStatus(it),
-        })),
-      }));
+      // Items the user removed in the app (removed_at set) are left out; they
+      // are only counted, so you know they exist and can be restored there.
+      const withStatus = ((data ?? []) as unknown as Record<string, unknown>[]).map((s) => {
+        const all = (s.submittal_items as Record<string, unknown>[]) ?? [];
+        const active = all.filter((it) => !it.removed_at);
+        return {
+          ...s,
+          submittal_items: active.map(({ removed_at: _removed, ...it }) => ({
+            ...it,
+            ...cutsheetStatus(it),
+          })),
+          removed_item_count: all.length - active.length,
+        };
+      });
       return ok(withStatus);
     },
   );

@@ -181,19 +181,57 @@ interface LookupInput {
  * Case- and whitespace-insensitive. Returns the repo record (and a fresh
  * download URL when requested) or null.
  */
+// ─── Repository matching ──────────────────────────────────────────────────────
+// Manufacturer spellings drift between D-Tools and the repository ("Samsung"
+// vs "Samsung Pro AV", "RP Visual Solutions" vs "RPVisual Solutions"), and
+// so does model punctuation ("CONTROL 26CT" vs "Control 26C/T"). Rather than
+// rename rows (which breaks whichever spelling D-Tools uses), matching is
+// tolerant, in tiers:
+//   1. exact manufacturer + model, case-insensitive (the old rule);
+//   2. same model, manufacturers compatible: equal once spacing/punctuation
+//      is ignored, or one is a word-prefix of the other ("Samsung" ⊂
+//      "Samsung Pro AV");
+//   3. same as 2, with model punctuation ignored too.
+// Tiers 2 and 3 only match when exactly one repository row fits.
+
+type RepoMatchRow = { manufacturer: string; model_number: string };
+
+const lc = (s: string) => s.trim().toLowerCase();
+const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+function manufacturersCompatible(a: string, b: string): boolean {
+  if (alnum(a) === alnum(b)) return true;
+  const wa = words(a);
+  const wb = words(b);
+  const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (short.length === 0 || short.join('').length < 3) return false;
+  return short.every((w, i) => long[i] === w);
+}
+
+function findRepositoryMatch<T extends RepoMatchRow>(rows: T[], manufacturer: string, model: string): T | undefined {
+  const m = lc(manufacturer);
+  const md = lc(model);
+  if (!m || !md) return undefined;
+  const exact = rows.find((r) => lc(r.manufacturer) === m && lc(r.model_number) === md);
+  if (exact) return exact;
+  const tier2 = rows.filter((r) => lc(r.model_number) === md && manufacturersCompatible(r.manufacturer, manufacturer));
+  if (tier2.length === 1) return tier2[0];
+  if (tier2.length > 1) return undefined;
+  const mdA = alnum(model);
+  if (mdA.length < 3) return undefined;
+  const tier3 = rows.filter((r) => alnum(r.model_number) === mdA && manufacturersCompatible(r.manufacturer, manufacturer));
+  return tier3.length === 1 ? tier3[0] : undefined;
+}
+
 async function lookup(input: LookupInput, supabase: ReturnType<typeof createClient>) {
   const mfr = input.manufacturer.trim();
   const model = input.model.trim();
   if (!mfr || !model) return { found: false, reason: 'manufacturer and model required' };
 
-  const { data, error } = await supabase
-    .from('cutsheet_repository')
-    .select('*')
-    .ilike('manufacturer', mfr)
-    .ilike('model_number', model)
-    .maybeSingle();
-
+  const { data: rows, error } = await supabase.from('cutsheet_repository').select('*');
   if (error) throw new Error(`Repository query failed: ${error.message}`);
+  const data = findRepositoryMatch(rows ?? [], mfr, model);
   if (!data) return { found: false };
 
   if (!input.withDownloadUrl) {
@@ -224,14 +262,10 @@ async function lookupBatch(
     .select('id, manufacturer, model_number, sharepoint_item_id, sharepoint_path');
   if (error) throw new Error(`Batch lookup failed: ${error.message}`);
 
-  const repoIndex = new Map<string, typeof data[number]>();
-  for (const r of data ?? []) {
-    const key = `${r.manufacturer.trim().toLowerCase()}|||${r.model_number.trim().toLowerCase()}`;
-    repoIndex.set(key, r);
-  }
+  // Keyed by the caller's own pair (lowercased), whatever tier matched.
   for (const pair of pairs) {
     const key = `${pair.manufacturer.trim().toLowerCase()}|||${pair.model.trim().toLowerCase()}`;
-    const hit = repoIndex.get(key);
+    const hit = findRepositoryMatch(data ?? [], pair.manufacturer, pair.model);
     if (hit) matches[key] = hit;
   }
   return { matches };
@@ -309,12 +343,10 @@ async function uploadStaging(
   //    already exists, skip the upload and tell the caller to attach the
   //    repo record instead.
   if (mfr && model) {
-    const { data: existing } = await supabase
+    const { data: repoRows } = await supabase
       .from('cutsheet_repository')
-      .select('id, sharepoint_path')
-      .ilike('manufacturer', mfr)
-      .ilike('model_number', model)
-      .maybeSingle();
+      .select('id, sharepoint_path, manufacturer, model_number');
+    const existing = findRepositoryMatch(repoRows ?? [], mfr, model);
     if (existing) {
       // Clean up the temp file even on early-return dedup hits.
       if (input.storagePath) {
@@ -544,14 +576,12 @@ async function approveStaging(input: ApproveStagingInput, supabase: ReturnType<t
 
   // 3. Dedupe — if approved repo already has this (mfr, model), refuse.
   //    Admin should mark the staging row as a duplicate via reject instead.
-  const { data: dupe } = await supabase
+  const { data: repoRows } = await supabase
     .from('cutsheet_repository')
-    .select('id, sharepoint_path')
-    .ilike('manufacturer', manufacturer)
-    .ilike('model_number', model)
-    .maybeSingle();
+    .select('id, sharepoint_path, manufacturer, model_number');
+  const dupe = findRepositoryMatch(repoRows ?? [], manufacturer, model);
   if (dupe) {
-    return { error: 'duplicate', existing: dupe };
+    return { error: 'duplicate', existing: { id: dupe.id, sharepoint_path: dupe.sharepoint_path } };
   }
 
   // 4. Ensure /Repository/{Manufacturer}/ exists, then move the staged file.
@@ -737,6 +767,144 @@ async function rejectStaging(input: RejectStagingInput, supabase: ReturnType<typ
   return { rejected: true };
 }
 
+// ─── Repository cleanup (admin) ───────────────────────────────────────────────
+// Phase B of Product Spec/submittal-revisions-spec.md: the repository holds
+// clean manufacturer sheets only. Originals are always kept, in
+// /Cutsheets/Archive/ (a sibling of /Repository/), before anything changes.
+
+/** Find or create a child folder by name; returns its Graph item id. */
+async function ensureChildFolder(parentId: string, name: string): Promise<string> {
+  const folderName = fsSafe(name);
+  if (!folderName) throw new Error('folder name required');
+  const lookupRes = await graphFetch(`/drives/${DRIVE_ID}/items/${parentId}:/${encodeURIComponent(folderName)}`);
+  if (lookupRes.ok) return (await lookupRes.json()).id as string;
+  if (lookupRes.status !== 404) {
+    throw new Error(`Folder lookup failed (${lookupRes.status}): ${(await lookupRes.text()).slice(0, 300)}`);
+  }
+  const created = await graphJson<{ id: string }>(`/drives/${DRIVE_ID}/items/${parentId}/children`, {
+    method: 'POST',
+    body: JSON.stringify({ name: folderName, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+  });
+  return created.id;
+}
+
+/** /Cutsheets/Archive/{sub}/ — next to /Repository/. */
+async function ensureArchiveFolder(sub: string): Promise<string> {
+  if (!REPOSITORY_FOLDER_ID) throw new Error('SHAREPOINT_REPOSITORY_FOLDER_ID env var not set');
+  const repo = await graphJson<{ parentReference?: { id?: string } }>(
+    `/drives/${DRIVE_ID}/items/${REPOSITORY_FOLDER_ID}?$select=parentReference`,
+  );
+  const libraryRootId = repo.parentReference?.id;
+  if (!libraryRootId) throw new Error('Could not resolve the folder above /Repository/');
+  const archiveId = await ensureChildFolder(libraryRootId, 'Archive');
+  return ensureChildFolder(archiveId, sub);
+}
+
+function itemPath(item: { name: string; parentReference?: { path?: string } }): string {
+  return `${item.parentReference?.path ?? ''}/${item.name}`.replace(/^\/drives\/[^/]+\/root:/, '');
+}
+
+interface ReplaceRepositoryFileInput {
+  repositoryId: string;
+  /** Cleaned PDF, uploaded by the caller to the cutsheet-temp bucket. */
+  storagePath: string;
+  /** Markups removed, for the record. */
+  removedCount?: number;
+}
+
+/**
+ * Replace a repository file's content with a cleaned copy. The original is
+ * copied to /Archive/{Manufacturer}/{Model} - original {date}.pdf first; the
+ * file keeps its SharePoint item id and path, so every link keeps working
+ * (SharePoint also keeps the previous version in its version history).
+ */
+async function replaceRepositoryFile(input: ReplaceRepositoryFileInput, supabase: ReturnType<typeof createClient>) {
+  if (!input.repositoryId || !input.storagePath) throw new Error('repositoryId and storagePath required');
+  const { data: row, error } = await supabase
+    .from('cutsheet_repository')
+    .select('id, manufacturer, model_number, sharepoint_item_id')
+    .eq('id', input.repositoryId)
+    .maybeSingle();
+  if (error || !row) throw new Error('Repository row not found');
+
+  // 1. Archive the original (download + upload, synchronous).
+  const originalRes = await fetch(await getDownloadUrlFor(row.sharepoint_item_id));
+  if (!originalRes.ok) throw new Error(`Original download failed (${originalRes.status})`);
+  const original = new Uint8Array(await originalRes.arrayBuffer());
+  const archiveFolderId = await ensureArchiveFolder(row.manufacturer);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const archiveName = `${fsSafe(row.model_number)} - original ${stamp}.pdf`;
+  const archived = await graphJson<{ id: string; name: string; parentReference?: { path?: string } }>(
+    `/drives/${DRIVE_ID}/items/${archiveFolderId}:/${encodeURIComponent(archiveName)}:/content?@microsoft.graph.conflictBehavior=rename`,
+    { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: original },
+  );
+
+  // 2. Overwrite the repository file in place with the cleaned copy.
+  const { data: cleanedBlob, error: dlErr } = await supabase.storage.from('cutsheet-temp').download(input.storagePath);
+  if (dlErr || !cleanedBlob) throw new Error(`Temp storage download failed: ${dlErr?.message ?? 'no data'}`);
+  const cleaned = new Uint8Array(await cleanedBlob.arrayBuffer());
+  const replaced = await graphJson<{ size?: number }>(
+    `/drives/${DRIVE_ID}/items/${row.sharepoint_item_id}/content`,
+    { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: cleaned },
+  );
+
+  // 3. Record it; clean up the temp copy.
+  const archivedPath = itemPath(archived);
+  await supabase.from('cutsheet_repository').update({
+    file_size_bytes: replaced.size ?? cleaned.length,
+    markups_stripped_at: new Date().toISOString(),
+    markups_stripped_count: input.removedCount ?? null,
+    archived_original_path: archivedPath,
+  }).eq('id', row.id);
+  await supabase.storage.from('cutsheet-temp').remove([input.storagePath])
+    .catch((e: unknown) => console.warn('[replaceRepositoryFile] temp cleanup failed:', e));
+
+  return { repositoryId: row.id, archivedOriginalPath: archivedPath, sizeBytes: replaced.size ?? cleaned.length };
+}
+
+interface RetireRepositoryEntryInput {
+  repositoryId: string;
+  reason?: string;
+}
+
+/**
+ * Take a file that isn't a manufacturer cutsheet (e.g. a project package
+ * filed by mistake) out of the repository: move it to /Archive/Retired/ and
+ * delete its repository row. Submittal lines that used it lose the link
+ * (FK on delete set null); usage rows go with it.
+ */
+async function retireRepositoryEntry(input: RetireRepositoryEntryInput, supabase: ReturnType<typeof createClient>) {
+  if (!input.repositoryId) throw new Error('repositoryId required');
+  const { data: row, error } = await supabase
+    .from('cutsheet_repository')
+    .select('id, manufacturer, model_number, sharepoint_item_id')
+    .eq('id', input.repositoryId)
+    .maybeSingle();
+  if (error || !row) throw new Error('Repository row not found');
+
+  const { count: linkedLines } = await supabase
+    .from('submittal_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('cutsheet_repository_id', row.id);
+
+  const retiredFolderId = await ensureArchiveFolder('Retired');
+  const stamp = new Date().toISOString().slice(0, 10);
+  const moved = await graphJson<{ name: string; parentReference?: { path?: string } }>(
+    `/drives/${DRIVE_ID}/items/${row.sharepoint_item_id}?@microsoft.graph.conflictBehavior=rename`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        parentReference: { id: retiredFolderId },
+        name: `${fsSafe(row.manufacturer)} - ${fsSafe(row.model_number)} - retired ${stamp}.pdf`,
+      }),
+    },
+  );
+  const { error: delErr } = await supabase.from('cutsheet_repository').delete().eq('id', row.id);
+  if (delErr) throw new Error(`File moved to ${itemPath(moved)} but the repository row wasn't deleted: ${delErr.message}`);
+  console.log(`[retireRepositoryEntry] ${row.manufacturer} ${row.model_number} retired (${input.reason ?? 'no reason'}), ${linkedLines ?? 0} submittal lines unlinked`);
+  return { retiredPath: itemPath(moved), unlinkedSubmittalLines: linkedLines ?? 0 };
+}
+
 // ─── Handler ──────────────────────────────────────────────────────────────────
 
 serve(async (req) => {
@@ -776,6 +944,7 @@ serve(async (req) => {
   // mutate the canonical repository — all admin-only.
   const ADMIN_OPS = new Set([
     'bootstrap', 'listStaging', 'approveStaging', 'rejectStaging', 'markStagingDuplicate',
+    'replaceRepositoryFile', 'retireRepositoryEntry',
   ]);
   if (ADMIN_OPS.has(op) && !isAdmin) {
     return jsonResponse({ error: 'Admin role required' }, 403);
@@ -824,6 +993,12 @@ serve(async (req) => {
       }
       case 'markStagingDuplicate': {
         return jsonResponse(await markStagingDuplicate(body, supabase));
+      }
+      case 'replaceRepositoryFile': {
+        return jsonResponse(await replaceRepositoryFile(body, supabase));
+      }
+      case 'retireRepositoryEntry': {
+        return jsonResponse(await retireRepositoryEntry(body, supabase));
       }
       default:
         return jsonResponse({ error: `Unknown op: ${op}` }, 400);

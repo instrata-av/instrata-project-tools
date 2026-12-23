@@ -13,7 +13,8 @@
 // optional reason.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, RefreshCw, Check, X as XIcon, AlertCircle, FileText, FolderCheck, Download } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Loader2, RefreshCw, Check, X as XIcon, AlertCircle, FileText, FolderCheck, Download, ScanSearch } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Eyebrow, PageHeader } from '../components/ui';
@@ -273,10 +274,15 @@ export function CutsheetReviewPage() {
           </>
         }
         actions={
-          <button onClick={refresh} disabled={loading} className="btn-secondary disabled:opacity-60">
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-            Refresh
-          </button>
+          <div className="flex gap-2">
+            <Link to="/cutsheet-audit" className="btn-secondary" title="Check every repository file for Bluebeam highlights and other markups (read-only)">
+              <ScanSearch size={16} /> Repository audit
+            </Link>
+            <button onClick={refresh} disabled={loading} className="btn-secondary disabled:opacity-60">
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+              Refresh
+            </button>
+          </div>
         }
       />
 

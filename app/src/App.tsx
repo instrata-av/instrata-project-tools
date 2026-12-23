@@ -23,6 +23,7 @@ import { MyDayPage } from './pages/MyDayPage';
 import { LeadFinderPage } from './pages/LeadFinderPage';
 import { CutsheetReviewPage } from './pages/CutsheetReview';
 import { CutsheetRepositoryPage } from './pages/CutsheetRepository';
+import { CutsheetAuditPage } from './pages/CutsheetAudit';
 import { CutsheetMyUploadsPage } from './pages/CutsheetMyUploads';
 import { ProductsPage } from './pages/ProductsPage';
 import { DirectoryPage } from './pages/DirectoryPage';
@@ -192,6 +193,7 @@ export default function App() {
               <Route path="review-queue" element={<ReviewQueuePage />} />
               <Route path="cutsheet-review" element={<CutsheetReviewPage />} />
               <Route path="cutsheet-repository" element={<CutsheetRepositoryPage />} />
+              <Route path="cutsheet-audit" element={<CutsheetAuditPage />} />
               <Route path="cutsheet-my-uploads" element={<CutsheetMyUploadsPage />} />
               <Route path="personal-ops" element={<PersonalOpsPage />} />
             </Route>

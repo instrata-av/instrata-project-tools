@@ -218,6 +218,17 @@ export interface ProjectChangeOrder {
   items?: ChangeOrderItem[];
 }
 
+/** A project's submittal setting for one change order, keyed by CO number
+ *  (CO rows are re-inserted on every sync; the number is stable). */
+export interface SubmittalCoSetting {
+  projectId: string;
+  coNumber: string;
+  /** Internal COs stay out of the package until this is on. */
+  includeInPackage: boolean;
+  updatedByName?: string;
+  updatedAt?: string;
+}
+
 /** One signed delta line inside a published DTools change order. Removed
  *  lines carry DTools' own NEGATED unit prices/hours with positive qty. */
 export interface ChangeOrderItem {
@@ -454,7 +465,26 @@ export interface Submittal {
   status: SubmittalStatus;
   notes: string;
   createdAt: string;
+  /** A project has one submittal package, tracked as revisions: each
+   *  Submittal is a revision, numbered per project (0, 1, 2…). The current
+   *  revision is the highest number. Optional only so legacy callers can
+   *  omit it; the DB assigns it on insert. */
+  revNumber?: number;
+  /** The revision this one was copied from (Revise). */
+  basedOnId?: string;
+  /** When it left Draft. A submitted revision is frozen. */
+  submittedAt?: string;
+  /** Web link to the PDF as sent (first export after it froze). */
+  sentFileUrl?: string;
+  /** Draft Rev 0 on a project with no change orders: D-Tools syncs update
+   *  its BoM lines in place. Off once submitted or a CO appears. */
+  followsBom?: boolean;
+  /** Active line items only. Everything that reads `items` (PDF export,
+   *  counts, approval rollup, cutsheet sync, purchasing) sees just these. */
   items: SubmittalItem[];
+  /** Line items the user removed (removed_at set). Kept intact so they can
+   *  be restored from the Excluded items section. */
+  removedItems?: SubmittalItem[];
 }
 
 export type SubmittalItemApprovalState = 'pending' | 'approved' | 'revise';
@@ -493,6 +523,60 @@ export interface SubmittalItem {
    *  the row mapper and store actions normalize undefined → 'pending'. */
   approvalState?: SubmittalItemApprovalState;
   approvalChangedAt?: string;
+  /** Set when the user removed the item from the submittal (soft delete).
+   *  Removed items live in Submittal.removedItems, never in Submittal.items. */
+  removedAt?: string;
+  /** Full name of whoever removed it, for the "Removed by" line. */
+  removedByName?: string;
+  /** Came from the D-Tools BoM (populate / BoM follow), not a manual add.
+   *  BoM follow only ever touches these lines. */
+  fromBom?: boolean;
+  /** The same line in the revision this one was copied from. */
+  carriedFromItemId?: string;
+  /** Highlights drawn on this line's cutsheet (Phase C). Printed onto a copy
+   *  of the sheet at export; the repository file stays clean. null clears. */
+  cutsheetHighlights?: CutsheetHighlights | null;
+  /** What each change order did to this line, when a CO was included in the
+   *  package (Include in package). Drives the "AVCO-1 · Pending" tag and lets
+   *  unticking undo exactly that change. */
+  coMarks?: SubmittalCoMark[];
+}
+
+export interface SubmittalCoMark {
+  /** CO number (stable across syncs), e.g. "AVCO-1". */
+  co: string;
+  /** Signed quantity: + added, - removed. */
+  qty: number;
+  /** Signed per-room quantities this CO applied. */
+  rooms: SubmittalItemLocation[];
+  /** The CO created this line (it wasn't in the revision before). */
+  created?: boolean;
+  /** The CO removed all of it, so it moved to Excluded items. */
+  excluded?: boolean;
+}
+
+/** Where a highlight box came from: drawn in the app, placed automatically
+ *  from the model number, or carried over from markups in an uploaded file. */
+export type HighlightSource = 'manual' | 'auto' | 'imported';
+
+/** One highlight box, in 0-1 coordinates of the page's crop box, PDF
+ *  orientation (origin bottom-left, page rotation not applied). */
+export interface HighlightBox {
+  /** 1-based page number. */
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  source: HighlightSource;
+}
+
+export interface CutsheetHighlights {
+  /** The file the boxes were drawn on: its SharePoint item id, or
+   *  `file:...` / `inline:...` for legacy and demo uploads. When the line's
+   *  cutsheet no longer matches, the boxes don't print until checked. */
+  fileRef: string;
+  boxes: HighlightBox[];
 }
 
 // ===================== RFIs =====================
@@ -512,7 +596,14 @@ export interface RFI {
   createdAt: string;
   attachments: RFIAttachment[];
   locationRef?: string;
+  /** project_bom_items.id of the product in question. */
   productRef?: string;
+  /** The product as display text. Set alone for a custom product (not in the
+   *  BoM); also snapshotted beside productRef so the name survives a BoM
+   *  re-sync replacing that row. */
+  productLabel?: string;
+  /** submittal_items.id of the submittal line this RFI was raised on. */
+  submittalItemId?: string;
 }
 
 /** An image attached to an RFI (rfi-attachments bucket; rfis.attachments jsonb). */

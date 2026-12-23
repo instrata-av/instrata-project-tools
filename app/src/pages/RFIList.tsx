@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useMemo } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Plus, MessageSquareWarning, Download, Search, FileText, Pencil, RotateCcw } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,6 +7,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { LocationProductPicker } from '../components/LocationProductPicker';
+import { NewRFIForm } from '../components/NewRFIForm';
 import { ProjectHeader } from '../components/ProjectHeader';
 import { PhaseRibbon } from '../components/PhaseRibbon';
 import { RichTextEditor, RichTextView } from '../components/RichTextEditor';
@@ -14,11 +15,8 @@ import { RFIImageGrid } from '../components/RFIImageAttachments';
 import { useRfiImageUrls } from '../lib/useRfiImageUrls';
 import { exportRFIPDF, exportRFILogPDF } from '../utils/exportRFIPDF';
 import { isRichEmpty, richToPlainText } from '../lib/richText';
-import { MAX_RFI_IMAGES, prepareImage, uploadRfiImage, deleteRfiImages, type PreparedImage } from '../lib/rfiAttachments';
+import { MAX_RFI_IMAGES, prepareImage, uploadRfiImage, deleteRfiImages } from '../lib/rfiAttachments';
 import type { RFI, RFIStatus } from '../types';
-
-/** An image picked on the New RFI form, uploaded when the RFI is created. */
-interface StagedImage { key: string; img: PreparedImage; previewUrl: string }
 
 const RFI_STATUSES: RFIStatus[] = ['Open', 'Answered', 'Closed', 'Void'];
 const today = () => new Date().toISOString().split('T')[0];
@@ -26,7 +24,7 @@ const today = () => new Date().toISOString().split('T')[0];
 // Every editable field of an RFI (number and created date are system-set).
 type RFIEditForm = Pick<RFI, 'subject' | 'specSection' | 'description' | 'status' | 'responseDue' | 'createdAt'> & {
   responseSummary: string; answeredBy: string; answeredAt: string;
-  locationRef?: string; productRef?: string;
+  locationRef?: string; productRef?: string; productLabel?: string;
 };
 
 function toEditForm(r: RFI): RFIEditForm {
@@ -34,7 +32,7 @@ function toEditForm(r: RFI): RFIEditForm {
     subject: r.subject, specSection: r.specSection, description: r.description,
     status: r.status, responseDue: r.responseDue, createdAt: r.createdAt,
     responseSummary: r.responseSummary ?? '', answeredBy: r.answeredBy ?? '', answeredAt: r.answeredAt ?? '',
-    locationRef: r.locationRef, productRef: r.productRef,
+    locationRef: r.locationRef, productRef: r.productRef, productLabel: r.productLabel,
   };
 }
 
@@ -42,11 +40,12 @@ export function RFIList() {
   const { projectId } = useParams();
   const allRfis = useStore((s) => s.rfis);
   const rfis = useMemo(() => allRfis.filter((x) => x.projectId === projectId), [allRfis, projectId]);
-  const addRFI = useStore((s) => s.addRFI);
   const updateRFI = useStore((s) => s.updateRFI);
   const projectBoM = useStore((s) => s.projectBoM);
   const [showNew, setShowNew] = useState(false);
-  const [showDetail, setShowDetail] = useState<string | null>(null);
+  // ?rfi=<id> opens that RFI (the submittal builder links here).
+  const [searchParams] = useSearchParams();
+  const [showDetail, setShowDetail] = useState<string | null>(() => searchParams.get('rfi'));
   const [editForm, setEditForm] = useState<RFIEditForm | null>(null);
   const myProjectIds = useStore((s) => s.myProjectIds);
   const { isAdmin } = useAuth();
@@ -56,15 +55,11 @@ export function RFIList() {
   const [search, setSearch] = useState('');
   // Snapshot of "now" for the Days Open column (render must stay pure).
   const [nowMs] = useState(() => Date.now());
-  const [staged, setStaged] = useState<StagedImage[]>([]);
   const [creating, setCreating] = useState(false);
+  // Bumped each time New RFI opens, so the shared form starts fresh.
+  const [newFormKey, setNewFormKey] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [descError, setDescError] = useState(false);
-  const [form, setForm] = useState({
-    subject: '', specSection: '', description: '', status: 'Open' as RFIStatus,
-    responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(),
-    locationRef: undefined as string | undefined, productRef: undefined as string | undefined,
-  });
 
   const filtered = rfis.filter((r) => {
     const matchStatus = statusFilter === 'All' || r.status === statusFilter;
@@ -74,72 +69,16 @@ export function RFIList() {
 
   const isOverdue = (r: typeof rfis[0]) => r.status === 'Open' && new Date(r.responseDue) < new Date();
 
-  // Staged previews are object URLs: free them when they leave the form.
-  const stagedRef = useRef(staged);
-  useEffect(() => { stagedRef.current = staged; }, [staged]);
-  useEffect(() => () => stagedRef.current.forEach((s) => URL.revokeObjectURL(s.previewUrl)), []);
-
-  const clearStaged = () => {
-    staged.forEach((s) => URL.revokeObjectURL(s.previewUrl));
-    setStaged([]);
-  };
-
   const closeNew = () => {
     if (creating) return;
     setShowNew(false);
-    clearStaged();
-    setDescError(false);
   };
 
-  // Normalize picked images now, so problems show up before Create.
-  const stageImages = async (files: File[]) => {
-    const room = MAX_RFI_IMAGES - staged.length;
-    if (room <= 0) return;
-    setUploading(true);
-    const added: StagedImage[] = [];
-    const failed: string[] = [];
-    for (const f of files.slice(0, room)) {
-      try {
-        const img = await prepareImage(f);
-        added.push({ key: crypto.randomUUID(), img, previewUrl: URL.createObjectURL(img.blob) });
-      } catch {
-        failed.push(f.name);
-      }
-    }
-    setStaged((cur) => [...cur, ...added]);
-    setUploading(false);
-    if (failed.length) alert(`These files couldn't be read as images: ${failed.join(', ')}`);
-  };
-
-  const unstageImage = (key: string) => {
-    setStaged((cur) => {
-      const gone = cur.find((s) => s.key === key);
-      if (gone) URL.revokeObjectURL(gone.previewUrl);
-      return cur.filter((s) => s.key !== key);
-    });
-  };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isRichEmpty(form.description)) {
-      setDescError(true);
-      return;
-    }
-    setCreating(true);
-    try {
-      const attachments = [];
-      for (const s of staged) attachments.push(await uploadRfiImage(projectId!, s.img));
-      addRFI({ ...form, projectId: projectId!, attachments });
-    } catch (err) {
-      setCreating(false);
-      alert(`Couldn't create the RFI: ${err instanceof Error ? err.message : String(err)}`);
-      return;
-    }
-    setCreating(false);
-    setShowNew(false);
-    clearStaged();
-    setDescError(false);
-    setForm({ subject: '', specSection: '', description: '', status: 'Open', responseDue: '', responseSummary: '', answeredBy: '', createdAt: today(), locationRef: undefined, productRef: undefined });
+  /** Display name for an RFI's product: the live BoM row when it still
+   *  exists, else the stored label (custom product or a re-synced BoM row). */
+  const productName = (r: Pick<RFI, 'productRef' | 'productLabel'>) => {
+    const prod = r.productRef ? projectBoM.find((b) => b.id === r.productRef) : undefined;
+    return prod ? `${prod.manufacturer} ${prod.model}` : r.productLabel;
   };
 
   const projects = useStore((s) => s.projects);
@@ -264,6 +203,7 @@ export function RFIList() {
       answeredAt: editForm.answeredAt || undefined,
       locationRef: editForm.locationRef || undefined,
       productRef: editForm.productRef || undefined,
+      productLabel: editForm.productLabel?.trim() || undefined,
     });
     setEditForm(null);
   };
@@ -310,7 +250,7 @@ export function RFIList() {
           >
             <FileText size={14} /> Export PDF
           </button>
-          <button onClick={() => { setForm((f) => ({ ...f, createdAt: today() })); setShowNew(true); }} className="btn-orange text-sm"><Plus size={16} /> New RFI</button>
+          <button onClick={() => { setNewFormKey((k) => k + 1); setShowNew(true); }} className="btn-orange text-sm"><Plus size={16} /> New RFI</button>
         </div>
       </div>
 
@@ -334,7 +274,7 @@ export function RFIList() {
           icon={<MessageSquareWarning size={48} />}
           title="No RFIs yet"
           description="Create your first Request for Information to start tracking questions and responses."
-          action={<button onClick={() => setShowNew(true)} className="btn-primary"><Plus size={16} /> Create RFI</button>}
+          action={<button onClick={() => { setNewFormKey((k) => k + 1); setShowNew(true); }} className="btn-primary"><Plus size={16} /> Create RFI</button>}
         />
       ) : (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
@@ -363,7 +303,7 @@ export function RFIList() {
                     <td className="px-5 py-3 text-sm font-mono font-medium text-accent">{rfi.number}</td>
                     <td className="px-5 py-3 text-sm text-text-primary">{rfi.subject}</td>
                     <td className="px-5 py-3 text-sm text-text-secondary">{rfi.specSection || '—'}</td>
-                    <td className="px-5 py-3 text-sm text-text-secondary">{(() => { const prod = rfi.productRef ? projectBoM.find(b => b.id === rfi.productRef) : undefined; return prod ? `${prod.manufacturer} ${prod.model}` : rfi.locationRef || '—'; })()}</td>
+                    <td className="px-5 py-3 text-sm text-text-secondary">{productName(rfi) || rfi.locationRef || '—'}</td>
                     <td className="px-5 py-3">
                       <StatusBadge status={overdue ? 'Overdue' : rfi.status} />
                     </td>
@@ -382,60 +322,13 @@ export function RFIList() {
 
       {/* New RFI Modal */}
       <Modal open={showNew} onClose={closeNew} title="New RFI" wide>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <LocationProductPicker
-            projectId={projectId!}
-            selectedLocation={form.locationRef}
-            selectedProduct={form.productRef}
-            onLocationChange={(loc) => setForm({ ...form, locationRef: loc })}
-            onProductChange={(pid) => setForm({ ...form, productRef: pid })}
-          />
-          <label className="block">
-            <span className="text-sm font-medium text-text-primary">Subject <span className="text-red-500">*</span></span>
-            <input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} required className="input mt-1.5" />
-          </label>
-          <div className="grid grid-cols-3 gap-4">
-            <label className="block">
-              <span className="text-sm font-medium text-text-primary">Date Requested <span className="text-red-500">*</span></span>
-              <input type="date" value={form.createdAt} max={today()} onChange={(e) => setForm({ ...form, createdAt: e.target.value })} required className="input mt-1.5" />
-            </label>
-            <label className="block">
-              <span className="text-sm font-medium text-text-primary">Spec Section / Drawing Ref</span>
-              <input value={form.specSection} onChange={(e) => setForm({ ...form, specSection: e.target.value })} className="input mt-1.5" />
-            </label>
-            <label className="block">
-              <span className="text-sm font-medium text-text-primary">Requested Response Date <span className="text-red-500">*</span></span>
-              <input type="date" value={form.responseDue} onChange={(e) => setForm({ ...form, responseDue: e.target.value })} required className="input mt-1.5" />
-            </label>
-          </div>
-          <div className="block">
-            <span className="text-sm font-medium text-text-primary">Question / Description <span className="text-red-500">*</span></span>
-            <RichTextEditor
-              value={form.description}
-              onChange={(html) => { setForm((f) => ({ ...f, description: html })); if (descError) setDescError(false); }}
-              onPasteFiles={stageImages}
-              invalid={descError}
-            />
-            {descError && <p className="text-xs text-red-600 mt-1 mb-0">Enter the question or description.</p>}
-          </div>
-          <div className="block">
-            <span className="text-sm font-medium text-text-primary">Images</span>
-            <div className="mt-1.5">
-              <RFIImageGrid
-                items={staged.map((s) => ({ key: s.key, src: s.previewUrl, name: s.img.fileName }))}
-                onAdd={stageImages}
-                onRemove={unstageImage}
-                busy={uploading}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 pt-4 border-t border-border">
-            <button type="button" onClick={closeNew} disabled={creating} className="btn-secondary">Cancel</button>
-            <button type="submit" disabled={creating || uploading} className="btn-primary disabled:opacity-60">
-              {creating ? (staged.length ? 'Uploading images…' : 'Creating…') : 'Create RFI'}
-            </button>
-          </div>
-        </form>
+        <NewRFIForm
+          key={newFormKey}
+          projectId={projectId!}
+          onCreated={() => setShowNew(false)}
+          onCancel={closeNew}
+          onBusyChange={setCreating}
+        />
       </Modal>
 
       {/* RFI Detail Modal */}
@@ -451,8 +344,10 @@ export function RFIList() {
               projectId={projectId!}
               selectedLocation={editForm.locationRef}
               selectedProduct={editForm.productRef}
-              onLocationChange={(loc) => setEditForm({ ...editForm, locationRef: loc })}
-              onProductChange={(pid) => setEditForm({ ...editForm, productRef: pid })}
+              productLabel={editForm.productLabel}
+              allowCustom
+              onLocationChange={(loc) => setEditForm((f) => f && { ...f, locationRef: loc })}
+              onProductChange={(pid, label) => setEditForm((f) => f && { ...f, productRef: pid, productLabel: label })}
             />
             <label className="block">
               <span className="text-sm font-medium text-text-primary">Subject <span className="text-red-500">*</span></span>
@@ -528,21 +423,18 @@ export function RFIList() {
               {selectedRFI.specSection && <span className="text-sm text-text-secondary">&middot; {selectedRFI.specSection}</span>}
             </div>
 
-            {(selectedRFI.locationRef || selectedRFI.productRef) && (
+            {(selectedRFI.locationRef || productName(selectedRFI)) && (
               <div className="flex items-center gap-2">
                 {selectedRFI.locationRef && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-medium rounded-full">
                     📍 {selectedRFI.locationRef}
                   </span>
                 )}
-                {selectedRFI.productRef && (() => {
-                  const prod = projectBoM.find(b => b.id === selectedRFI.productRef);
-                  return prod ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 text-xs font-medium rounded-full">
-                      📦 {prod.manufacturer} {prod.model}
-                    </span>
-                  ) : null;
-                })()}
+                {productName(selectedRFI) && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 text-xs font-medium rounded-full">
+                    📦 {productName(selectedRFI)}
+                  </span>
+                )}
               </div>
             )}
 

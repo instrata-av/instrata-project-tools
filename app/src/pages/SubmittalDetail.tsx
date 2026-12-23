@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info, Highlighter, AlertTriangle } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -10,9 +11,28 @@ import { exportSubmittalPDF } from '../utils/exportSubmittalPDF';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { uploadFile } from '../lib/storage';
 import { listExcludedForSubmittal } from '../utils/submittalExclusions';
-import type { ItemCategory, SubmittalStatus, SubmittalItemApprovalState } from '../types';
+import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
+import { buildLineage } from '../utils/submittalRfis';
+import { CutsheetHighlighter } from '../components/CutsheetHighlighter';
+import { currentFileRefs, hasCutsheet } from '../utils/cutsheetSource';
+import { highlightState, prepareCutsheetUpload, type HighlightState } from '../utils/cutsheetHighlights';
+import { coTag } from '../utils/coApply';
+import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
+
+// Column sorts are a view only: they never change the saved custom order
+// (sortOrder), which is what drag-to-reorder edits and the PDF follows.
+type SortKey = 'manufacturer' | 'approval' | 'cutsheet';
+type SortState = { key: SortKey; dir: 'asc' | 'desc' } | null;
+
+// Ascending puts what needs attention first.
+const APPROVAL_RANK: Record<SubmittalItemApprovalState, number> = { revise: 0, pending: 1, approved: 2 };
+function cutsheetRank(item: SubmittalItem): number {
+  if (item.cutsheetRepositoryId || item.cutSheetPath || item.cutSheetData) return 2; // attached
+  if (item.cutsheetStagingId) return 1; // uploaded, pending admin review
+  return 0; // missing
+}
 
 export function SubmittalDetail() {
   const { projectId, submittalId } = useParams();
@@ -22,12 +42,18 @@ export function SubmittalDetail() {
   const updateSubmittal = useStore((s) => s.updateSubmittal);
   const addItem = useStore((s) => s.addSubmittalItem);
   const updateItem = useStore((s) => s.updateSubmittalItem);
+  const removeItem = useStore((s) => s.removeSubmittalItem);
+  const restoreItem = useStore((s) => s.restoreSubmittalItem);
   const deleteItem = useStore((s) => s.deleteSubmittalItem);
   const setItemApproval = useStore((s) => s.setSubmittalItemApproval);
+  const reorderItems = useStore((s) => s.reorderSubmittalItems);
+  const reviseSubmittal = useStore((s) => s.reviseSubmittal);
+  const syncDraftWithBoM = useStore((s) => s.syncDraftWithBoM);
+  const allSubmittals = useStore((s) => s.submittals);
   const populateFromBoM = useStore((s) => s.populateSubmittalFromBoM);
   const attachRepoCutsheets = useStore((s) => s.attachRepoCutsheetsToSubmittal);
   const myProjectIds = useStore((s) => s.myProjectIds);
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const allBoM = useStore((s) => s.projectBoM);
   const bomItems = allBoM.filter((b) => b.projectId === projectId);
   const [showAddItem, setShowAddItem] = useState(false);
@@ -43,28 +69,121 @@ export function SubmittalDetail() {
     qty: 1, notes: '', sortOrder: 0,
   });
   const [excludedExpanded, setExcludedExpanded] = useState(false);
+  // "Removed · Undo" toast after a line item is removed.
+  const [removedToast, setRemovedToast] = useState<{ id: string; label: string } | null>(null);
+  useEffect(() => {
+    if (!removedToast) return;
+    const t = setTimeout(() => setRemovedToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [removedToast]);
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortState>(null);
+  // Drag-to-reorder: the grip arms its row as draggable (so text in the row
+  // can still be selected), then the row being dragged and the drop slot.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+  // Line item whose Notes | RFI modal is open.
+  const [notesItemId, setNotesItemId] = useState<string | null>(null);
+  // Line item whose cutsheet is open in the highlight viewer.
+  const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
+  // Which file each highlighted line's cutsheet is now (SharePoint item id),
+  // to tell highlights that still fit from ones drawn on a replaced file.
+  const [fileRefs, setFileRefs] = useState<Map<string, string>>(new Map());
+  const allRfis = useStore((s) => s.rfis);
+  const allChangeOrders = useStore((s) => s.changeOrders);
+  const coStatus = (n: string) => allChangeOrders.find((c) => c.projectId === projectId && c.number === n)?.status;
 
   // Writes to submittal_items are RLS-gated to project-team members (admins
   // bypass). Cutsheet auto-attach writes back to those rows, so a non-member's
   // sync would silently fail — only run/offer it for editors.
   const canEdit = isAdmin || (!!projectId && myProjectIds.has(projectId));
+  // A revision that left Draft is frozen: only the client's response
+  // (status, per-item approval) and RFIs can still change. Revise to edit.
+  const isDraft = submittal?.status === 'Draft';
+  const editable = canEdit && isDraft;
 
   // Auto-pull repository cutsheets for any item that's still missing one when
   // an existing submittal is opened. Previously this only ran at populate
   // time, so submittals built before a cutsheet was added to the repository
   // never picked it up.
   useEffect(() => {
-    if (!submittal || !canEdit || !isSupabaseConfigured()) return;
+    if (!submittal || !editable || !isSupabaseConfigured()) return;
     if (autoSyncedRef.current === submittal.id) return;
     const hasCandidates = submittal.items.some((it) => !it.cutSheetData && !it.cutsheetRepositoryId);
     if (!hasCandidates) return;
     autoSyncedRef.current = submittal.id;
     void attachRepoCutsheets(submittal.id).catch((err) =>
       console.warn('[SubmittalDetail] auto cutsheet sync failed:', err));
-  }, [submittal, canEdit, attachRepoCutsheets]);
+  }, [submittal, editable, attachRepoCutsheets]);
+
+  // A following Draft Rev 0 catches up with the current BoM when opened.
+  const followsBom = !!submittal?.followsBom && isDraft;
+  useEffect(() => {
+    if (followsBom && canEdit && submittalId) syncDraftWithBoM(submittalId);
+  }, [followsBom, canEdit, submittalId, bomItems.length, syncDraftWithBoM]);
+
+  // Only lines that have highlights need their current file looked up.
+  const highlighted = (submittal?.items ?? []).filter((i) => i.cutsheetHighlights?.boxes.length && hasCutsheet(i));
+  const fileRefsKey = highlighted
+    .map((i) => `${i.id}:${i.cutsheetRepositoryId ?? ''}:${i.cutsheetStagingId ?? ''}:${i.cutSheetData?.length ?? 0}`)
+    .join('|');
+  useEffect(() => {
+    if (!fileRefsKey) return;
+    let cancelled = false;
+    const lines = (useStore.getState().submittals.find((x) => x.id === submittalId)?.items ?? [])
+      .filter((i) => i.cutsheetHighlights?.boxes.length && hasCutsheet(i));
+    currentFileRefs(lines)
+      .then((refs) => { if (!cancelled) setFileRefs(refs); })
+      .catch((err) => console.warn('[SubmittalDetail] cutsheet file lookup failed:', err));
+    return () => { cancelled = true; };
+  }, [fileRefsKey, submittalId]);
+  const highlightStateOf = (item: SubmittalItem): HighlightState =>
+    hasCutsheet(item) ? highlightState(item, fileRefs.get(item.id)) : 'none';
+
+  const [revising, setRevising] = useState(false);
+  const [detailsForm, setDetailsForm] = useState<{ title: string; preparedBy: string; submittedTo: string; notes: string } | null>(null);
 
   if (!submittal) return <div className="p-8 text-text-secondary">Submittal not found.</div>;
+
+  // Revisions of this project's package, newest first; and the line lineage
+  // (carried-from chain) so RFIs raised on an earlier revision's line show here.
+  const projectRevisions = allSubmittals
+    .filter((x) => x.projectId === submittal.projectId)
+    .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0));
+  const openDraft = projectRevisions.find((x) => x.status === 'Draft');
+  const lineage = buildLineage(projectRevisions);
+  const priorLineById = new Map(
+    projectRevisions.flatMap((r) => [...r.items, ...(r.removedItems ?? [])]).map((i) => [i.id, i]),
+  );
+  const revLabel = `Rev ${submittal.revNumber ?? 0}`;
+
+  const handleSubmitRevision = () => {
+    if (!confirm(`Submit ${revLabel}? This freezes it: lines, cutsheets, notes and order become read-only. You can still record the client's response, and Revise starts Rev ${(submittal.revNumber ?? 0) + 1} for changes.`)) return;
+    try {
+      updateSubmittal(submittalId!, { status: 'Submitted' });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleStatus = (status: SubmittalStatus) => {
+    try {
+      updateSubmittal(submittalId!, { status });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleRevise = async () => {
+    setRevising(true);
+    try {
+      const id = await reviseSubmittal(submittal.id);
+      navigate(`/projects/${projectId}/submittals/${id}`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRevising(false);
+    }
+  };
 
   const handleSyncCutsheets = async () => {
     setSyncingCutsheets(true);
@@ -137,11 +256,16 @@ export function SubmittalDetail() {
     });
   };
 
-  const handleCutSheetUpload = async (itemId: string, file: File) => {
+  const handleCutSheetUpload = async (itemId: string, chosen: File) => {
+    let file = chosen;
     const item = submittal.items.find((i) => i.id === itemId);
     if (!item) return;
     setUploadingItemId(itemId);
     try {
+      // Strip-and-convert: markups in the file become this line's highlights,
+      // and only the clean file is uploaded.
+      const prepared = await prepareCutsheetUpload(file);
+      file = prepared.file;
       if (isSupabaseConfigured()) {
         // Upload directly to a temp Storage bucket to bypass the ~5MB edge
         // function body limit — image-heavy PDFs easily exceed that threshold.
@@ -180,11 +304,18 @@ export function SubmittalDetail() {
           updateItem(submittalId!, itemId, {
             cutsheetRepositoryId: data.matched.repositoryId,
             cutSheetName: path,
+            // The file's markups were drawn on the upload, not on the
+            // repository's copy: keep them, flagged for a check.
+            ...(prepared.boxes.length ? { cutsheetHighlights: { fileRef: `upload:${crypto.randomUUID()}`, boxes: prepared.boxes } } : {}),
           });
         } else if (data?.staged) {
+          const stagingId = data.staged.stagingId;
+          const refs = prepared.boxes.length ? await currentFileRefs([{ id: itemId, cutsheetStagingId: stagingId }]) : new Map<string, string>();
+          const ref = refs.get(itemId);
           updateItem(submittalId!, itemId, {
-            cutsheetStagingId: data.staged.stagingId,
+            cutsheetStagingId: stagingId,
             cutSheetName: file.name,
+            ...(ref ? { cutsheetHighlights: { fileRef: ref, boxes: prepared.boxes } } : {}),
           });
         } else {
           throw new Error('SharePoint upload returned no result');
@@ -200,8 +331,13 @@ export function SubmittalDetail() {
           reader.onerror = () => reject(reader.error);
           reader.readAsDataURL(file);
         });
-        updateItem(submittalId!, itemId, { cutSheetPath: file.name, cutSheetData: base64 });
+        const ref = prepared.boxes.length ? (await currentFileRefs([{ id: itemId, cutSheetData: base64 }])).get(itemId) : undefined;
+        updateItem(submittalId!, itemId, {
+          cutSheetPath: file.name, cutSheetData: base64,
+          ...(ref ? { cutsheetHighlights: { fileRef: ref, boxes: prepared.boxes } } : {}),
+        });
       }
+      if (prepared.note) alert(prepared.note);
     } catch (err) {
       console.error('Cutsheet upload failed:', err);
       alert(`Cutsheet upload failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -210,7 +346,45 @@ export function SubmittalDetail() {
     }
   };
 
-  const sortedItems = [...submittal.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const customOrder = [...submittal.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  // Approval only shows once the package is out of Draft; ignore a stale
+  // approval sort when the column is hidden.
+  const activeSort = sort?.key === 'approval' && submittal.status === 'Draft' ? null : sort;
+  const sortedItems = activeSort
+    ? [...customOrder].sort((a, b) => {
+        let cmp = 0;
+        if (activeSort.key === 'manufacturer') {
+          cmp = a.manufacturer.localeCompare(b.manufacturer, undefined, { sensitivity: 'base' })
+            || a.model.localeCompare(b.model, undefined, { sensitivity: 'base', numeric: true });
+        } else if (activeSort.key === 'approval') {
+          cmp = APPROVAL_RANK[a.approvalState ?? 'pending'] - APPROVAL_RANK[b.approvalState ?? 'pending'];
+        } else {
+          cmp = cutsheetRank(a) - cutsheetRank(b);
+        }
+        // Ties keep the custom order.
+        return (activeSort.dir === 'asc' ? cmp : -cmp) || a.sortOrder - b.sortOrder;
+      })
+    : customOrder;
+  const canReorder = editable && !activeSort;
+
+  // Header click cycles ascending → descending → off (back to custom order).
+  const toggleSort = (key: SortKey) => {
+    setSort((cur) => {
+      if (!cur || cur.key !== key) return { key, dir: 'asc' };
+      if (cur.dir === 'asc') return { key, dir: 'desc' };
+      return null;
+    });
+  };
+
+  const endDrag = () => { setDragId(null); setDropTarget(null); setArmedId(null); };
+  const handleDrop = () => {
+    if (!dragId || !dropTarget || dragId === dropTarget.id) { endDrag(); return; }
+    const ids = customOrder.map((i) => i.id).filter((id) => id !== dragId);
+    const at = ids.indexOf(dropTarget.id);
+    ids.splice(dropTarget.after ? at + 1 : at, 0, dragId);
+    reorderItems(submittalId!, ids);
+    endDrag();
+  };
 
   // Per-item approval is editable while the package is Submitted or R&R.
   // Hidden in Draft (no submission yet) and locked in Approved (the package
@@ -218,17 +392,38 @@ export function SubmittalDetail() {
   const itemApprovalEditable = submittal.status === 'Submitted' || submittal.status === 'Revise & Resubmit';
   const showApprovalColumn = submittal.status !== 'Draft';
 
-  const handleDeleteItem = (itemId: string) => {
+  // The trash button soft-removes: the item moves to the Excluded items
+  // section intact (cutsheet, rooms, notes, approval) and can be restored.
+  const handleRemoveItem = (itemId: string) => {
+    const item = submittal.items.find((i) => i.id === itemId);
+    try {
+      removeItem(submittalId!, itemId, user?.fullName ?? '');
+      if (item) setRemovedToast({ id: itemId, label: `${item.manufacturer} ${item.model}`.trim() });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const handleRestoreItem = (itemId: string) => {
+    restoreItem(submittalId!, itemId);
+    setRemovedToast((t) => (t?.id === itemId ? null : t));
+  };
+  const handlePurgeItem = (itemId: string, label: string) => {
+    if (!confirm(`Delete ${label} permanently? Its cutsheet link, rooms and notes are lost, and this can't be undone.`)) return;
     try {
       deleteItem(submittalId!, itemId);
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err));
     }
   };
+  const removedItems = [...(submittal.removedItems ?? [])].sort((a, b) =>
+    (b.removedAt ?? '').localeCompare(a.removedAt ?? ''),
+  );
   // BoM rows the auto-populate filtered out (labor + house manufacturers)
   // that aren't already in the submittal. Recomputes whenever items change,
-  // so adding one back removes it from this list automatically.
-  const excludedRows = listExcludedForSubmittal(bomItems, submittal.items);
+  // so adding one back removes it from this list automatically. Removed items
+  // count as "in the submittal" here so one never shows in both groups.
+  const excludedRows = listExcludedForSubmittal(bomItems, [...submittal.items, ...removedItems]);
+  const excludedTotal = removedItems.length + excludedRows.length;
 
   const handleAddExcluded = (row: typeof excludedRows[number]) => {
     addItem(submittalId!, {
@@ -253,38 +448,99 @@ export function SubmittalDetail() {
       <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold text-accent">{submittal.title}</h2>
+            <h2 className="text-xl font-bold text-accent flex items-center gap-2">
+              {submittal.title}
+              {editable && (
+                <button
+                  onClick={() => setDetailsForm({ title: submittal.title, preparedBy: submittal.preparedBy, submittedTo: submittal.submittedTo, notes: submittal.notes })}
+                  className="p-1 rounded text-text-secondary hover:text-accent"
+                  title="Edit package details"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+            </h2>
             <div className="flex items-center gap-3 mt-1 text-sm text-text-secondary">
-              <span className="font-mono">{submittal.revision}</span>
+              <span className="font-mono font-semibold text-accent">{revLabel}</span>
               <span>&middot;</span>
-              <span>Prepared by {submittal.preparedBy}</span>
+              <span>Prepared by {submittal.preparedBy || '—'}</span>
               <span>&middot;</span>
-              <span>For {submittal.submittedTo}</span>
+              <span>For {submittal.submittedTo || '—'}</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={submittal.status} />
-            <select
-              value={submittal.status}
-              onChange={(e) => updateSubmittal(submittalId!, { status: e.target.value as SubmittalStatus })}
-              className="input text-sm py-1.5"
-            >
-              <option>Draft</option>
-              <option>Submitted</option>
-              <option>Approved</option>
-              <option>Revise & Resubmit</option>
-            </select>
+            {isDraft ? (
+              canEdit && (
+                <button onClick={handleSubmitRevision} className="btn-orange text-sm" title={`Mark ${revLabel} as sent to the client. This freezes it.`}>
+                  <Send size={14} /> Submit {revLabel}
+                </button>
+              )
+            ) : (
+              canEdit && (
+                <select
+                  value={submittal.status}
+                  onChange={(e) => handleStatus(e.target.value as SubmittalStatus)}
+                  className="input text-sm py-1.5"
+                  title="Record the client's response"
+                >
+                  <option>Submitted</option>
+                  <option>Approved</option>
+                  <option>Revise & Resubmit</option>
+                </select>
+              )
+            )}
           </div>
         </div>
         {submittal.notes && <p className="text-sm text-text-secondary">{submittal.notes}</p>}
+        {!isDraft && (
+          <div className="mt-4 flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-fg-2">
+            <Lock size={15} className="text-accent shrink-0" />
+            <span className="flex-1">
+              {revLabel} was submitted{submittal.submittedAt ? ` on ${new Date(submittal.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''} and is read-only.
+              {' '}Record the client's response with the status menu; make changes in a new revision.
+            </span>
+            {canEdit && (openDraft ? (
+              <button onClick={() => navigate(`/projects/${projectId}/submittals/${openDraft.id}`)} className="btn-secondary text-sm whitespace-nowrap">
+                Open Rev {openDraft.revNumber} (Draft)
+              </button>
+            ) : projectRevisions[0]?.id === submittal.id ? (
+              <button onClick={handleRevise} disabled={revising} className="btn-orange text-sm whitespace-nowrap disabled:opacity-60">
+                {revising ? <Loader2 size={14} className="animate-spin" /> : <GitBranch size={14} />}
+                Revise → Rev {(submittal.revNumber ?? 0) + 1}
+              </button>
+            ) : null)}
+          </div>
+        )}
+        {followsBom && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-fg-2">
+            <Info size={15} className="text-accent shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-accent">{revLabel} follows the D-Tools BoM.</strong> Each sync updates its lines
+              until it's submitted or a change order appears. Your cutsheets, notes, RFIs, removed items and order are kept.
+            </span>
+          </div>
+        )}
         <div className="flex gap-3 mt-4 pt-4 border-t border-border">
           <button
             disabled={exporting}
             onClick={async () => {
               if (!project) return;
+              const stale = submittal.items.filter((i) => highlightStateOf(i) === 'stale');
+              if (stale.length && !window.confirm(
+                `${stale.length} line${stale.length === 1 ? ' has' : 's have'} highlights drawn on an older cutsheet (${stale.map((i) => i.model).join(', ')}). They won't print until checked. Export anyway?`,
+              )) return;
               setExporting(true);
               try {
-                await exportSubmittalPDF(submittal, project);
+                const filed = await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId), {
+                  revisions: projectRevisions,
+                  lineage,
+                  changeOrders: allChangeOrders.filter((c) => c.projectId === projectId),
+                });
+                // The first export after a revision froze is the PDF as sent.
+                if (!isDraft && !submittal.sentFileUrl && filed?.sharepointWebUrl && canEdit) {
+                  updateSubmittal(submittalId!, { sentFileUrl: filed.sharepointWebUrl });
+                }
               } catch (err) {
                 console.error('PDF export failed:', err);
                 alert(`PDF export failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -297,9 +553,13 @@ export function SubmittalDetail() {
             {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
             {exporting ? 'Generating...' : 'Export PDF'}
           </button>
-          <button onClick={() => setShowCSVImport(true)} className="btn-secondary text-sm"><Upload size={14} /> Import CSV</button>
-          <button onClick={() => setShowAddItem(true)} className="btn-secondary text-sm"><Plus size={14} /> Add Line Item</button>
-          {canEdit && isSupabaseConfigured() && (
+          {editable && (
+            <>
+              <button onClick={() => setShowCSVImport(true)} className="btn-secondary text-sm"><Upload size={14} /> Import CSV</button>
+              <button onClick={() => setShowAddItem(true)} className="btn-secondary text-sm"><Plus size={14} /> Add Line Item</button>
+            </>
+          )}
+          {editable && isSupabaseConfigured() && (
             <button
               onClick={handleSyncCutsheets}
               disabled={syncingCutsheets}
@@ -316,8 +576,9 @@ export function SubmittalDetail() {
         )}
       </div>
 
-      {/* Excluded-from-import banner */}
-      {excludedRows.length > 0 && (
+      {/* Excluded items: line items the user removed (restorable) plus BoM
+          rows the import skipped (labor + house manufacturers). */}
+      {excludedTotal > 0 && (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm mb-6 overflow-hidden">
           <button
             onClick={() => setExcludedExpanded((v) => !v)}
@@ -326,10 +587,13 @@ export function SubmittalDetail() {
             <Filter size={16} className="text-orange flex-shrink-0" />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-accent">
-                {excludedRows.length} item{excludedRows.length === 1 ? '' : 's'} excluded from import
+                {excludedTotal} excluded item{excludedTotal === 1 ? '' : 's'}
               </div>
               <div className="text-xs text-fg-2 mt-0.5">
-                Labor entries and house manufacturers (Instrata, Premiere, Cable Solutions, Net100, Kane) are excluded by default.
+                {[
+                  removedItems.length > 0 ? `${removedItems.length} removed from this submittal` : '',
+                  excludedRows.length > 0 ? `${excludedRows.length} skipped at import (labor and house manufacturers)` : '',
+                ].filter(Boolean).join(' · ')}
               </div>
             </div>
             {excludedExpanded ? <ChevronDown size={16} className="text-fg-2" /> : <ChevronRight size={16} className="text-fg-2" />}
@@ -344,10 +608,59 @@ export function SubmittalDetail() {
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em]">Description</th>
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em] text-center" style={{ width: 60 }}>Qty</th>
                     <th className="px-5 py-2 font-semibold uppercase tracking-[0.05em]" style={{ width: 200 }}>Reason</th>
-                    <th className="px-5 py-2" style={{ width: 130 }}></th>
+                    <th className="px-5 py-2" style={{ width: 170 }}></th>
                   </tr>
                 </thead>
                 <tbody>
+                  {removedItems.length > 0 && (
+                    <tr className="border-t border-border-soft">
+                      <td colSpan={6} className="px-5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-fg-2">
+                        Removed from this submittal
+                      </td>
+                    </tr>
+                  )}
+                  {removedItems.map((item) => {
+                    const label = `${item.manufacturer} ${item.model}`.trim();
+                    const when = item.removedAt
+                      ? new Date(item.removedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                      : '';
+                    return (
+                      <tr key={item.id} className="border-t border-border-soft">
+                        <td className="px-5 py-2.5 text-[13px] text-fg-2">{item.manufacturer}</td>
+                        <td className="px-5 py-2.5 text-[13px] font-mono">{item.model}</td>
+                        <td className="px-5 py-2.5 text-[13px]">{item.description}</td>
+                        <td className="px-5 py-2.5 text-[13px] font-mono font-semibold text-center">{item.qty}</td>
+                        <td className="px-5 py-2.5 text-[12px] text-fg-2 italic">
+                          Removed{item.removedByName ? ` by ${item.removedByName}` : ''}{when ? `, ${when}` : ''}
+                        </td>
+                        <td className="px-5 py-2.5">
+                          {editable && <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleRestoreItem(item.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
+                              title="Put this item back in the submittal with its cutsheet, rooms and notes"
+                            >
+                              <RotateCcw size={12} /> Restore
+                            </button>
+                            <button
+                              onClick={() => handlePurgeItem(item.id, label)}
+                              className="p-1.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
+                              title="Delete permanently"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {excludedRows.length > 0 && removedItems.length > 0 && (
+                    <tr className="border-t border-border-soft">
+                      <td colSpan={6} className="px-5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-fg-2">
+                        Skipped at import
+                      </td>
+                    </tr>
+                  )}
                   {excludedRows.map((row) => (
                     <tr key={row.bomItemId} className="border-t border-border-soft">
                       <td className="px-5 py-2.5 text-[13px] text-fg-2">{row.manufacturer}</td>
@@ -356,13 +669,15 @@ export function SubmittalDetail() {
                       <td className="px-5 py-2.5 text-[13px] font-mono font-semibold text-center">{row.qty}</td>
                       <td className="px-5 py-2.5 text-[12px] text-fg-2 italic">{row.reason}</td>
                       <td className="px-5 py-2.5">
-                        <button
-                          onClick={() => handleAddExcluded(row)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
-                          title="Add this item to the submittal anyway"
-                        >
-                          <Plus size={12} /> Add to submittal
-                        </button>
+                        {editable && <div className="flex items-center justify-end">
+                          <button
+                            onClick={() => handleAddExcluded(row)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border text-accent hover:bg-surface transition-colors"
+                            title="Add this item to the submittal anyway"
+                          >
+                            <Plus size={12} /> Add to submittal
+                          </button>
+                        </div>}
                       </td>
                     </tr>
                   ))}
@@ -373,11 +688,59 @@ export function SubmittalDetail() {
         </div>
       )}
 
+      {highlightItemId && (() => {
+        const hlItem = submittal.items.find((i) => i.id === highlightItemId);
+        return hlItem ? (
+          <CutsheetHighlighter
+            item={hlItem}
+            projectId={projectId!}
+            editable={editable}
+            readOnlyReason={!isDraft ? `${revLabel} was submitted and is read-only.` : 'Only the project team can edit highlights.'}
+            onSave={(next) => {
+              updateItem(submittalId!, hlItem.id, { cutsheetHighlights: next });
+              if (next) setFileRefs((m) => new Map(m).set(hlItem.id, next.fileRef));
+            }}
+            onClose={() => setHighlightItemId(null)}
+          />
+        ) : null;
+      })()}
+
+      {notesItemId && (() => {
+        const notesItem = submittal.items.find((i) => i.id === notesItemId);
+        return notesItem ? (
+          <SubmittalItemNotesModal
+            item={notesItem}
+            projectId={projectId!}
+            canEditNote={editable}
+            canLogRfi={canEdit}
+            lineage={lineage}
+            onSaveNote={(next) => updateItem(submittalId!, notesItem.id, { notes: next })}
+            onClose={() => setNotesItemId(null)}
+          />
+        ) : null;
+      })()}
+
+      {removedToast && (
+        <div
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-navy text-white rounded-xl px-4 py-3 shadow-lg"
+          role="status"
+        >
+          <span className="text-sm font-medium">Removed {removedToast.label}</span>
+          <button
+            type="button"
+            onClick={() => handleRestoreItem(removedToast.id)}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-orange"
+          >
+            <Undo2 size={14} /> Undo
+          </button>
+        </div>
+      )}
+
       {/* Line items table */}
       {sortedItems.length === 0 ? (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-12 text-center">
-          <p className="text-text-secondary mb-4">No line items yet. Add equipment to this submittal.</p>
-          <div className="flex items-center justify-center gap-3">
+          <p className="text-text-secondary mb-4">No line items yet.{editable ? ' Add equipment to this submittal.' : ''}</p>
+          {editable && <div className="flex items-center justify-center gap-3">
             <button onClick={() => setShowAddItem(true)} className="btn-primary"><Plus size={16} /> Add First Item</button>
             {bomItems.length > 0 && (
               <button
@@ -387,7 +750,7 @@ export function SubmittalDetail() {
                 <Upload size={16} /> Populate from Project BoM
               </button>
             )}
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
@@ -395,32 +758,91 @@ export function SubmittalDetail() {
             <thead>
               <tr className="bg-navy text-white text-left">
                 <th className="w-8 px-3 py-3"></th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Manufacturer</th>
+                <SortHeader label="Manufacturer" sortKey="manufacturer" sort={activeSort} onToggle={toggleSort} />
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Model</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Description</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Category</th>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-center">Qty</th>
                 {showApprovalColumn && (
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Approval</th>
+                  <SortHeader label="Approval" sortKey="approval" sort={activeSort} onToggle={toggleSort} />
                 )}
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Cutsheet</th>
+                <SortHeader label="Cutsheet" sortKey="cutsheet" sort={activeSort} onToggle={toggleSort} />
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider">Notes</th>
                 <th className="w-12 px-3 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {sortedItems.map((item, i) => (
-                <tr key={item.id} className={`hover:bg-surface/50 ${i % 2 === 1 ? 'bg-surface/30' : ''}`}>
-                  <td className="px-3 py-3 text-text-secondary"><GripVertical size={14} className="cursor-grab" /></td>
+                <tr
+                  key={item.id}
+                  draggable={canReorder && armedId === item.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', item.id); // Firefox needs data to start a drag
+                    setDragId(item.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const after = e.clientY > r.top + r.height / 2;
+                    if (dropTarget?.id !== item.id || dropTarget.after !== after) setDropTarget({ id: item.id, after });
+                  }}
+                  onDrop={(e) => { e.preventDefault(); handleDrop(); }}
+                  onDragEnd={endDrag}
+                  className={`hover:bg-surface/50 ${i % 2 === 1 ? 'bg-surface/30' : ''} ${dragId === item.id ? 'opacity-40' : ''} ${
+                    dropTarget?.id === item.id && dragId !== item.id
+                      ? dropTarget.after
+                        ? '[&>td]:shadow-[inset_0_-2px_0_0_var(--color-orange)]'
+                        : '[&>td]:shadow-[inset_0_2px_0_0_var(--color-orange)]'
+                      : ''
+                  }`}
+                >
+                  <td className="px-3 py-3 text-text-secondary">
+                    <span
+                      onMouseDown={() => canReorder && setArmedId(item.id)}
+                      onMouseUp={() => setArmedId(null)}
+                      title={canReorder ? 'Drag to reorder' : activeSort ? 'Clear the column sort to reorder' : undefined}
+                      className={`inline-flex ${canReorder ? 'cursor-grab active:cursor-grabbing hover:text-accent' : 'opacity-30 cursor-not-allowed'}`}
+                    >
+                      <GripVertical size={14} />
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-sm font-medium text-text-primary">{item.manufacturer}</td>
                   <td className="px-4 py-3 text-sm font-mono text-text-secondary">
                     {item.model}
                     {item.ownerFurnished && (
                       <span className="ml-2 align-middle text-[9px] font-sans font-semibold bg-purple-100 text-purple-700 px-1 rounded" title="Owner Furnished Equipment">OFE</span>
                     )}
+                    {isDraft && item.carriedFromItemId && priorLineById.get(item.carriedFromItemId)?.approvalState === 'revise' && (
+                      <span
+                        className="ml-2 align-middle text-[9px] font-sans font-semibold px-1 rounded"
+                        style={{ background: 'var(--color-status-warn-bg)', color: 'var(--color-status-warn-fg)' }}
+                        title="The client marked this line Revise on the previous revision"
+                      >
+                        REVISE REQUESTED
+                      </span>
+                    )}
+                    {item.coMarks?.map((m) => {
+                      const status = coStatus(m.co);
+                      return (
+                        <span
+                          key={m.co}
+                          className={`ml-2 align-middle text-[9px] font-sans font-semibold px-1 rounded whitespace-nowrap ${
+                            status === 'Rejected' ? 'bg-red-50 text-red-700' : 'bg-orange/15 text-orange-dark'
+                          }`}
+                          title={status === 'Pending'
+                            ? `From ${m.co}, still pending in D-Tools (not contracted)`
+                            : status === 'Rejected' ? `${m.co} was rejected in D-Tools: take it out from the package page` : `From ${m.co}`}
+                        >
+                          {coTag(m, status)}
+                        </span>
+                      );
+                    })}
                   </td>
-                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[200px] truncate">{item.description}</td>
-                  <td className="px-4 py-3"><span className="text-xs font-medium px-2 py-0.5 rounded bg-surface text-text-secondary">{item.category}</span></td>
+                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[320px]">
+                    <TruncatedText text={item.description} />
+                  </td>
                   <td className="px-4 py-3 text-sm text-text-primary text-center font-medium">{item.qty}</td>
                   {showApprovalColumn && (
                     <td className="px-4 py-3">
@@ -432,6 +854,7 @@ export function SubmittalDetail() {
                     </td>
                   )}
                   <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                     {uploadingItemId === item.id ? (
                       <span className="text-xs text-text-secondary inline-flex items-center gap-1.5">
                         <Loader2 size={12} className="animate-spin" />
@@ -446,13 +869,13 @@ export function SubmittalDetail() {
                           <FolderCheck size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetName || 'Repository'}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutsheetRepositoryId: undefined, cutSheetName: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                           title="Detach repository cutsheet"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
                     ) : item.cutsheetStagingId ? (
                       <div className="flex items-center gap-1.5">
@@ -463,13 +886,13 @@ export function SubmittalDetail() {
                           <Clock size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetName || 'Pending review'}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutsheetStagingId: undefined, cutSheetName: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                           title="Detach staged cutsheet (file remains in /Staging/ for admin to clean up)"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
                     ) : item.cutSheetPath ? (
                       <div className="flex items-center gap-1.5">
@@ -477,13 +900,15 @@ export function SubmittalDetail() {
                           <Check size={10} className="shrink-0" />
                           <span className="truncate">{item.cutSheetPath}</span>
                         </span>
-                        <button
+                        {editable && <button
                           onClick={() => updateItem(submittalId!, item.id, { cutSheetPath: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                         >
                           <XIcon size={12} />
-                        </button>
+                        </button>}
                       </div>
+                    ) : !editable ? (
+                      <span className="text-xs text-text-secondary">No cutsheet</span>
                     ) : (
                       <label className="text-xs text-accent hover:text-orange cursor-pointer font-medium transition-colors flex items-center gap-1">
                         <FileText size={12} />
@@ -499,17 +924,51 @@ export function SubmittalDetail() {
                         />
                       </label>
                     )}
+                    {uploadingItemId !== item.id && hasCutsheet(item) && (
+                      <HighlightButton
+                        state={highlightStateOf(item)}
+                        count={item.cutsheetHighlights?.boxes.length ?? 0}
+                        editable={editable}
+                        onClick={() => setHighlightItemId(item.id)}
+                      />
+                    )}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 max-w-[200px]">
-                    <InlineNotesField
-                      value={item.notes}
-                      onSave={(next) => updateItem(submittalId!, item.id, { notes: next })}
-                    />
+                  <td className="px-4 py-3">
+                    {(() => {
+                      const lineIds = new Set(lineage(item.id));
+                      const itemRfis = allRfis.filter((r) => !!r.submittalItemId && lineIds.has(r.submittalItemId) && r.status !== 'Void');
+                      const openCount = itemRfis.filter((r) => r.status === 'Open').length;
+                      const hasNote = item.notes.trim().length > 0;
+                      return (
+                        <button
+                          onClick={() => setNotesItemId(item.id)}
+                          title={hasNote ? item.notes : 'Add a note or log an RFI'}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                            hasNote || itemRfis.length > 0
+                              ? 'border-border text-accent hover:bg-surface'
+                              : 'border-dashed border-border text-text-secondary hover:text-accent hover:bg-surface'
+                          }`}
+                        >
+                          <StickyNote size={12} />
+                          {hasNote ? 'Note' : 'Notes'}
+                          {openCount > 0 ? (
+                            <span className="ml-0.5 px-1.5 py-px rounded-full bg-orange text-white text-[10px] font-semibold">
+                              {openCount} open RFI{openCount === 1 ? '' : 's'}
+                            </span>
+                          ) : itemRfis.length > 0 ? (
+                            <span className="ml-0.5 text-[10px] text-text-secondary">
+                              {itemRfis.length} RFI{itemRfis.length === 1 ? '' : 's'}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 py-3">
-                    <button onClick={() => handleDeleteItem(item.id)} className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
+                    {editable && <button onClick={() => handleRemoveItem(item.id)} title="Remove from submittal (you can restore it from Excluded items)" className="p-1 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors">
                       <Trash2 size={14} />
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}
@@ -517,6 +976,14 @@ export function SubmittalDetail() {
           </table>
           <div className="px-6 py-3 bg-surface/50 border-t border-border text-sm text-text-secondary">
             {sortedItems.length} items &middot; {sortedItems.reduce((a, b) => a + b.qty, 0)} total qty
+            {activeSort && (
+              <>
+                {' '}&middot; Sorted by {activeSort.key} ({activeSort.dir === 'asc' ? 'ascending' : 'descending'}).{' '}
+                <button onClick={() => setSort(null)} className="text-accent hover:text-orange font-medium">
+                  Back to custom order
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -561,6 +1028,43 @@ export function SubmittalDetail() {
         </form>
       </Modal>
 
+      {/* Package details (Draft only) */}
+      <Modal open={!!detailsForm} onClose={() => setDetailsForm(null)} title={`${revLabel} details`}>
+        {detailsForm && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateSubmittal(submittalId!, { ...detailsForm, title: detailsForm.title.trim() || submittal.title });
+              setDetailsForm(null);
+            }}
+            className="space-y-4"
+          >
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Package title</span>
+              <input value={detailsForm.title} onChange={(e) => setDetailsForm({ ...detailsForm, title: e.target.value })} className="input mt-1.5" />
+            </label>
+            <div className="grid grid-cols-2 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Prepared by</span>
+                <input value={detailsForm.preparedBy} onChange={(e) => setDetailsForm({ ...detailsForm, preparedBy: e.target.value })} className="input mt-1.5" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-text-primary">Submitted to</span>
+                <input value={detailsForm.submittedTo} onChange={(e) => setDetailsForm({ ...detailsForm, submittedTo: e.target.value })} className="input mt-1.5" placeholder="Client contact / GC" />
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-sm font-medium text-text-primary">Notes</span>
+              <textarea value={detailsForm.notes} onChange={(e) => setDetailsForm({ ...detailsForm, notes: e.target.value })} rows={3} className="input mt-1.5" />
+            </label>
+            <div className="flex justify-end gap-3 pt-4 border-t border-border">
+              <button type="button" onClick={() => setDetailsForm(null)} className="btn-secondary">Cancel</button>
+              <button type="submit" className="btn-primary">Save</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       {/* CSV Import modal */}
       <CSVImportModal
         open={showCSVImport}
@@ -571,39 +1075,74 @@ export function SubmittalDetail() {
   );
 }
 
-// Notes are edited in place inside the line items table. The field looks
-// like static text until you click into it; saves on blur or Enter, reverts
-// on Escape. Updating the persisted value from props (e.g. someone else
-// edits the same row) keeps the local draft in sync when not focused.
-function InlineNotesField({ value, onSave }: { value: string; onSave: (next: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  const [editing, setEditing] = useState(false);
+/** A column header that toggles a view sort (asc → desc → off). */
+function SortHeader({
+  label, sortKey, sort, onToggle,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sort: SortState;
+  onToggle: (key: SortKey) => void;
+}) {
+  const active = sort?.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider"
+      aria-sort={!active ? 'none' : sort.dir === 'asc' ? 'ascending' : 'descending'}
+    >
+      <button
+        type="button"
+        onClick={() => onToggle(sortKey)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wider transition-colors ${active ? 'text-orange' : 'text-white hover:text-orange-light'}`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon size={12} className={active ? '' : 'opacity-60'} />
+      </button>
+    </th>
+  );
+}
 
-  // Re-sync when the canonical value changes and we're not actively editing.
-  useEffect(() => {
-    if (!editing) setDraft(value);
-  }, [value, editing]);
+/**
+ * One-line text that truncates with an ellipsis and, when it is actually cut
+ * off, shows the full text in a popover on hover. The popover is portaled to
+ * <body> with fixed positioning so the table card's overflow-hidden can't
+ * clip it on the bottom rows.
+ */
+function TruncatedText({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
 
-  const commit = () => {
-    setEditing(false);
-    const trimmed = draft.trim();
-    if (trimmed !== value.trim()) onSave(trimmed);
+  const show = () => {
+    const el = ref.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return; // fits, nothing hidden
+    const r = el.getBoundingClientRect();
+    // Open below the cell; flip above when too close to the bottom edge.
+    const above = r.bottom + 160 > window.innerHeight;
+    setPos({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 408)),
+      top: above ? r.top - 6 : r.bottom + 6,
+      above,
+    });
   };
 
   return (
-    <input
-      type="text"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onFocus={() => setEditing(true)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur(); }
-        else if (e.key === 'Escape') { setDraft(value); setEditing(false); (e.currentTarget as HTMLInputElement).blur(); }
-      }}
-      placeholder="—"
-      className="w-full bg-transparent text-sm text-text-secondary placeholder:text-text-secondary/50 px-2 py-1 -mx-2 -my-1 rounded border border-transparent hover:border-border focus:border-accent focus:bg-surface-2 focus:text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/20 transition-colors"
-    />
+    <>
+      <div ref={ref} className="truncate" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
+        {text}
+      </div>
+      {pos && createPortal(
+        <div
+          role="tooltip"
+          className="fixed z-50 max-w-[400px] rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text-primary shadow-lg pointer-events-none whitespace-normal break-words"
+          style={{ left: pos.left, top: pos.top, transform: pos.above ? 'translateY(-100%)' : undefined }}
+        >
+          {text}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -677,5 +1216,39 @@ function ItemApprovalCell({
         )}
       </div>
     </div>
+  );
+}
+
+/** Opens the cutsheet viewer. Shows the highlight count, or a warning when
+ *  the highlights were drawn on a file that has since been replaced. */
+function HighlightButton({ state, count, editable, onClick }: {
+  state: HighlightState;
+  count: number;
+  editable: boolean;
+  onClick: () => void;
+}) {
+  if (state === 'stale') {
+    return (
+      <button
+        onClick={onClick}
+        className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 hover:bg-amber-100"
+        title="The cutsheet changed since these highlights were drawn. They won't print until checked."
+      >
+        <AlertTriangle size={10} /> Check highlights
+      </button>
+    );
+  }
+  if (!count && !editable) return null;
+  return (
+    <button
+      onClick={onClick}
+      className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors ${
+        count ? 'text-yellow-900 bg-yellow-100 hover:bg-yellow-200' : 'text-text-secondary hover:text-accent hover:bg-surface'
+      }`}
+      title={count ? `${count} highlight${count === 1 ? '' : 's'}: open the cutsheet` : 'Open the cutsheet to highlight it'}
+    >
+      <Highlighter size={11} />
+      {count ? count : 'Highlight'}
+    </button>
   );
 }

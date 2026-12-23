@@ -7,6 +7,7 @@ import {
   Calendar, Truck, ShieldCheck, MapPin, Download,
 } from 'lucide-react';
 import { useStore } from '../store';
+import { currentRevisions } from '../utils/submittalRevisions';
 import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { JoinProjectModal } from '../components/JoinProjectModal';
@@ -227,8 +228,8 @@ export function ProjectOverview() {
 
   // Tool quick-link items, derived from real store data
   const reviewsOpen = reviewRuns.filter((r) => r.status === 'pending_review' || r.status === 'in_review' || r.status === 'changes_requested').length;
-  const subsApproved = submittals.filter((s) => s.status === 'Approved').length;
-  const subsPending = submittals.length - subsApproved;
+  // One package per project, tracked as revisions: summarize the current one.
+  const currentSub = currentRevisions(submittals)[0];
   const punchOpen = closeout?.punchItems.filter((p) => p.status !== 'Complete' && p.status !== 'N/A').length ?? 0;
   const rfisOpen = rfis.filter((r) => r.status === 'Open').length;
 
@@ -242,7 +243,7 @@ export function ProjectOverview() {
     { tool: 'rfis',         icon: MessageSquareWarning, label: 'RFIs',         value: rfisOpen,       sub: `${rfis.length} total · ${rfisOpen} open` },
   ];
   const postItems: ToolItem[] = [
-    { tool: 'submittals',   icon: FileText,             label: 'Submittals',   value: submittals.length, sub: `${subsApproved} approved · ${subsPending} pending` },
+    { tool: 'submittals',   icon: FileText,             label: 'Submittals',   value: currentSub ? `Rev ${currentSub.revNumber ?? 0}` : '—', sub: currentSub ? currentSub.status : 'Not started' },
     { tool: 'closeout',     icon: ClipboardCheck,       label: 'Closeout',     value: closeout?.punchItems.length ?? 0, sub: closeout ? `${punchOpen} open punch items` : 'Not yet started' },
     FEATURES.ownerManual
       ? { tool: 'manual',   icon: BookOpen, label: 'Owner Manual', value: manuals.length, sub: manuals.length > 0 ? `${manuals[0].sections.length} sections` : 'Generated after closeout' }

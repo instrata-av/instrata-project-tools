@@ -144,6 +144,12 @@ type UploadStagingResult = {
   staged?: { stagingId: string; sharepointItemId: string; sharepointPath: string };
 };
 
+/** A submittal revision that left Draft is frozen (see
+ *  supabase/migrations/add_submittal_revisions.sql). */
+function frozenMsg(rev: number | null | undefined): string {
+  return `Rev ${rev ?? 0} was submitted and is read-only. Revise it in Project Tools to make changes.`;
+}
+
 export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClient, userId: string): void {
   // ── create_submittal ─────────────────────────────────────────────────────────
   server.registerTool(
@@ -151,18 +157,39 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
     {
       title: 'Create a submittal package',
       description:
-        'Create a new submittal package on a project. prepared_by defaults to the calling ' +
-        'user\'s full name and title defaults to "AV Submittals". Requires project ' +
-        'membership. Follow up with populate_submittal_from_bom to add line items.',
+        'Start a project\'s submittal package (Rev 0, Draft). A project has ONE package, ' +
+        'tracked as revisions; this refuses if the project already has one (later revisions ' +
+        'are made with Revise in the app). prepared_by defaults to the calling user\'s full ' +
+        'name and title defaults to "AV Submittals". Requires project membership. Follow up ' +
+        'with populate_submittal_from_bom to add line items.',
       inputSchema: {
         project_id: z.string().describe('Project uuid'),
         submitted_to: z.string().describe('Recipient shown on the package (client contact / GC)'),
         title: z.string().optional().describe('Package title (default "AV Submittals")'),
-        revision: z.string().optional().describe('Revision label (default "Rev 0")'),
         notes: z.string().optional().describe('Package notes'),
       },
     },
-    async ({ project_id, submitted_to, title, revision, notes }) => {
+    async ({ project_id, submitted_to, title, notes }) => {
+      const { data: existing, error: exErr } = await supa
+        .from('submittals')
+        .select('id, rev_number, status')
+        .eq('project_id', project_id)
+        .order('rev_number', { ascending: false })
+        .limit(1);
+      if (exErr) return fail(exErr.message);
+      if (existing && existing.length > 0) {
+        const cur = existing[0];
+        return fail(
+          `This project already has a submittal package (current: Rev ${cur.rev_number ?? 0}, ${cur.status}, ` +
+            `id ${cur.id}). Work in that revision, or Revise it in Project Tools.`,
+        );
+      }
+      // Rev 0 follows the D-Tools BoM while it's a Draft, unless the project
+      // already has change orders (then it's the base bid package).
+      const [{ count: bomCount }, { count: coCount }] = await Promise.all([
+        supa.from('project_bom_items').select('id', { count: 'exact', head: true }).eq('project_id', project_id),
+        supa.from('change_orders').select('id', { count: 'exact', head: true }).eq('project_id', project_id),
+      ]);
       const { data: profile } = await supa.from('profiles').select('full_name, email').eq('id', userId).maybeSingle();
       const preparedBy = profile?.full_name || profile?.email || '';
       const { data, error } = await supa
@@ -170,15 +197,18 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         .insert({
           project_id,
           title: title ?? 'AV Submittals',
-          revision: revision ?? 'Rev 0',
+          revision: 'Rev 0',
+          rev_number: 0,
+          follows_bom: (bomCount ?? 0) > 0 && (coCount ?? 0) === 0,
           prepared_by: preparedBy,
           submitted_to,
           status: 'Draft',
           notes: notes ?? '',
         })
-        .select('id, project_id, title, revision, prepared_by, submitted_to, status, notes, created_at')
+        .select('id, project_id, title, revision, rev_number, prepared_by, submitted_to, status, notes, created_at')
         .single();
       if (rlsDenied(error)) return fail(NOT_MEMBER_MSG);
+      if (error?.code === '23505') return fail('Someone else just started this project\'s Rev 0. Call list_submittals to find it.');
       if (error) return fail(error.message);
       return ok(data);
     },
@@ -189,27 +219,27 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
     'update_submittal',
     {
       title: 'Update a submittal package',
-      description: 'Update fields on an existing submittal package (title, submitted_to, revision, notes).',
+      description:
+        'Update the details of a Draft submittal revision (title, submitted_to, notes). A ' +
+        'submitted revision is read-only.',
       inputSchema: {
-        submittal_id: z.string().describe('Submittal uuid'),
+        submittal_id: z.string().describe('Submittal revision uuid'),
         title: z.string().optional(),
         submitted_to: z.string().optional(),
-        revision: z.string().optional(),
         notes: z.string().optional(),
       },
     },
-    async ({ submittal_id, title, submitted_to, revision, notes }) => {
+    async ({ submittal_id, title, submitted_to, notes }) => {
       const patch: Record<string, string> = {};
       if (title !== undefined) patch.title = title;
       if (submitted_to !== undefined) patch.submitted_to = submitted_to;
-      if (revision !== undefined) patch.revision = revision;
       if (notes !== undefined) patch.notes = notes;
       if (Object.keys(patch).length === 0) return fail('Provide at least one field to update.');
       const { data, error } = await supa
         .from('submittals')
         .update(patch)
         .eq('id', submittal_id)
-        .select('id, title, revision, prepared_by, submitted_to, status, notes');
+        .select('id, title, revision, rev_number, prepared_by, submitted_to, status, notes');
       if (rlsDenied(error)) return fail(NOT_MEMBER_MSG);
       if (error) return fail(error.message);
       if (!data || data.length === 0) return fail(`Submittal not found — it may not exist, or: ${NOT_MEMBER_MSG}`);
@@ -229,7 +259,9 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         'exist in the approved repository. Returns every item with has_cutsheet / ' +
         'cutsheet_source so you know exactly which items still need a cutsheet. Refuses to ' +
         'overwrite a submittal that already has items unless replace is true (replace ' +
-        'deletes the existing items first).',
+        'deletes the existing items first). Items the user removed in the app stay removed: ' +
+        'a rebuilt item with the same manufacturer+model+OFE keeps its removed stamp and is ' +
+        'left out of the returned items.',
       inputSchema: {
         submittal_id: z.string().describe('Submittal uuid'),
         replace: z.boolean().optional().describe('Delete existing line items first (default false)'),
@@ -238,11 +270,12 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
     async ({ submittal_id, replace }) => {
       const { data: submittal, error: subErr } = await supa
         .from('submittals')
-        .select('id, project_id')
+        .select('id, project_id, status, rev_number')
         .eq('id', submittal_id)
         .maybeSingle();
       if (subErr) return fail(subErr.message);
       if (!submittal) return fail('Submittal not found (it may not exist, or you may not have access).');
+      if (submittal.status !== 'Draft') return fail(frozenMsg(submittal.rev_number));
       const projectId = submittal.project_id as string;
 
       const { count: existingCount, error: countErr } = await supa
@@ -305,9 +338,54 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
         cut_sheet_name: c.cut_sheet_name ?? null,
         sort_order: idx,
         owner_furnished: c.owner_furnished === true,
+        from_bom: true,
       }));
 
+      // RFIs raised on the old lines, keyed by the old line's product, so
+      // they can follow it to the rebuilt line after the insert.
+      const rfiKeys: Array<{ rfiId: string; key: string }> = [];
+
+      // Items the user removed stay removed across a repopulate: a rebuilt row
+      // with the same manufacturer+model+OFE keeps its removed stamp. Twin:
+      // app/src/store/index.ts populateSubmittalFromBoM.
       if (replace && (existingCount ?? 0) > 0) {
+        const { data: oldItems, error: oldErr } = await supa
+          .from('submittal_items')
+          .select('id, manufacturer, model, owner_furnished')
+          .eq('submittal_id', submittal_id);
+        if (oldErr) return fail(oldErr.message);
+        const oldKeyById = new Map(
+          (oldItems ?? []).map((o) => [o.id as string, dedupKey(o.manufacturer ?? '', o.model ?? '', o.owner_furnished)]),
+        );
+        if (oldKeyById.size > 0) {
+          const { data: linkedRfis, error: rfiErr } = await supa
+            .from('rfis')
+            .select('id, submittal_item_id')
+            .in('submittal_item_id', [...oldKeyById.keys()]);
+          if (rfiErr) return fail(rfiErr.message);
+          for (const r of linkedRfis ?? []) {
+            const key = oldKeyById.get(r.submittal_item_id as string);
+            if (key) rfiKeys.push({ rfiId: r.id as string, key });
+          }
+        }
+
+        const { data: removedRows, error: remErr } = await supa
+          .from('submittal_items')
+          .select('manufacturer, model, owner_furnished, removed_at, removed_by_name')
+          .eq('submittal_id', submittal_id)
+          .not('removed_at', 'is', null);
+        if (remErr) return fail(remErr.message);
+        const removedByKey = new Map(
+          (removedRows ?? []).map((r) => [dedupKey(r.manufacturer ?? '', r.model ?? '', r.owner_furnished), r]),
+        );
+        for (const row of rows as Array<(typeof rows)[number] & { removed_at?: string; removed_by_name?: string | null }>) {
+          const prior = removedByKey.get(dedupKey(row.manufacturer ?? '', row.model ?? '', row.owner_furnished));
+          if (prior) {
+            row.removed_at = prior.removed_at as string;
+            row.removed_by_name = prior.removed_by_name as string | null;
+          }
+        }
+
         const { error: delErr } = await supa.from('submittal_items').delete().eq('submittal_id', submittal_id);
         if (rlsDenied(delErr)) return fail(NOT_MEMBER_MSG);
         if (delErr) return fail(delErr.message);
@@ -316,16 +394,33 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
       const { data: inserted, error: insErr } = await supa
         .from('submittal_items')
         .insert(rows)
-        .select('id, manufacturer, model, description, category, qty, owner_furnished, sort_order, cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name');
+        .select('id, manufacturer, model, description, category, qty, owner_furnished, sort_order, cutsheet_repository_id, cutsheet_staging_id, cut_sheet_url, cut_sheet_name, removed_at');
       if (rlsDenied(insErr)) return fail(NOT_MEMBER_MSG);
       if (insErr) return fail(insErr.message);
+
+      // Re-point RFIs to the rebuilt line with the same product. An RFI whose
+      // product left the BoM keeps the null the old row's delete set.
+      let rfisRelinked = 0;
+      if (rfiKeys.length > 0) {
+        const newIdByKey = new Map(
+          (inserted ?? []).map((it) => [dedupKey(it.manufacturer ?? '', it.model ?? '', it.owner_furnished), it.id as string]),
+        );
+        for (const { rfiId, key } of rfiKeys) {
+          const itemId = newIdByKey.get(key);
+          if (!itemId) continue;
+          const { error: relinkErr } = await supa.from('rfis').update({ submittal_item_id: itemId }).eq('id', rfiId);
+          if (relinkErr) console.warn('[populate_submittal_from_bom] RFI relink failed:', relinkErr.message);
+          else rfisRelinked++;
+        }
+      }
 
       // Auto-attach cutsheets already in the approved repository. Non-fatal
       // (matches the app's fire-and-forget behavior) — report the failure so
       // the caller can retry attachment per item.
       let repoMatched = 0;
       let lookupWarning: string | undefined;
-      const items = inserted ?? [];
+      const removedCount = (inserted ?? []).filter((it) => it.removed_at).length;
+      const items = (inserted ?? []).filter((it) => !it.removed_at).map(({ removed_at: _r, ...it }) => it);
       const candidates = items.filter((it) => !it.cut_sheet_url && !it.cutsheet_repository_id);
       if (candidates.length > 0) {
         const pairs = candidates.map((it) => ({ manufacturer: it.manufacturer, model: it.model }));
@@ -364,6 +459,8 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
           bom_rows: bom.length,
           excluded: bom.length - eligible.length,
           items: withStatus.length,
+          kept_removed: removedCount,
+          rfis_relinked: rfisRelinked,
           repo_matched: repoMatched,
           missing_cutsheets: missing,
         },
@@ -435,12 +532,13 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
 
       const { data: item, error: itemErr } = await supa
         .from('submittal_items')
-        .select('id, manufacturer, model, submittal_id, submittals(project_id)')
+        .select('id, manufacturer, model, submittal_id, submittals(project_id, status, rev_number)')
         .eq('id', submittal_item_id)
         .maybeSingle();
       if (itemErr) return fail(itemErr.message);
       if (!item) return fail('Submittal item not found (it may not exist, or you may not have access).');
-      const parent = item.submittals as unknown as { project_id: string } | null;
+      const parent = item.submittals as unknown as { project_id: string; status: string; rev_number: number | null } | null;
+      if (parent && parent.status !== 'Draft') return fail(frozenMsg(parent.rev_number));
       const projectId = parent?.project_id ?? '';
       const mfr = (manufacturer ?? item.manufacturer ?? '').trim();
       const mdl = (model ?? item.model ?? '').trim();
@@ -552,6 +650,13 @@ export function registerSubmittalTools(server: ToolRegistrar, supa: SupabaseClie
       inputSchema: { submittal_item_id: z.string().describe('Submittal line item uuid') },
     },
     async ({ submittal_item_id }) => {
+      const { data: owner } = await supa
+        .from('submittal_items')
+        .select('submittals(status, rev_number)')
+        .eq('id', submittal_item_id)
+        .maybeSingle();
+      const ownerRev = owner?.submittals as unknown as { status: string; rev_number: number | null } | null;
+      if (ownerRev && ownerRev.status !== 'Draft') return fail(frozenMsg(ownerRev.rev_number));
       const { data, error } = await supa
         .from('submittal_items')
         .update({ cutsheet_repository_id: null, cutsheet_staging_id: null, cut_sheet_url: null, cut_sheet_name: null })

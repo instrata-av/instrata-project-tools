@@ -346,3 +346,12 @@ Each equipment item has a notes thread — not just a single notes field. Multip
 2. Should labor items be completely hidden from this module or just filtered out by default? Recommendation: hidden by default, toggle to show — some PMs may want to track subcontractor labor deliverables.
 3. Is PO number a single field per item, or can one item span multiple POs (e.g., partial shipment)? Recommendation: allow multiple PO references per item via the notes log initially; proper multi-PO support in a future purchasing enhancement.
 4. Who can generate a pick list? PM and above only, or can lead techs generate their own? Recommendation: PM and above for now — keeps status advancement controlled.
+
+---
+
+## 11. Pre-Launch Checks
+
+Purchasing is out of the production build for now. Check these before it goes live; they come from submittal builder changes made while it was off (branch `feature/submittal-builder`, Dec 2026).
+
+1. **Open RFIs on submittal lines.** Submittal line items can now carry RFIs (`rfis.submittal_item_id`), raised from the line's Notes | RFI modal. These are often open questions that block ordering, such as a color selection that was never made. Before purchasing goes live, decide how an open RFI on a line should surface here. The suggestion so far is a warning when an item with an open RFI is marked ordered (or included in a purchasing export), with the RFI number and question shown so it can be resolved first.
+2. **Removed submittal lines.** Line items are now soft-removed (`submittal_items.removed_at`) instead of deleted, and Purchasing only sees active lines (`submittal.items`). Removing a line is still blocked once it has been ordered. A line removed while its purchasing row is still Not Ordered drops out of the Purchasing view but its `purchasing_items` row stays, and it reappears if the line is restored. Confirm that's the behavior we want, or clean those rows up on removal.
