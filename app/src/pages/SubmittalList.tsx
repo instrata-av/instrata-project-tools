@@ -18,6 +18,8 @@ import { ProjectHeader } from '../components/ProjectHeader';
 import { PhaseRibbon } from '../components/PhaseRibbon';
 import { DToolsImportPicker, type DToolsListedProject } from '../components/DToolsImportPicker';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { PackageChangesSection } from '../components/PackageChanges';
+import { computePackageChanges } from '../utils/submittalChanges';
 import type { Submittal } from '../types';
 
 const fmtDate = (iso?: string) =>
@@ -31,6 +33,8 @@ export function SubmittalList() {
   const allSubmittals = useStore((s) => s.submittals);
   const allBoM = useStore((s) => s.projectBoM);
   const changeOrders = useStore((s) => s.changeOrders);
+  const coSettings = useStore((s) => s.coSettings);
+  const setCoIncludeInPackage = useStore((s) => s.setCoIncludeInPackage);
   const myProjectIds = useStore((s) => s.myProjectIds);
   const notices = useStore((s) => s.bomFollowNotices);
   const createRev0 = useStore((s) => s.createRev0);
@@ -47,7 +51,21 @@ export function SubmittalList() {
     [allSubmittals, projectId],
   );
   const bomCount = useMemo(() => allBoM.filter((b) => b.projectId === projectId).length, [allBoM, projectId]);
-  const hasChangeOrders = changeOrders.some((c) => c.projectId === projectId);
+  // Changes since the last submitted revision, explained by change order.
+  const changes = useMemo(() => {
+    if (!project) return null;
+    const projectCos = changeOrders.filter((c) => c.projectId === projectId);
+    const bom = allBoM.filter((b) => b.projectId === projectId);
+    // A Draft Rev 0 that follows the BoM with no COs has nothing to explain.
+    if (projectCos.length === 0 && revisions.every((r) => r.status === 'Draft')) return null;
+    return computePackageChanges({
+      project,
+      revisions,
+      bom,
+      changeOrders: projectCos,
+      coSettings: coSettings.filter((c) => c.projectId === projectId),
+    });
+  }, [project, projectId, changeOrders, allBoM, revisions, coSettings]);
   const canEdit = isAdmin || (!!projectId && myProjectIds.has(projectId));
   const current = revisions[0];
   const draft = revisions.find((r) => r.status === 'Draft');
@@ -170,11 +188,6 @@ export function SubmittalList() {
               </div>
             </div>
           )}
-          {!draft?.followsBom && hasChangeOrders && !notice?.stopped && revisions.length > 0 && (
-            <div className="mb-4 text-xs text-fg-2">
-              This project has change orders in D-Tools. Showing how they affect the package arrives in a later update.
-            </div>
-          )}
 
           <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
             <table className="w-full">
@@ -244,6 +257,14 @@ export function SubmittalList() {
               </tbody>
             </table>
           </div>
+          {changes && (
+            <PackageChangesSection
+              changes={changes}
+              canEdit={canEdit}
+              onToggleInclude={(coNumber, include) =>
+                projectId && setCoIncludeInPackage(projectId, coNumber, include, user?.fullName ?? undefined)}
+            />
+          )}
         </>
       )}
 

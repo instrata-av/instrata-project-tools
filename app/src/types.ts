@@ -218,6 +218,17 @@ export interface ProjectChangeOrder {
   items?: ChangeOrderItem[];
 }
 
+/** A project's submittal setting for one change order, keyed by CO number
+ *  (CO rows are re-inserted on every sync; the number is stable). */
+export interface SubmittalCoSetting {
+  projectId: string;
+  coNumber: string;
+  /** Internal COs stay out of the package until this is on. */
+  includeInPackage: boolean;
+  updatedByName?: string;
+  updatedAt?: string;
+}
+
 /** One signed delta line inside a published DTools change order. Removed
  *  lines carry DTools' own NEGATED unit prices/hours with positive qty. */
 export interface ChangeOrderItem {

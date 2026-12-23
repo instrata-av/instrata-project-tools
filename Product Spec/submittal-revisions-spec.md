@@ -105,6 +105,14 @@ The landing page has a **Changes since Rev N** section. It compares the current 
 
 The phase comes from the project's existing Pre-Sales / Post-Sales flag.
 
+**Built (Phase D, Dec 23):** the landing page shows **Changes since Rev N** below the revision list (`utils/submittalChanges.ts`, `PackageChanges`). Read-only; nothing in it changes the package.
+- **Compared against** the newest submitted revision. If nothing has been submitted, it compares against the Draft ("D-Tools changes not in Rev N (draft)"); a Draft Rev 0 that still follows the BoM with no COs shows no section.
+- **Counted lines:** BoM products only (labor and house manufacturers left out, as in populate). A line the user removed from the revision still counts as in it, since removing it was a package decision. Lines added by hand that the BoM never had are left out.
+- **Matching** is by manufacturer + model (owner-furnished copies share the key, since CO lines don't say which copy). Approved COs are taken in number order. Each is credited only with as much as the BoM actually moved (qty split); a CO whose effect isn't in the difference shows as **Already in Rev N**. Whatever no CO explains lands in the no-CO group, as Added, Removed, `Qty 4 → 6` or Rooms changed.
+- **Not built yet:** the `included_co_numbers` column (the match works out which COs a revision already holds instead), flags for ambiguous room placement (Phase E places lines), and hiding Internal CO lines from the builder and PDF (Phase E, when CO lines first enter a revision).
+- **Include in package** for approved Internal COs is stored in `submittal_co_settings` (project + CO number; migration `add_submittal_co_settings.sql`).
+- A CO with no published line detail shows "Lines not published from D-Tools yet". That's different from "No submittal impact", which means labor or fees only.
+
 #### Building the next revision from approved changes
 
 **Review changes** opens a side-by-side review, then builds the next revision:

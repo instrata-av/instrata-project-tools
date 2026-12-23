@@ -15,6 +15,7 @@ import type {
   PurchaseStatus,
   ProjectComment, CommentReaction,
   ProjectChangeOrder,
+  SubmittalCoSetting,
   ProjectDocument, ProjectDocumentType,
 } from '../types';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -1019,6 +1020,8 @@ interface AppState {
   bidLevelingTemplates: BidLevelingMappingTemplate[];
   milestones: ProjectMilestone[];
   changeOrders: ProjectChangeOrder[];
+  /** Per-project submittal settings for change orders (Include in package). */
+  coSettings: SubmittalCoSetting[];
   warehouses: Warehouse[];
   purchasingModules: PurchasingModule[];
   purchasingItems: PurchasingItem[];
@@ -1098,6 +1101,8 @@ interface AppState {
   /** Copy a revision into the next Draft (Rev N+1). Throws if the project
    *  already has a Draft. */
   reviseSubmittal: (fromId: string) => Promise<string>;
+  /** Turn an Internal CO's Include in package on or off (Phase D). */
+  setCoIncludeInPackage: (projectId: string, coNumber: string, include: boolean, byName?: string) => void;
   /** Delete a Draft revision after Rev 0 (an accidental Revise). RFIs raised
    *  on its lines move back to the lines they were copied from. */
   discardDraftRevision: (id: string) => void;
@@ -1250,6 +1255,7 @@ export const useStore = create<AppState>((set, get) => ({
   bidLevelingTemplates: [],
   milestones: DB ? [] : seedMilestones,
   changeOrders: DB ? [] : seedChangeOrders,
+  coSettings: [],
   warehouses: DB ? [] : seedWarehouses,
   purchasingModules: [],
   purchasingItems: [],
@@ -1384,7 +1390,7 @@ export const useStore = create<AppState>((set, get) => ({
 
       const [
         bomRes, subItemsRes, manualsRes, bidSessionsRes, templatesRes, milestonesRes, changeOrdersRes,
-        modulesRes, warrantiesRes, signOffRes, drawingsRes, roomsRes,
+        modulesRes, warrantiesRes, signOffRes, drawingsRes, roomsRes, coSettingsRes,
       ] = await withTimeout(Promise.all([
         selectAllRows(() => supabase.from('project_bom_items').select('*').eq('project_id', projectId).order('id')),
         submittalIds.length
@@ -1402,6 +1408,7 @@ export const useStore = create<AppState>((set, get) => ({
         closeoutIds.length ? supabase.from('sign_off_sheets').select('*').in('closeout_id', closeoutIds) : NO_ROWS,
         closeoutIds.length ? supabase.from('as_built_drawings').select('*').in('closeout_id', closeoutIds) : NO_ROWS,
         closeoutIds.length ? supabase.from('quick_start_rooms').select('*').in('closeout_id', closeoutIds) : NO_ROWS,
+        supabase.from('submittal_co_settings').select('*').eq('project_id', projectId),
       ]), 15000, 'Project load');
 
       const roomIds = (roomsRes.data ?? []).map((r: Row) => r.id as string);
@@ -1415,7 +1422,7 @@ export const useStore = create<AppState>((set, get) => ({
       ]), 15000, 'Project load');
 
       // Log any errors but continue with whatever data we got (same as sign-in).
-      for (const res of [bomRes, subItemsRes, manualsRes, bidSessionsRes, templatesRes, milestonesRes, changeOrdersRes, modulesRes, warrantiesRes, signOffRes, drawingsRes, roomsRes, stepsRes, modSubsRes, purchItemsRes, freightRes, mfrRes]) {
+      for (const res of [bomRes, subItemsRes, manualsRes, bidSessionsRes, templatesRes, milestonesRes, changeOrdersRes, modulesRes, warrantiesRes, signOffRes, drawingsRes, roomsRes, coSettingsRes, stepsRes, modSubsRes, purchItemsRes, freightRes, mfrRes]) {
         if (res.error) console.warn('[Supabase project load]', res.error.message);
       }
       if (loadTemplates && !templatesRes.error) templatesLoaded = true;
@@ -1426,6 +1433,10 @@ export const useStore = create<AppState>((set, get) => ({
       const bidSessions = (bidSessionsRes.data ?? []).map(rowToBidLevelingSession);
       const milestones = (milestonesRes.data ?? []).map(rowToMilestone);
       const changeOrders = (changeOrdersRes.data ?? []).map(rowToChangeOrder);
+      const coSettings: SubmittalCoSetting[] = (coSettingsRes.data ?? []).map((r: Row) => ({
+        projectId: r.project_id, coNumber: r.co_number, includeInPackage: !!r.include_in_package,
+        updatedByName: r.updated_by_name ?? undefined, updatedAt: r.updated_at ?? undefined,
+      }));
 
       const subsByModule = new Map<string, string[]>();
       for (const link of (modSubsRes.data ?? [])) {
@@ -1475,6 +1486,10 @@ export const useStore = create<AppState>((set, get) => ({
             : s.bidLevelingTemplates,
           milestones: [...s.milestones.filter((m) => m.projectId !== projectId), ...milestones],
           changeOrders: [...s.changeOrders.filter((c) => c.projectId !== projectId), ...changeOrders],
+          // Keep local settings if the table isn't there yet (migration not run).
+          coSettings: coSettingsRes.error
+            ? s.coSettings
+            : [...s.coSettings.filter((c) => c.projectId !== projectId), ...coSettings],
           purchasingModules: [...s.purchasingModules.filter((m) => m.projectId !== projectId), ...modules],
           purchasingItems: [...s.purchasingItems.filter((x) => !ofThisProject(x.purchasingModuleId)), ...purchasingItems],
           purchasingFreight: [...s.purchasingFreight.filter((x) => !ofThisProject(x.purchasingModuleId)), ...purchasingFreight],
@@ -1873,6 +1888,18 @@ export const useStore = create<AppState>((set, get) => ({
     }
     if (hasBoM) get().populateSubmittalFromBoM(id, projectId);
     return id;
+  },
+
+  setCoIncludeInPackage: (projectId, coNumber, include, byName) => {
+    const updatedAt = new Date().toISOString();
+    const setting: SubmittalCoSetting = { projectId, coNumber, includeInPackage: include, updatedByName: byName, updatedAt };
+    set((s) => ({
+      coSettings: [...s.coSettings.filter((c) => !(c.projectId === projectId && c.coNumber === coNumber)), setting],
+    }));
+    dbExec(() => supabase.from('submittal_co_settings').upsert({
+      project_id: projectId, co_number: coNumber, include_in_package: include,
+      updated_by_name: byName ?? null, updated_at: updatedAt,
+    }));
   },
 
   reviseSubmittal: async (fromId) => {
