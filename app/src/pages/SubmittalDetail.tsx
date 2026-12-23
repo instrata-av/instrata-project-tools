@@ -16,6 +16,7 @@ import { buildLineage } from '../utils/submittalRfis';
 import { CutsheetHighlighter } from '../components/CutsheetHighlighter';
 import { currentFileRefs, hasCutsheet } from '../utils/cutsheetSource';
 import { highlightState, prepareCutsheetUpload, type HighlightState } from '../utils/cutsheetHighlights';
+import { coTag } from '../utils/coApply';
 import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
@@ -90,6 +91,8 @@ export function SubmittalDetail() {
   // to tell highlights that still fit from ones drawn on a replaced file.
   const [fileRefs, setFileRefs] = useState<Map<string, string>>(new Map());
   const allRfis = useStore((s) => s.rfis);
+  const allChangeOrders = useStore((s) => s.changeOrders);
+  const coStatus = (n: string) => allChangeOrders.find((c) => c.projectId === projectId && c.number === n)?.status;
 
   // Writes to submittal_items are RLS-gated to project-team members (admins
   // bypass). Cutsheet auto-attach writes back to those rows, so a non-member's
@@ -532,6 +535,7 @@ export function SubmittalDetail() {
                 const filed = await exportSubmittalPDF(submittal, project, allRfis.filter((r) => r.projectId === projectId), {
                   revisions: projectRevisions,
                   lineage,
+                  changeOrders: allChangeOrders.filter((c) => c.projectId === projectId),
                 });
                 // The first export after a revision froze is the PDF as sent.
                 if (!isDraft && !submittal.sentFileUrl && filed?.sharepointWebUrl && canEdit) {
@@ -819,6 +823,22 @@ export function SubmittalDetail() {
                         REVISE REQUESTED
                       </span>
                     )}
+                    {item.coMarks?.map((m) => {
+                      const status = coStatus(m.co);
+                      return (
+                        <span
+                          key={m.co}
+                          className={`ml-2 align-middle text-[9px] font-sans font-semibold px-1 rounded whitespace-nowrap ${
+                            status === 'Rejected' ? 'bg-red-50 text-red-700' : 'bg-orange/15 text-orange-dark'
+                          }`}
+                          title={status === 'Pending'
+                            ? `From ${m.co}, still pending in D-Tools (not contracted)`
+                            : status === 'Rejected' ? `${m.co} was rejected in D-Tools: take it out from the package page` : `From ${m.co}`}
+                        >
+                          {coTag(m, status)}
+                        </span>
+                      );
+                    })}
                   </td>
                   <td className="px-4 py-3 text-sm text-text-secondary max-w-[320px]">
                     <TruncatedText text={item.description} />

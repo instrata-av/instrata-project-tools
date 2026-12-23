@@ -34,7 +34,7 @@ export function SubmittalList() {
   const allBoM = useStore((s) => s.projectBoM);
   const changeOrders = useStore((s) => s.changeOrders);
   const coSettings = useStore((s) => s.coSettings);
-  const setCoIncludeInPackage = useStore((s) => s.setCoIncludeInPackage);
+  const includeCoInPackage = useStore((s) => s.includeCoInPackage);
   const myProjectIds = useStore((s) => s.myProjectIds);
   const notices = useStore((s) => s.bomFollowNotices);
   const createRev0 = useStore((s) => s.createRev0);
@@ -118,6 +118,19 @@ export function SubmittalList() {
   };
 
   const notice = draft ? notices[draft.id] : undefined;
+
+  // Include in package: the CO's lines go into the open Draft (or a new one).
+  const handleIncludeCo = (coNumber: string, include: boolean) => {
+    if (!projectId) return;
+    if (include && !draft && current) {
+      if (!confirm(`Every revision has been submitted. Start Rev ${(current.revNumber ?? 0) + 1} from Rev ${current.revNumber ?? 0} and add ${coNumber}'s lines to it?`)) return;
+    }
+    if (!include && !confirm(`Take ${coNumber}'s changes back out of Rev ${draft?.revNumber ?? 0}? Lines it added are deleted (with their cutsheet links and notes), and quantities it changed go back.`)) return;
+    void run(include ? `Adding ${coNumber} to the package…` : `Taking ${coNumber} out…`, async () => {
+      const res = await includeCoInPackage(projectId, coNumber, include, user?.fullName ?? undefined);
+      if (res.notes.length) setError(`${coNumber} added to Rev ${res.revNumber}, with notes: ${res.notes.join(' ')}`);
+    });
+  };
 
   return (
     <div className="px-8 pt-7 pb-10 max-w-[1400px]">
@@ -261,8 +274,7 @@ export function SubmittalList() {
             <PackageChangesSection
               changes={changes}
               canEdit={canEdit}
-              onToggleInclude={(coNumber, include) =>
-                projectId && setCoIncludeInPackage(projectId, coNumber, include, user?.fullName ?? undefined)}
+              onToggleInclude={(coNumber, include) => handleIncludeCo(coNumber, include)}
             />
           )}
         </>

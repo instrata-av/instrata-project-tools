@@ -55,8 +55,16 @@ export interface CoGroup {
   co: ProjectChangeOrder;
   /** Product lines only (labor and house manufacturers left out). */
   lines: CoLine[];
-  /** Internal COs: Include in package is on. */
+  /** Its lines are in the package: in the open Draft (Include in package)
+   *  or carried in the revision compared against. External approved COs
+   *  count as included. */
   included: boolean;
+  /** Its lines were put into the open Draft with Include in package. */
+  inDraft: boolean;
+  /** Include in package can be ticked / unticked here. */
+  canInclude: boolean;
+  /** Why it can't, when it can't. */
+  includeBlocked?: string;
   /** Approved COs: nothing of it is new since the revision. */
   alreadyInRevision: boolean;
   /** Has changes that belong in the next revision. */
@@ -93,6 +101,8 @@ export interface PackageChanges {
   groups: CoGroup[];
   noCo: NoCoLine[];
   noCoMode: NoCoMode;
+  /** The open Draft revision, if any (where Include in package puts lines). */
+  draft?: Submittal;
   /** Approved changes (or no-CO changes on a submitted package) that the
    *  next revision needs to take in. */
   needsReview: boolean;
@@ -171,8 +181,20 @@ export function computePackageChanges(opts: {
   const picked = baselineRevision(opts.revisions);
   if (!picked) return null;
   const { baseline, isDraft } = picked;
+  const draft = opts.revisions.find((r) => r.status === 'Draft');
   const publishedOn = opts.project.dtoolsSyncDelta?.publishedOn;
-  const included = new Set(opts.coSettings.filter((c) => c.includeInPackage).map((c) => c.coNumber));
+  void opts.coSettings; // the lines' CO marks are the source of truth
+  const marksIn = (rev: Submittal | undefined) => new Set(
+    rev ? [...rev.items, ...(rev.removedItems ?? [])].flatMap((l) => (l.coMarks ?? []).map((m) => m.co)) : [],
+  );
+  const inDraftCos = marksIn(draft);
+  const inBaselineCos = marksIn(baseline);
+  // COs whose lines are in the synced BoM: approved and merged.
+  const coByNumber = new Map(opts.changeOrders.map((c) => [c.number, c]));
+  const inBom = (coNumber: string) => {
+    const c = coByNumber.get(coNumber);
+    return !!c && c.status === 'Approved' && !isApprovedUnmerged(c, publishedOn);
+  };
 
   // ── BoM now ────────────────────────────────────────────────────────────
   const bomNow = new Map<string, Tally>();
@@ -192,7 +214,23 @@ export function computePackageChanges(opts: {
   for (const l of lines) {
     const key = productKey(l.manufacturer, l.model);
     if (!l.fromBom && !bomNow.has(key) && !coKeys.has(key)) continue;
-    addTo(inRevision, key, l);
+    // Lines from COs that aren't in the BoM yet (pending, awaiting republish)
+    // were added on purpose: compare the revision without them.
+    const fromOutsideBom = (l.coMarks ?? []).filter((m) => !m.excluded && !inBom(m.co));
+    const qty = l.qty - fromOutsideBom.reduce((t, m) => t + m.qty, 0);
+    let rooms = l.locations;
+    for (const m of fromOutsideBom) {
+      const map = new Map(rooms.map((r) => [r.room, r.qty]));
+      for (const r of m.rooms) map.set(r.room, (map.get(r.room) ?? 0) - r.qty);
+      rooms = [...map].map(([room, q]) => ({ room, qty: q }));
+    }
+    const excludedByOutside = (l.coMarks ?? []).some((m) => m.excluded && !inBom(m.co));
+    if (excludedByOutside) {
+      addTo(inRevision, key, l); // still in the BoM until the CO is approved
+      continue;
+    }
+    if (qty === 0 && fromOutsideBom.some((m) => m.created)) continue;
+    addTo(inRevision, key, { ...l, qty, locations: rooms });
   }
 
   // Signed difference per product, consumed as COs explain it.
@@ -207,10 +245,16 @@ export function computePackageChanges(opts: {
   const groups: CoGroup[] = [];
   for (const co of [...opts.changeOrders].sort(byNumber)) {
     const productLines = (co.items ?? []).filter(isProductLine);
-    const isIncluded = co.category === 'Internal' ? included.has(co.number) : true;
-    const base = { co, included: isIncluded, alreadyInRevision: false, needsReview: false };
+    const inDraft = inDraftCos.has(co.number);
+    const isIncluded = inDraft || inBaselineCos.has(co.number)
+      || (co.category === 'External' && co.status === 'Approved');
+    const base = {
+      co, included: isIncluded, inDraft, alreadyInRevision: false, needsReview: false,
+      canInclude: inDraft, includeBlocked: undefined as string | undefined,
+    };
 
     if (co.status === 'Rejected') {
+      // Untick stays available so a rejected CO's lines can come back out.
       groups.push({ ...base, kind: 'rejected', lines: productLines.map((item) => ({ item, state: 'listed', attributed: 0 })) });
       continue;
     }
@@ -222,12 +266,13 @@ export function computePackageChanges(opts: {
       groups.push({ ...base, kind: 'no_impact', lines: [] });
       continue;
     }
+    const listed = productLines.map((item): CoLine => ({ item, state: 'listed', attributed: 0 }));
     if (co.status === 'Pending') {
-      groups.push({ ...base, kind: 'pending', lines: productLines.map((item) => ({ item, state: 'listed', attributed: 0 })) });
+      groups.push({ ...base, kind: 'pending', lines: listed, canInclude: !inBaselineCos.has(co.number) || inDraft });
       continue;
     }
     if (isApprovedUnmerged(co, publishedOn)) {
-      groups.push({ ...base, kind: 'unmerged', lines: productLines.map((item) => ({ item, state: 'listed', attributed: 0 })) });
+      groups.push({ ...base, kind: 'unmerged', lines: listed, canInclude: !inBaselineCos.has(co.number) || inDraft });
       continue;
     }
 
@@ -245,12 +290,17 @@ export function computePackageChanges(opts: {
       return { item, state: take === want ? 'new' : 'partial', attributed: take };
     });
     const anyNew = coLines.some((l) => l.state === 'new' || l.state === 'partial');
+    const partial = coLines.some((l) => l.state === 'partial' || l.state === 'in_revision') && anyNew;
+    const alreadyIn = !anyNew || inBaselineCos.has(co.number);
     groups.push({
       ...base,
       kind: co.category === 'Internal' ? 'internal' : 'external',
       lines: coLines,
-      alreadyInRevision: !anyNew,
-      needsReview: anyNew && isIncluded,
+      alreadyInRevision: alreadyIn && !inDraft,
+      // Internal COs stay out until included, and included means in the Draft.
+      needsReview: anyNew && !inDraft && !inBaselineCos.has(co.number) && co.category === 'External',
+      canInclude: inDraft || (!alreadyIn && !partial),
+      includeBlocked: !inDraft && partial ? `Part of ${co.number} is already in Rev ${baseline.revNumber ?? 0}; add the rest by hand.` : undefined,
     });
   }
 
@@ -285,6 +335,7 @@ export function computePackageChanges(opts: {
   return {
     baseline,
     baselineIsDraft: isDraft,
+    draft,
     groups,
     noCo: noCoMode === 'hidden' ? [] : noCo,
     noCoMode,

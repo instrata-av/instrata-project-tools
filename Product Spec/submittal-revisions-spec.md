@@ -113,6 +113,15 @@ The phase comes from the project's existing Pre-Sales / Post-Sales flag.
 - **Include in package** for approved Internal COs is stored in `submittal_co_settings` (project + CO number; migration `add_submittal_co_settings.sql`).
 - A CO with no published line detail shows "Lines not published from D-Tools yet". That's different from "No submittal impact", which means labor or fees only.
 
+**Changed Dec 23: any change order can go into the package ahead of time.** The earlier rule kept pending COs out of the package entirely. Projects like Rutgers need pending External COs in the package before D-Tools approval, so **Include in package** is now on every CO with product lines: pending or approved, Internal or External. Decided:
+- **Ticking puts the CO's lines into the open Draft right away** (starting the next revision if every revision is submitted). Unticking takes exactly those changes back out.
+- **Added lines** raise the matching line's quantity and room counts, or come in as a new line (repository cutsheets attached as usual).
+- **Removed lines** lower the quantity and room counts; if nothing is left, the line moves to Excluded items as "Removed by AVCO-2", easy to restore.
+- **Tags:** the line shows `Added · AVCO-1 · Pending` (or `+2 · AVCO-3`) in the builder and prints `Added - AVCO-1 - Pending (not contracted)` under it in the PDF's BoM by Room. The tag drops "Pending" once D-Tools approves the CO; a rejected CO's lines show a warning and can be unticked.
+- Each line records what each CO did to it in `submittal_items.co_marks` (migration `add_submittal_item_co_marks.sql`, frozen with the revision like other content). Change detection uses the marks: lines from a CO that isn't in the BoM yet don't count as "changed without a CO", and an approved CO already in the Draft doesn't need review.
+- Matching is by manufacturer + model; the Instrata-supplied line is used before an owner-furnished copy. A CO line removing something the Draft doesn't have is skipped with a note.
+- The pending workspace and watermarked pending packet (§3.4, Phase F) are still possible but no longer the only way to get pending work to the client.
+
 #### Building the next revision from approved changes
 
 **Review changes** opens a side-by-side review, then builds the next revision:

@@ -1,5 +1,5 @@
 import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes } from 'pdf-lib';
-import type { Submittal, SubmittalItem, Project, RFI } from '../types';
+import type { Submittal, SubmittalItem, Project, RFI, ProjectChangeOrder } from '../types';
 import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
 import { fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
@@ -116,6 +116,9 @@ export async function exportSubmittalPDF(
     /** Line lineage across revisions (utils/submittalRfis buildLineage), so
      *  RFIs raised on an earlier revision's line print here too. */
     lineage?: (itemId: string) => string[];
+    /** The project's synced change orders, so lines a CO put in the package
+     *  print tagged with it ("AVCO-1 · Pending" until D-Tools approves it). */
+    changeOrders?: ProjectChangeOrder[];
   } = {},
 ): Promise<ProjectFile | null> {
   console.log('[PDF Export] Starting export for:', submittal.title);
@@ -378,8 +381,19 @@ export async function exportSubmittalPDF(
   const bomStartPage = currentPageNum + 1;
 
   // Gather all rooms from items
-  type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[]; ownerFurnished: boolean };
+  type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[]; ownerFurnished: boolean; coTags: string[] };
   const rfiLinesFor = (itemId: string) => rfiExportLines(rfisForItem(rfis, itemId, opts.lineage));
+  // "Added · AVCO-1 · Pending" / "+2 · AVCO-3" for the CO marks that touch a
+  // room (or the whole line, when it has no rooms).
+  const coStatusOf = (n: string) => opts.changeOrders?.find((c) => c.number === n)?.status;
+  const coTagsFor = (item: SubmittalItem, room?: string): string[] =>
+    (item.coMarks ?? []).flatMap((m) => {
+      const q = room === undefined ? m.qty : m.rooms.find((r) => r.room === room)?.qty;
+      if (q === undefined || q === 0) return [];
+      const status = coStatusOf(m.co);
+      const what = m.created ? 'Added' : `${q > 0 ? '+' : '-'}${Math.abs(q)}`;
+      return [`${what} - ${m.co}${status === 'Pending' ? ' - Pending (not contracted)' : ''}`];
+    });
   const roomMap = new Map<string, BomLine[]>();
   for (const item of sortedItems) {
     if (item.locations && item.locations.length > 0) {
@@ -393,6 +407,7 @@ export async function exportSubmittalPDF(
           notes: item.notes,
           rfiLines: rfiLinesFor(item.id),
           ownerFurnished: item.ownerFurnished === true,
+          coTags: coTagsFor(item, loc.room),
         });
       }
     }
@@ -409,6 +424,7 @@ export async function exportSubmittalPDF(
       notes: i.notes,
       rfiLines: rfiLinesFor(i.id),
       ownerFurnished: i.ownerFurnished === true,
+      coTags: coTagsFor(i),
     })));
   }
   const anyOfe = Array.from(roomMap.values()).some((lines) => lines.some((l) => l.ownerFurnished));
@@ -493,6 +509,18 @@ export async function exportSubmittalPDF(
         { text: item.ownerFurnished ? 'OFE' : '', x: bomCols[4].x + 4, w: bomCols[4].w },
       ], fontRegular, 9, BLACK, bg);
       bomY -= 18;
+
+      // Change order tag(s), in orange under the row.
+      for (const tag of item.coTags) {
+        if (bomY < MARGIN + 40) {
+          addFooter(bomPage, fontRegular, currentPageNum, 'Bill of Materials by Room');
+          bomPage = pdfDoc.addPage(PageSizes.Letter);
+          currentPageNum++;
+          bomY = PAGE_H - MARGIN;
+        }
+        bomPage.drawText(sanitize(tag), { x: bomCols[1].x + 4, y: bomY + 5, size: 7, font: fontBold, color: ORANGE });
+        bomY -= 10;
+      }
 
       // Item note, then any RFIs raised on the line, wrapped and indented
       // beneath the row. Each wrapped line gets its own page-break check so

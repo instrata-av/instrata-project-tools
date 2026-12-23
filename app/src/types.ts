@@ -536,6 +536,23 @@ export interface SubmittalItem {
   /** Highlights drawn on this line's cutsheet (Phase C). Printed onto a copy
    *  of the sheet at export; the repository file stays clean. null clears. */
   cutsheetHighlights?: CutsheetHighlights | null;
+  /** What each change order did to this line, when a CO was included in the
+   *  package (Include in package). Drives the "AVCO-1 · Pending" tag and lets
+   *  unticking undo exactly that change. */
+  coMarks?: SubmittalCoMark[];
+}
+
+export interface SubmittalCoMark {
+  /** CO number (stable across syncs), e.g. "AVCO-1". */
+  co: string;
+  /** Signed quantity: + added, - removed. */
+  qty: number;
+  /** Signed per-room quantities this CO applied. */
+  rooms: SubmittalItemLocation[];
+  /** The CO created this line (it wasn't in the revision before). */
+  created?: boolean;
+  /** The CO removed all of it, so it moved to Excluded items. */
+  excluded?: boolean;
 }
 
 /** Where a highlight box came from: drawn in the app, placed automatically

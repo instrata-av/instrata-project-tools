@@ -24,8 +24,12 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
   const [showRejected, setShowRejected] = useState(false);
   const rev = `Rev ${changes.baseline.revNumber ?? 0}`;
   const groups = [...changes.groups].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
-  const rejected = groups.filter((g) => g.kind === 'rejected');
-  const visible = groups.filter((g) => g.kind !== 'rejected');
+  // A rejected CO whose lines are still in the Draft stays in view, so they
+  // can be taken back out.
+  const rejected = groups.filter((g) => g.kind === 'rejected' && !g.inDraft);
+  const visible = groups.filter((g) => g.kind !== 'rejected' || g.inDraft);
+  const draftRev = changes.draft ? `Rev ${changes.draft.revNumber ?? 0}` : undefined;
+  const nextRev = `Rev ${Math.max(changes.baseline.revNumber ?? 0, changes.draft?.revNumber ?? 0) + (changes.draft ? 0 : 1)}`;
   const pending = groups.filter((g) => g.kind === 'pending');
   const approvedNew = groups.filter((g) => g.needsReview);
   const nothing = visible.length === 0 && changes.noCo.length === 0;
@@ -56,7 +60,7 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
           <strong>Approved changes need review.</strong>{' '}
           {approvedNew.map((g) => g.co.number).join(', ')} {approvedNew.length === 1 ? 'changes' : 'change'} the
           package since {rev}, so the next revision needs to take {approvedNew.length === 1 ? 'it' : 'them'} in.
-          Building that revision from these changes comes in a later update; for now, add them in the Draft by hand.
+          Tick Include in package on {approvedNew.length === 1 ? 'it' : 'each'} to add its lines to the Draft.
         </Banner>
       )}
       {nothing && (
@@ -71,6 +75,8 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
             key={g.co.id}
             group={g}
             rev={rev}
+            draftRev={draftRev}
+            nextRev={nextRev}
             canEdit={canEdit}
             onToggleInclude={onToggleInclude}
             defaultOpen={g.needsReview || g.kind === 'unmerged'}
@@ -81,8 +87,8 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
 
       {pending.length > 0 && (
         <p className="text-xs text-fg-2 mt-3 mb-0">
-          Pending change orders never go into the package. A workspace for preparing their cutsheets, and a
-          watermarked pending packet for the client, come in a later update.
+          Pending change orders stay out of the package unless you tick Include in package. Their lines then print
+          tagged as pending until D-Tools approves them, and unticking takes them back out.
         </p>
       )}
       {rejected.length > 0 && (
@@ -93,7 +99,7 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
           {showRejected && (
             <div className="flex flex-col gap-3 mt-2">
               {rejected.map((g) => (
-                <CoGroupCard key={g.co.id} group={g} rev={rev} canEdit={false} onToggleInclude={onToggleInclude} defaultOpen={false} />
+                <CoGroupCard key={g.co.id} group={g} rev={rev} nextRev={nextRev} canEdit={false} onToggleInclude={onToggleInclude} defaultOpen={false} />
               ))}
             </div>
           )}
@@ -140,9 +146,13 @@ function Chip({ children, tone }: { children: React.ReactNode; tone: 'orange' | 
   );
 }
 
-function CoGroupCard({ group, rev, canEdit, onToggleInclude, defaultOpen }: {
+function CoGroupCard({ group, rev, draftRev, nextRev, canEdit, onToggleInclude, defaultOpen }: {
   group: CoGroup;
   rev: string;
+  /** The open Draft, e.g. "Rev 1"; undefined when there isn't one. */
+  draftRev?: string;
+  /** Where ticking puts the lines: the Draft, or the revision it would start. */
+  nextRev: string;
   canEdit: boolean;
   onToggleInclude: (coNumber: string, include: boolean) => void;
   defaultOpen: boolean;
@@ -155,7 +165,11 @@ function CoGroupCard({ group, rev, canEdit, onToggleInclude, defaultOpen }: {
   const expandable = lines.length > 0;
 
   let status: React.ReactNode = null;
-  if (kind === 'external' || kind === 'internal') {
+  if (group.inDraft) {
+    status = kind === 'rejected'
+      ? <Chip tone="amber"><AlertTriangle size={10} /> Rejected, but in {draftRev} draft</Chip>
+      : <Chip tone="green"><CheckCircle2 size={10} /> In {draftRev} draft</Chip>;
+  } else if (kind === 'external' || kind === 'internal') {
     status = group.alreadyInRevision
       ? <Chip tone="green"><CheckCircle2 size={10} /> Already in {rev}</Chip>
       : hidden
@@ -198,29 +212,25 @@ function CoGroupCard({ group, rev, canEdit, onToggleInclude, defaultOpen }: {
         </div>
       </div>
 
-      {kind === 'internal' && (
+      {(group.canInclude || group.includeBlocked) && (
         <div className="flex items-center gap-3 px-4 pb-3 -mt-1 text-xs text-fg-2">
-          <label className={`inline-flex items-center gap-2 ${canEdit ? 'cursor-pointer' : 'opacity-60'}`}>
+          <label className={`inline-flex items-center gap-2 ${canEdit && group.canInclude ? 'cursor-pointer' : 'opacity-60'}`}>
             <input
               type="checkbox"
               className="accent-orange"
-              checked={group.included}
-              disabled={!canEdit}
+              checked={group.inDraft}
+              disabled={!canEdit || !group.canInclude}
               onChange={(e) => onToggleInclude(co.number, e.target.checked)}
             />
             <span className="font-medium text-fg">Include in package</span>
           </label>
-          <span>
-            {group.included
-              ? 'Handled like an External change order: it belongs in the next revision.'
-              : 'Off: an internal change. Its lines stay out of the package and no revision is needed.'}
-          </span>
+          <span>{includeText(group, draftRev, nextRev)}</span>
         </div>
       )}
 
       {isPending && open && (
         <div className="mx-4 mb-2 rounded-md bg-orange/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-orange-dark">
-          Pending — not contracted · not part of the package
+          Pending — not contracted{group.inDraft ? ` · in the package, tagged ${co.number} · Pending` : ' · not part of the package'}
         </div>
       )}
 
@@ -331,4 +341,19 @@ function NoCoCard({ lines, mode, rev }: { lines: NoCoLine[]; mode: PackageChange
       )}
     </div>
   );
+}
+
+/** The line beside Include in package: what ticking or unticking does. */
+function includeText(group: CoGroup, draftRev: string | undefined, nextRev: string): string {
+  const { co, kind } = group;
+  if (group.includeBlocked) return group.includeBlocked;
+  if (group.inDraft) {
+    if (kind === 'rejected') return `Rejected in D-Tools. Untick to take its lines back out of ${draftRev}.`;
+    return `Its lines are in ${draftRev}${kind === 'pending' ? `, tagged ${co.number} · Pending until D-Tools approves it` : `, tagged ${co.number}`}. Untick to take them back out.`;
+  }
+  const where = draftRev ? `${draftRev} (draft)` : `a new ${nextRev} draft`;
+  if (kind === 'pending') return `Not contracted yet. Tick to add its lines to ${where} ahead of approval, tagged ${co.number} · Pending.`;
+  if (kind === 'internal') return `An internal change: its lines stay out of the package unless you tick this, which adds them to ${where}.`;
+  if (kind === 'unmerged') return `Tick to add its lines to ${where} now, before D-Tools is republished.`;
+  return `Tick to add its lines to ${where}, tagged ${co.number}.`;
 }

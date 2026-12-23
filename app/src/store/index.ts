@@ -21,6 +21,8 @@ import type {
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { FEATURES } from '../config/featureFlags';
 import { isExcludedFromSubmittal, mergeLocations, submittalDedupKey } from '../utils/submittalExclusions';
+import { planApplyCo, planRemoveCo } from '../utils/coApply';
+import { productKey } from '../utils/submittalChanges';
 import {
   parseCsv, mapRow, runRules, applyDiff, buildBomRows, buildReviewConfig,
 } from '../utils/reviewEngine';
@@ -208,6 +210,7 @@ function rowToSubmittalItem(r: any): SubmittalItem {
     fromBom: r.from_bom ?? false,
     carriedFromItemId: r.carried_from_item_id ?? undefined,
     cutsheetHighlights: r.cutsheet_highlights ?? undefined,
+    coMarks: Array.isArray(r.co_marks) && r.co_marks.length ? r.co_marks : undefined,
   };
 }
 function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
@@ -234,6 +237,7 @@ function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
   if (item.fromBom !== undefined) row.from_bom = item.fromBom;
   if (item.carriedFromItemId !== undefined) row.carried_from_item_id = item.carriedFromItemId;
   if (item.cutsheetHighlights !== undefined) row.cutsheet_highlights = item.cutsheetHighlights;
+  if (item.coMarks !== undefined) row.co_marks = item.coMarks;
   return row;
 }
 
@@ -675,8 +679,16 @@ const seedManuals: OwnerManual[] = [
 const seedChangeOrders: ProjectChangeOrder[] = [
   { id: 'co1', projectId: 'p1', number: 'COR-001', title: 'Wireless mic upgrade',           description: 'Upgrade from MXW1 to MXW2 transmitters across 6 conference rooms.', amount: 6200,  status: 'Approved', category: 'External', requestedAt: '2026-03-04', resolvedAt: '2026-03-08', dToolsId: 'DT-CO-22041' },
   { id: 'co2', projectId: 'p1', number: 'COR-002', title: 'Added rooms 21B & 21C',          description: 'Owner-requested addition of two huddle rooms to the original scope.', amount: 18400, status: 'Approved', category: 'External', requestedAt: '2026-04-02', resolvedAt: '2026-04-11', dToolsId: 'DT-CO-22128' },
-  { id: 'co3', projectId: 'p1', number: 'COR-003', title: 'Acoustic treatment — Boardroom A', description: 'GPR found beam interference; acoustic panels needed for ceiling array performance.', amount: 4800, status: 'Pending', category: 'External', requestedAt: '2026-04-21', dToolsId: 'DT-CO-22241' },
-  { id: 'co4', projectId: 'p1', number: 'COR-004', title: 'Network upgrade — IDF-3',        description: 'Switch upgrade to support PoE++ requirements for revised camera spec.', amount: 13600, status: 'Pending',  category: 'Internal', requestedAt: '2026-04-24', dToolsId: 'DT-CO-22288' },
+  { id: 'co3', projectId: 'p1', number: 'COR-003', title: 'Acoustic treatment — Boardroom A', description: 'GPR found beam interference; acoustic panels needed for ceiling array performance.', amount: 4800, status: 'Pending', category: 'External', requestedAt: '2026-04-21', dToolsId: 'DT-CO-22241',
+    items: [
+      { id: 'coi1', changeType: 'Added', manufacturer: 'Kinetics Noise Control', model: 'KNP-2448', description: 'Acoustic Panel 24x48', qty: 12, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Executive Boardroom', laborHours: 0, laborCost: 0, laborPrice: 0 },
+      { id: 'coi2', changeType: 'Removed', manufacturer: 'Shure', model: 'MXA920', description: 'Ceiling Array Microphone', qty: 2, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Conference Room B', laborHours: 0, laborCost: 0, laborPrice: 0 },
+      { id: 'coi3', changeType: 'Added', manufacturer: 'Shure', model: 'MXA920', description: 'Ceiling Array Microphone', qty: 1, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Executive Boardroom', laborHours: 0, laborCost: 0, laborPrice: 0 },
+    ] },
+  { id: 'co4', projectId: 'p1', number: 'COR-004', title: 'Network upgrade — IDF-3',        description: 'Switch upgrade to support PoE++ requirements for revised camera spec.', amount: 13600, status: 'Pending',  category: 'Internal', requestedAt: '2026-04-24', dToolsId: 'DT-CO-22288',
+    items: [
+      { id: 'coi4', changeType: 'Added', manufacturer: 'Cisco', model: 'C9300-24UX', description: 'Catalyst 9300 24-port UPOE switch', qty: 2, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'AV Rack Room', laborHours: 0, laborCost: 0, laborPrice: 0 },
+    ] },
   { id: 'co5', projectId: 'p1', number: 'COR-005', title: 'Premium DSP option',             description: 'Client requested premium DSP — cost prohibitive, withdrawn.',     amount: 9200,  status: 'Rejected', category: 'External', requestedAt: '2026-04-08', resolvedAt: '2026-04-14', dToolsId: 'DT-CO-22155' },
   { id: 'co6', projectId: 'p2', number: 'COR-001', title: 'Replace damaged display',         description: 'Display damaged during freight; covered by claim, no contract impact.', amount: 0, status: 'Approved', category: 'Internal', requestedAt: '2026-03-15', resolvedAt: '2026-03-18', dToolsId: 'DT-CO-21712' },
   { id: 'co7', projectId: 'p4', number: 'COR-001', title: 'Add lobby video wall',            description: 'Owner-requested 3x2 video wall addition to lobby scope.', amount: 42000, status: 'Pending', category: 'External', requestedAt: '2026-04-26', dToolsId: 'DT-CO-22301' },
@@ -1103,6 +1115,10 @@ interface AppState {
   reviseSubmittal: (fromId: string) => Promise<string>;
   /** Turn an Internal CO's Include in package on or off (Phase D). */
   setCoIncludeInPackage: (projectId: string, coNumber: string, include: boolean, byName?: string) => void;
+  /** Put a change order's lines into the project's open Draft (creating the
+   *  next revision if every revision is submitted), or take them back out.
+   *  Pending and approved COs alike. Returns notes on anything skipped. */
+  includeCoInPackage: (projectId: string, coNumber: string, include: boolean, byName?: string) => Promise<{ notes: string[]; revNumber: number }>;
   /** Delete a Draft revision after Rev 0 (an accidental Revise). RFIs raised
    *  on its lines move back to the lines they were copied from. */
   discardDraftRevision: (id: string) => void;
@@ -1900,6 +1916,58 @@ export const useStore = create<AppState>((set, get) => ({
       project_id: projectId, co_number: coNumber, include_in_package: include,
       updated_by_name: byName ?? null, updated_at: updatedAt,
     }));
+  },
+
+  includeCoInPackage: async (projectId, coNumber, include, byName) => {
+    const co = get().changeOrders.find((c) => c.projectId === projectId && c.number === coNumber);
+    if (!co) throw new Error(`${coNumber} isn't in the synced change orders.`);
+    const revs = () => get().submittals
+      .filter((x) => x.projectId === projectId)
+      .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0));
+    let draft = revs().find((x) => x.status === 'Draft');
+    if (!draft) {
+      if (!include) return { notes: [], revNumber: revs()[0]?.revNumber ?? 0 };
+      const latest = revs()[0];
+      if (!latest) throw new Error('This project has no submittal package yet.');
+      const id = await get().reviseSubmittal(latest.id);
+      draft = get().submittals.find((x) => x.id === id)!;
+    }
+
+    // A category for new lines: the BoM's, when it has the product.
+    const bom = get().projectBoM.filter((b) => b.projectId === projectId);
+    const categoryFor = (manufacturer: string, model: string) =>
+      bom.find((b) => productKey(b.manufacturer, b.model) === productKey(manufacturer, model))?.category ?? 'Other';
+    const plan = include ? planApplyCo(draft, co, categoryFor) : planRemoveCo(draft, coNumber);
+    const draftId = draft.id;
+    const inserts: SubmittalItem[] = plan.inserts.map((i) => ({ ...i, id: genId() }));
+
+    set((s) => ({
+      submittals: s.submittals.map((x) => {
+        if (x.id !== draftId) return x;
+        const patches = new Map(plan.updates.map((u) => [u.id, u.patch]));
+        const del = new Set(plan.deletes);
+        const lines = [...x.items, ...(x.removedItems ?? [])]
+          .filter((l) => !del.has(l.id))
+          .map((l) => (patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l));
+        return { ...x, ...splitSubmittalItems([...lines, ...inserts]) };
+      }),
+    }));
+    for (const u of plan.updates) {
+      const row = submittalItemToRow(u.patch);
+      // Restoring from Excluded clears these; the row mapper skips undefined.
+      if ('removedAt' in u.patch && u.patch.removedAt === undefined) row.removed_at = null;
+      if ('removedByName' in u.patch && u.patch.removedByName === undefined) row.removed_by_name = null;
+      dbExec(() => supabase.from('submittal_items').update(row).eq('id', u.id));
+    }
+    if (inserts.length) dbExec(() => supabase.from('submittal_items').insert(inserts.map(submittalItemToRow)));
+    if (plan.deletes.length) dbExec(() => supabase.from('submittal_items').delete().in('id', plan.deletes));
+    get().setCoIncludeInPackage(projectId, coNumber, include, byName);
+    // New lines pick up repository cutsheets, like populate.
+    if (inserts.length && isSupabaseConfigured()) {
+      void get().attachRepoCutsheetsToSubmittal(draftId)
+        .catch((err) => console.warn('[includeCoInPackage] cutsheet attach failed:', err));
+    }
+    return { notes: plan.notes, revNumber: draft.revNumber ?? 0 };
   },
 
   reviseSubmittal: async (fromId) => {
