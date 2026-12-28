@@ -39,7 +39,9 @@ async function loadPdfJs() {
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
   ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  // ?v=2: browsers cached this file when nginx served it with the wrong type
+  // (Dec 28). The query gives it a fresh cache entry; bump it if that recurs.
+  pdfjs.GlobalWorkerOptions.workerSrc = `${worker.default}?v=2`;
   return pdfjs;
 }
 
