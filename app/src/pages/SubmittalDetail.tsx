@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info, Highlighter, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ArrowLeft, Download, Upload, FileText, X as XIcon, Check, Loader2, Filter, ChevronDown, ChevronRight, FolderCheck, Clock, RotateCcw, RefreshCw, Undo2, StickyNote, ArrowUp, ArrowDown, ArrowUpDown, Lock, GitBranch, Send, Pencil, Info, Highlighter, AlertTriangle, Link2 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
@@ -14,7 +14,8 @@ import { listExcludedForSubmittal } from '../utils/submittalExclusions';
 import { SubmittalItemNotesModal } from '../components/SubmittalItemNotesModal';
 import { buildLineage } from '../utils/submittalRfis';
 import { CutsheetHighlighter } from '../components/CutsheetHighlighter';
-import { currentFileRefs, hasCutsheet } from '../utils/cutsheetSource';
+import { currentFileRefs, cutsheetLinkKey, hasCutsheet } from '../utils/cutsheetSource';
+import { ShareCutsheetModal } from '../components/ShareCutsheetModal';
 import { highlightState, prepareCutsheetUpload, type HighlightState } from '../utils/cutsheetHighlights';
 import { coTag } from '../utils/coApply';
 import { computePackageChanges } from '../utils/submittalChanges';
@@ -88,6 +89,10 @@ export function SubmittalDetail() {
   const [notesItemId, setNotesItemId] = useState<string | null>(null);
   // Line item whose cutsheet is open in the highlight viewer.
   const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
+  // Line item choosing another line's cutsheet.
+  const [shareItemId, setShareItemId] = useState<string | null>(null);
+  const shareCutsheetFrom = useStore((s) => s.shareCutsheetFrom);
+  const addRepoAlsoCovers = useStore((s) => s.addRepoAlsoCovers);
   // Which file each highlighted line's cutsheet is now (SharePoint item id),
   // to tell highlights that still fit from ones drawn on a replaced file.
   const [fileRefs, setFileRefs] = useState<Map<string, string>>(new Map());
@@ -158,6 +163,27 @@ export function SubmittalDetail() {
     projectRevisions.flatMap((r) => [...r.items, ...(r.removedItems ?? [])]).map((i) => [i.id, i]),
   );
   const revLabel = `Rev ${submittal.revNumber ?? 0}`;
+  // Lines on the same cutsheet file: printed once, highlighted per line.
+  const linesOnFile = new Map<string, SubmittalItem[]>();
+  for (const i of submittal.items) {
+    const k = cutsheetLinkKey(i);
+    if (k) linesOnFile.set(k, [...(linesOnFile.get(k) ?? []), i]);
+  }
+  const sheetGroup = (item: SubmittalItem): SubmittalItem[] => {
+    const k = cutsheetLinkKey(item);
+    return k ? linesOnFile.get(k) ?? [item] : [item];
+  };
+  const shareCandidates = (item: SubmittalItem) => {
+    const k = cutsheetLinkKey(item);
+    const seen = new Set<string>();
+    // One line per file, so the list doesn't repeat a shared sheet.
+    return submittal.items.filter((c) => {
+      const ck = cutsheetLinkKey(c);
+      if (!ck || ck === k || c.id === item.id || seen.has(ck)) return false;
+      seen.add(ck);
+      return true;
+    });
+  };
 
   const handleSubmitRevision = () => {
     // Approved External changes the Draft hasn't taken in yet (§10.1 E6).
@@ -709,14 +735,36 @@ export function SubmittalDetail() {
         return hlItem ? (
           <CutsheetHighlighter
             item={hlItem}
+            group={sheetGroup(hlItem)}
             projectId={projectId!}
             editable={editable}
             readOnlyReason={!isDraft ? `${revLabel} was submitted and is read-only.` : 'Only the project team can edit highlights.'}
-            onSave={(next) => {
-              updateItem(submittalId!, hlItem.id, { cutsheetHighlights: next });
-              if (next) setFileRefs((m) => new Map(m).set(hlItem.id, next.fileRef));
+            onSave={(lineId, next) => {
+              updateItem(submittalId!, lineId, { cutsheetHighlights: next });
+              if (next) setFileRefs((m) => new Map(m).set(lineId, next.fileRef));
             }}
             onClose={() => setHighlightItemId(null)}
+          />
+        ) : null;
+      })()}
+
+      {shareItemId && (() => {
+        const shareItem = submittal.items.find((i) => i.id === shareItemId);
+        return shareItem ? (
+          <ShareCutsheetModal
+            item={shareItem}
+            candidates={shareCandidates(shareItem)}
+            isAdmin={isAdmin}
+            onClose={() => setShareItemId(null)}
+            onPick={(fromId, addToAlsoCovers) => {
+              const from = submittal.items.find((i) => i.id === fromId);
+              shareCutsheetFrom(submittalId!, shareItem.id, fromId);
+              setShareItemId(null);
+              if (addToAlsoCovers && from?.cutsheetRepositoryId) {
+                addRepoAlsoCovers(from.cutsheetRepositoryId, [shareItem.model])
+                  .catch((err) => alert(`Couldn't add ${shareItem.model} to Also covers: ${err instanceof Error ? err.message : String(err)}`));
+              }
+            }}
           />
         ) : null;
       })()}
@@ -910,14 +958,14 @@ export function SubmittalDetail() {
                           <XIcon size={12} />
                         </button>}
                       </div>
-                    ) : item.cutSheetPath ? (
+                    ) : item.cutSheetPath || item.cutSheetData ? (
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1 max-w-[120px]">
                           <Check size={10} className="shrink-0" />
-                          <span className="truncate">{item.cutSheetPath}</span>
+                          <span className="truncate">{item.cutSheetPath || item.cutSheetName || 'Uploaded PDF'}</span>
                         </span>
                         {editable && <button
-                          onClick={() => updateItem(submittalId!, item.id, { cutSheetPath: undefined })}
+                          onClick={() => updateItem(submittalId!, item.id, { cutSheetPath: undefined, cutSheetData: undefined, cutSheetName: undefined })}
                           className="p-0.5 rounded hover:bg-red-50 text-text-secondary hover:text-red-500 transition-colors"
                         >
                           <XIcon size={12} />
@@ -947,6 +995,30 @@ export function SubmittalDetail() {
                         editable={editable}
                         onClick={() => setHighlightItemId(item.id)}
                       />
+                    )}
+                    {(() => {
+                      const others = sheetGroup(item).filter((o) => o.id !== item.id);
+                      if (!others.length) return null;
+                      const names = [...new Set(others.map((o) => o.model))];
+                      return (
+                        <span
+                          className="text-[11px] text-accent bg-navy/5 border border-navy/15 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 max-w-[170px]"
+                          title={`Prints once on the same sheet as ${others.map((o) => `${o.manufacturer} ${o.model}`).join(', ')}`}
+                        >
+                          <Link2 size={10} className="shrink-0" />
+                          <span className="truncate">Shared with {names[0]}{names.length > 1 ? ` +${names.length - 1}` : ''}</span>
+                        </span>
+                      );
+                    })()}
+                    {editable && uploadingItemId !== item.id && shareCandidates(item).length > 0 && (
+                      <button
+                        onClick={() => setShareItemId(item.id)}
+                        className="p-0.5 rounded text-text-secondary hover:text-accent hover:bg-surface transition-colors"
+                        title="Use another line's cutsheet"
+                        aria-label="Use another line's cutsheet"
+                      >
+                        <Link2 size={12} />
+                      </button>
                     )}
                     </div>
                   </td>

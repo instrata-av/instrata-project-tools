@@ -22,11 +22,14 @@ import {
 
 interface Props {
   item: SubmittalItem;
+  /** Every line on this cutsheet file (spec §10.3), item included. Each line
+   *  owns its highlights; a picker chooses which line you're highlighting. */
+  group?: SubmittalItem[];
   projectId: string;
   editable: boolean;
   /** Why it's read-only, shown in the toolbar. */
   readOnlyReason?: string;
-  onSave: (highlights: CutsheetHighlights | null) => void;
+  onSave: (lineId: string, highlights: CutsheetHighlights | null) => void;
   onClose: () => void;
 }
 
@@ -46,7 +49,10 @@ const BASE_WIDTH = 820;
 /** A match's state for display. */
 type MatchState = 'open' | 'current' | 'skipped' | 'done';
 
-export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason, onSave, onClose }: Props) {
+export function CutsheetHighlighter({ item, group: groupProp, projectId, editable, readOnlyReason, onSave, onClose }: Props) {
+  const group = groupProp && groupProp.length ? groupProp : [item];
+  const [activeId, setActiveId] = useState(item.id);
+  const active = group.find((g) => g.id === activeId) ?? item;
   const [pages, setPages] = useState<PDFPageProxy[] | null>(null);
   const [fileRef, setFileRef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +116,18 @@ export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason,
   }, [onClose]);
 
   const stale = !!fileRef && boxes.length > 0 && storedRef !== undefined && storedRef !== fileRef;
+  // The other lines' highlights on this file, shown lighter for context.
+  const otherBoxes = fileRef
+    ? group.filter((g) => g.id !== active.id && g.cutsheetHighlights?.fileRef === fileRef)
+      .flatMap((g) => g.cutsheetHighlights!.boxes)
+    : [];
+  const switchLine = (id: string) => {
+    const next = group.find((g) => g.id === id);
+    if (!next) return;
+    setActiveId(id);
+    setBoxes(next.cutsheetHighlights?.boxes ?? []);
+    setStoredRef(next.cutsheetHighlights?.fileRef);
+  };
   const offPage = pages ? boxes.filter((b) => b.page > pages.length).length : 0;
   const canDraw = editable && !!fileRef && !stale;
 
@@ -117,7 +135,7 @@ export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason,
     if (!fileRef) return;
     setBoxes(next);
     setStoredRef(next.length ? fileRef : undefined);
-    onSave(withBoxes(fileRef, next));
+    onSave(active.id, withBoxes(fileRef, next));
   };
 
   const keepStale = () => save(boxes.filter((b) => !pages || b.page <= pages.length));
@@ -216,7 +234,7 @@ export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason,
     setSkipped((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n; });
   };
 
-  const suggestions = modelSuggestions([item.model]);
+  const suggestions = modelSuggestions([active.model, ...group.filter((g) => g.id !== active.id).map((g) => g.model)]);
   const pendingCount = matches ? matches.filter((m) => !skipped.has(m.id) && !covered(m)).length : 0;
   const doneCount = matches ? matches.filter(covered).length : 0;
   const currentMatch = matches?.[current];
@@ -227,7 +245,22 @@ export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason,
       <div className="flex items-center gap-3 px-4 py-2.5 bg-surface-2 border-b border-border shadow">
         <Highlighter size={16} className="text-orange shrink-0" />
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-accent truncate">{item.manufacturer} {item.model}</div>
+          <div className="text-sm font-semibold text-accent truncate flex items-center gap-2">
+            {group.length > 1 ? (
+              <label className="inline-flex items-center gap-1.5">
+                <span className="text-xs font-normal text-text-secondary">Highlighting for</span>
+                <select
+                  value={active.id}
+                  onChange={(e) => switchLine(e.target.value)}
+                  className="text-sm font-semibold text-accent bg-surface border border-border rounded px-1.5 py-0.5"
+                  aria-label="Line you're highlighting for"
+                >
+                  {group.map((g) => <option key={g.id} value={g.id}>{g.manufacturer} {g.model}{g.ownerFurnished ? ' (OFE)' : ''}</option>)}
+                </select>
+                <span className="text-[11px] font-normal text-text-secondary">· shared by {group.length} lines</span>
+              </label>
+            ) : <>{item.manufacturer} {item.model}</>}
+          </div>
           <div className="text-[11px] text-text-secondary truncate">
             {canDraw
               ? 'Search the sheet, or drag on it to highlight. Click a highlight to remove it.'
@@ -380,6 +413,7 @@ export function CutsheetHighlighter({ item, projectId, editable, readOnlyReason,
                   pageNumber={i + 1}
                   zoom={zoom}
                   boxes={boxes}
+                  otherBoxes={otherBoxes}
                   stale={stale}
                   canDraw={canDraw}
                   scrollRoot={scrollRef}
@@ -450,6 +484,8 @@ interface PageViewProps {
   pageNumber: number;
   zoom: number;
   boxes: HighlightBox[];
+  /** Other lines' highlights on a shared sheet: shown, not editable here. */
+  otherBoxes: HighlightBox[];
   stale: boolean;
   canDraw: boolean;
   scrollRoot: React.RefObject<HTMLDivElement | null>;
@@ -474,7 +510,7 @@ const MATCH_STYLE: Record<MatchState, React.CSSProperties> = {
   done: { outline: '1.5px dashed rgb(21, 128, 61)' },
 };
 
-function PageView({ page, pageNumber, zoom, boxes, stale, canDraw, scrollRoot, matches, onAdd, onRemove }: PageViewProps) {
+function PageView({ page, pageNumber, zoom, boxes, otherBoxes, stale, canDraw, scrollRoot, matches, onAdd, onRemove }: PageViewProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -590,6 +626,14 @@ function PageView({ page, pageNumber, zoom, boxes, stale, canDraw, scrollRoot, m
             </div>
           );
         })}
+        {otherBoxes.filter((b) => b.page === pageNumber).map((b, i) => (
+          <div
+            key={`o${i}`}
+            className="absolute pointer-events-none"
+            style={{ ...boxToViewport(viewport, view, b), background: 'rgba(96, 165, 250, 0.22)', mixBlendMode: 'multiply' }}
+            title="Another line's highlight"
+          />
+        ))}
         {/* Search matches: outlines only, so clicks still reach the page. */}
         {matches.map(({ m, state }) => m.boxes.map((b, j) => (
           <div

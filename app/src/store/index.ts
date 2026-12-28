@@ -222,10 +222,12 @@ function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
   if (item.description !== undefined) row.description = item.description;
   if (item.category !== undefined) row.category = item.category;
   if (item.qty !== undefined) row.qty = item.qty;
-  if (item.cutSheetData !== undefined) row.cut_sheet_url = item.cutSheetData;
-  if (item.cutSheetName !== undefined) row.cut_sheet_name = item.cutSheetName;
-  if (item.cutsheetRepositoryId !== undefined) row.cutsheet_repository_id = item.cutsheetRepositoryId;
-  if (item.cutsheetStagingId !== undefined) row.cutsheet_staging_id = item.cutsheetStagingId;
+  // Cutsheet links: a key passed as undefined clears the column (detach,
+  // use another line's cutsheet), rather than being skipped.
+  if ('cutSheetData' in item) row.cut_sheet_url = item.cutSheetData ?? null;
+  if ('cutSheetName' in item) row.cut_sheet_name = item.cutSheetName ?? null;
+  if ('cutsheetRepositoryId' in item) row.cutsheet_repository_id = item.cutsheetRepositoryId ?? null;
+  if ('cutsheetStagingId' in item) row.cutsheet_staging_id = item.cutsheetStagingId ?? null;
   if (item.locations !== undefined) row.locations = item.locations;
   if (item.notes !== undefined) row.notes = item.notes;
   if (item.sortOrder !== undefined) row.sort_order = item.sortOrder;
@@ -1139,6 +1141,10 @@ interface AppState {
   bomFollowNotices: Record<string, BomFollowNotice>;
   addSubmittalItem: (submittalId: string, item: Omit<SubmittalItem, 'id' | 'submittalId'>) => void;
   updateSubmittalItem: (submittalId: string, itemId: string, item: Partial<SubmittalItem>) => void;
+  /** Give a line the same cutsheet file as another line in the revision. */
+  shareCutsheetFrom: (submittalId: string, itemId: string, fromItemId: string) => void;
+  /** Admin: add models to a repository sheet's Also covers list. */
+  addRepoAlsoCovers: (repositoryId: string, models: string[]) => Promise<void>;
   /** Soft-remove a line item: it moves to the submittal's removedItems (and
    *  the Excluded items section) with everything intact. Throws if a
    *  Purchasing module has already ordered or received it. */
@@ -2182,6 +2188,31 @@ export const useStore = create<AppState>((set, get) => ({
       } : x),
     }));
     dbExec(() => supabase.from('submittal_items').update(submittalItemToRow(item)).eq('id', itemId));
+  },
+
+  shareCutsheetFrom: (submittalId, itemId, fromItemId) => {
+    if (isFrozenSubmittal(get().submittals, submittalId)) return;
+    const sub = get().submittals.find((x) => x.id === submittalId);
+    const from = sub?.items.find((i) => i.id === fromItemId);
+    if (!from) return;
+    get().updateSubmittalItem(submittalId, itemId, {
+      cutsheetRepositoryId: from.cutsheetRepositoryId,
+      cutsheetStagingId: from.cutsheetStagingId,
+      cutSheetData: from.cutSheetData,
+      cutSheetName: from.cutSheetName,
+      cutSheetPath: from.cutSheetPath,
+    });
+  },
+
+  addRepoAlsoCovers: async (repositoryId, models) => {
+    const { data, error } = await supabase.from('cutsheet_repository').select('also_covers').eq('id', repositoryId).maybeSingle();
+    if (error) throw new Error(error.message);
+    const current: string[] = data?.also_covers ?? [];
+    const lower = new Set(current.map((m) => m.toLowerCase()));
+    const next = [...current, ...models.map((m) => m.trim()).filter((m) => m && !lower.has(m.toLowerCase()))];
+    if (next.length === current.length) return;
+    const { error: upErr } = await supabase.from('cutsheet_repository').update({ also_covers: next }).eq('id', repositoryId);
+    if (upErr) throw new Error(upErr.message);
   },
 
   removeSubmittalItem: (submittalId, itemId, removedByName) => {

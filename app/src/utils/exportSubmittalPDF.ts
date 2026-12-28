@@ -2,7 +2,7 @@ import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes } from 'pd
 import type { Submittal, SubmittalItem, Project, RFI, ProjectChangeOrder } from '../types';
 import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
-import { fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
+import { cutsheetLinkKey, fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
 import { drawHighlights, printableBoxes } from './cutsheetHighlights';
 import { sanitizePdfText as sanitize } from './pdfText';
 import { fileGeneratedPdf, type ProjectFile } from '../lib/projectFiles';
@@ -343,7 +343,25 @@ export async function exportSubmittalPDF(
   // owner-furnished copy of a part as a separate line item from the
   // Instrata-supplied copy (so the BoM-by-Room can flag it), and auto-attach
   // gives both the same repository cutsheet. Print it once.
-  const cutsheetKey = (item: SubmittalItem) => `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
+  // One copy per cutsheet FILE (spec §10.4): lines that share a sheet (Use
+  // another line's cutsheet, Also covers, OFE + supplied copies) print it once.
+  const cutsheetKey = (item: SubmittalItem) =>
+    cutsheetLinkKey(item) ?? `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
+  /** Contents label for a sheet: "Netgear M4250-40G8XF-POE+ / APS1000W". */
+  const sheetLabel = (lines: SubmittalItem[]) => {
+    const seen = new Set<string>();
+    const parts: string[] = [];
+    let lastMfr = '';
+    for (const l of lines) {
+      const k = `${l.manufacturer.trim().toLowerCase()}|${l.model.trim().toLowerCase()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const mfr = l.manufacturer.trim();
+      parts.push(mfr.toLowerCase() === lastMfr.toLowerCase() ? l.model.trim() : `${mfr} ${l.model.trim()}`);
+      lastMfr = mfr;
+    }
+    return parts.join(' / ');
+  };
   // Every line that shares a printed cutsheet, so all their highlights land
   // on the one copy.
   const linesByCutsheetKey = new Map<string, SubmittalItem[]>();
@@ -359,7 +377,7 @@ export async function exportSubmittalPDF(
     tocEntries.push({ label: 'Product Cutsheets', indent: 0, pageRef: 'cutsheets_header' });
     for (const item of itemsWithCutsheets) {
       tocEntries.push({
-        label: `${item.manufacturer} ${item.model}`,
+        label: sheetLabel(linesByCutsheetKey.get(cutsheetKey(item)) ?? [item]),
         indent: 1,
         pageRef: `cutsheet_${item.id}`,
       });
@@ -389,7 +407,13 @@ export async function exportSubmittalPDF(
       tocY = TOC_CONTENT_TOP;
     }
 
-    const tocLabel = sanitize(entry.label);
+    // Shared sheets list several models; trim to leave room for the page number.
+    let tocLabel = sanitize(entry.label);
+    const maxW = PAGE_W - MARGIN - 50 - x;
+    if (font.widthOfTextAtSize(tocLabel, size) > maxW) {
+      while (tocLabel.length > 4 && font.widthOfTextAtSize(`${tocLabel}...`, size) > maxW) tocLabel = tocLabel.slice(0, -1);
+      tocLabel = `${tocLabel.trimEnd()}...`;
+    }
     tocPage.drawText(tocLabel, { x, y: tocY, size, font, color });
     tocEntryPositions.push({ entry, y: tocY, page: tocPage });
 

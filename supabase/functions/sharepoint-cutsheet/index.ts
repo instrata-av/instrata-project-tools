@@ -191,10 +191,12 @@ interface LookupInput {
 //   2. same model, manufacturers compatible: equal once spacing/punctuation
 //      is ignored, or one is a word-prefix of the other ("Samsung" ⊂
 //      "Samsung Pro AV");
-//   3. same as 2, with model punctuation ignored too.
-// Tiers 2 and 3 only match when exactly one repository row fits.
+//   3. same as 2, with model punctuation ignored too;
+//   4. the model is in a family sheet's also_covers list (spec §10.5),
+//      compatible manufacturer, then the same with punctuation ignored.
+// Tiers 2-4 only match when exactly one repository row fits.
 
-type RepoMatchRow = { manufacturer: string; model_number: string };
+type RepoMatchRow = { manufacturer: string; model_number: string; also_covers?: string[] | null };
 
 const lc = (s: string) => s.trim().toLowerCase();
 const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -221,7 +223,16 @@ function findRepositoryMatch<T extends RepoMatchRow>(rows: T[], manufacturer: st
   const mdA = alnum(model);
   if (mdA.length < 3) return undefined;
   const tier3 = rows.filter((r) => alnum(r.model_number) === mdA && manufacturersCompatible(r.manufacturer, manufacturer));
-  return tier3.length === 1 ? tier3[0] : undefined;
+  if (tier3.length === 1) return tier3[0];
+  if (tier3.length > 1) return undefined;
+  // Family sheets: the model is listed in another row's also_covers.
+  const covers = (r: T, same: (c: string) => boolean) =>
+    (r.also_covers ?? []).some(same) && manufacturersCompatible(r.manufacturer, manufacturer);
+  const tier4 = rows.filter((r) => covers(r, (c) => lc(c) === md));
+  if (tier4.length === 1) return tier4[0];
+  if (tier4.length > 1) return undefined;
+  const tier4b = rows.filter((r) => covers(r, (c) => alnum(c) === mdA));
+  return tier4b.length === 1 ? tier4b[0] : undefined;
 }
 
 async function lookup(input: LookupInput, supabase: ReturnType<typeof createClient>) {
@@ -259,7 +270,7 @@ async function lookupBatch(
   // not millions, of rows).
   const { data, error } = await supabase
     .from('cutsheet_repository')
-    .select('id, manufacturer, model_number, sharepoint_item_id, sharepoint_path');
+    .select('id, manufacturer, model_number, also_covers, sharepoint_item_id, sharepoint_path');
   if (error) throw new Error(`Batch lookup failed: ${error.message}`);
 
   // Keyed by the caller's own pair (lowercased), whatever tier matched.
@@ -345,7 +356,7 @@ async function uploadStaging(
   if (mfr && model) {
     const { data: repoRows } = await supabase
       .from('cutsheet_repository')
-      .select('id, sharepoint_path, manufacturer, model_number');
+      .select('id, sharepoint_path, manufacturer, model_number, also_covers');
     const existing = findRepositoryMatch(repoRows ?? [], mfr, model);
     if (existing) {
       // Clean up the temp file even on early-return dedup hits.
@@ -578,7 +589,7 @@ async function approveStaging(input: ApproveStagingInput, supabase: ReturnType<t
   //    Admin should mark the staging row as a duplicate via reject instead.
   const { data: repoRows } = await supabase
     .from('cutsheet_repository')
-    .select('id, sharepoint_path, manufacturer, model_number');
+    .select('id, sharepoint_path, manufacturer, model_number, also_covers');
   const dupe = findRepositoryMatch(repoRows ?? [], manufacturer, model);
   if (dupe) {
     return { error: 'duplicate', existing: { id: dupe.id, sharepoint_path: dupe.sharepoint_path } };

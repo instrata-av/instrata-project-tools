@@ -159,3 +159,15 @@ export async function fetchCutsheetBytes(
 ): Promise<Uint8Array> {
   return (await fetchCutsheetSource(item, projectId, usedIn)).bytes;
 }
+
+/**
+ * Which file a line's cutsheet link points at, without a lookup: lines with
+ * the same key share one file (one repository row, one staged upload, one
+ * legacy upload). Used to group lines on a shared sheet and print it once.
+ */
+export function cutsheetLinkKey(item: CutsheetSourceFields): string | undefined {
+  if (item.cutsheetRepositoryId) return `repo:${item.cutsheetRepositoryId}`;
+  if (item.cutsheetStagingId) return `staging:${item.cutsheetStagingId}`;
+  if (item.cutSheetData) return legacyFileRef(item.cutSheetData);
+  return undefined;
+}

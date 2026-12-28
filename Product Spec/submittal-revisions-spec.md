@@ -460,6 +460,17 @@ Boxes are placed by measuring the text's width, so a match inside a longer line 
 - **From the submittal:** when an admin uses another line's cutsheet, a checkbox offers "Also add QB55C to this sheet's Also covers", so the next project attaches it automatically.
 - **Duplicate check:** approving a staged upload whose model is already in another entry's Also covers is flagged as a possible duplicate.
 
+**Built (Dec 28), §10.3–10.5:**
+- **Combining lines:** each line's Cutsheet cell has a link button for **Use another line's cutsheet**. It opens `ShareCutsheetModal`, a searchable list with one row per file. The line gets the same file link. Lines on one file show "Shared with …". Detach (×) takes a line back out.
+  - Detach now clears the link in the database too. Before, cleared cutsheet fields were skipped on save, so a detach came back after a reload.
+- **Viewer:** on a shared file, "Highlighting for [line ▾] · shared by N lines". The other lines' highlights show light blue, search suggestions cover every line's model, and each line's highlights save to that line.
+- **Print once:** the export groups cutsheets by file (`cutsheetLinkKey`: repository row, staged upload or legacy file), prints each file once with every line's highlights, and the contents lists `Mfr ModelA / ModelB` (trimmed to fit).
+- **Also covers:** migration `add_cutsheet_also_covers.sql` adds `cutsheet_repository.also_covers text[]`.
+  - `sharepoint-cutsheet` matching gains a tier 4 (exact, then punctuation-blind; a single row only). Lookups, upload dedupe and approval dedupe all use it.
+  - Admins edit it in the approval form ("Also covers models") and in a "Family sheets · Also covers" list on Cutsheet Review.
+  - Use another line's cutsheet offers admins "Also add {model} to this sheet's Also covers" when the sheet is a repository file.
+  - Needs the migration, then a function deploy.
+
 ### 10.6 Decided (Dec 28)
 
 1. **No-CO changes never appear in the PDF** (changed Dec 28). They're quote revisions that happen before the client approves anything, so the PDF carries no strike-through, `was 4` or tag for them: a removed line simply doesn't print, and a changed quantity prints as the new number. The builder still tags them `BoM change` so the team sees what shifted. Only change orders (client approval is the gate) are recorded for the client.
