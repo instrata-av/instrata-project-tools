@@ -21,8 +21,8 @@ import type {
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { FEATURES } from '../config/featureFlags';
 import { isExcludedFromSubmittal, mergeLocations, submittalDedupKey } from '../utils/submittalExclusions';
-import { planApplyCo, planRemoveCo } from '../utils/coApply';
-import { productKey } from '../utils/submittalChanges';
+import { applyPlanToLines, planApplyBomChanges, planApplyCo, planRemoveCo, planTagRev0, stampMarks, type BomTarget, type CoPlan } from '../utils/coApply';
+import { isApprovedUnmerged, productKey } from '../utils/submittalChanges';
 import {
   parseCsv, mapRow, runRules, applyDiff, buildBomRows, buildReviewConfig,
 } from '../utils/reviewEngine';
@@ -222,10 +222,12 @@ function submittalItemToRow(item: Partial<SubmittalItem>): Record<string, any> {
   if (item.description !== undefined) row.description = item.description;
   if (item.category !== undefined) row.category = item.category;
   if (item.qty !== undefined) row.qty = item.qty;
-  if (item.cutSheetData !== undefined) row.cut_sheet_url = item.cutSheetData;
-  if (item.cutSheetName !== undefined) row.cut_sheet_name = item.cutSheetName;
-  if (item.cutsheetRepositoryId !== undefined) row.cutsheet_repository_id = item.cutsheetRepositoryId;
-  if (item.cutsheetStagingId !== undefined) row.cutsheet_staging_id = item.cutsheetStagingId;
+  // Cutsheet links: a key passed as undefined clears the column (detach,
+  // use another line's cutsheet), rather than being skipped.
+  if ('cutSheetData' in item) row.cut_sheet_url = item.cutSheetData ?? null;
+  if ('cutSheetName' in item) row.cut_sheet_name = item.cutSheetName ?? null;
+  if ('cutsheetRepositoryId' in item) row.cutsheet_repository_id = item.cutsheetRepositoryId ?? null;
+  if ('cutsheetStagingId' in item) row.cutsheet_staging_id = item.cutsheetStagingId ?? null;
   if (item.locations !== undefined) row.locations = item.locations;
   if (item.notes !== undefined) row.notes = item.notes;
   if (item.sortOrder !== undefined) row.sort_order = item.sortOrder;
@@ -682,12 +684,12 @@ const seedChangeOrders: ProjectChangeOrder[] = [
   { id: 'co3', projectId: 'p1', number: 'COR-003', title: 'Acoustic treatment — Boardroom A', description: 'GPR found beam interference; acoustic panels needed for ceiling array performance.', amount: 4800, status: 'Pending', category: 'External', requestedAt: '2026-04-21', dToolsId: 'DT-CO-22241',
     items: [
       { id: 'coi1', changeType: 'Added', manufacturer: 'Kinetics Noise Control', model: 'KNP-2448', description: 'Acoustic Panel 24x48', qty: 12, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Executive Boardroom', laborHours: 0, laborCost: 0, laborPrice: 0 },
-      { id: 'coi2', changeType: 'Removed', manufacturer: 'Shure', model: 'MXA920', description: 'Ceiling Array Microphone', qty: 2, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Conference Room B', laborHours: 0, laborCost: 0, laborPrice: 0 },
-      { id: 'coi3', changeType: 'Added', manufacturer: 'Shure', model: 'MXA920', description: 'Ceiling Array Microphone', qty: 1, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'Executive Boardroom', laborHours: 0, laborCost: 0, laborPrice: 0 },
+      { id: 'coi2', changeType: 'Removed', manufacturer: 'Liberty', model: 'DERA2P-015M', description: 'Plenum AOC HDMI Cable 15m', qty: 4, unitCost: 0, unitPrice: 0, itemType: 'Product', location: '', laborHours: 0, laborCost: 0, laborPrice: 0 },
     ] },
   { id: 'co4', projectId: 'p1', number: 'COR-004', title: 'Network upgrade — IDF-3',        description: 'Switch upgrade to support PoE++ requirements for revised camera spec.', amount: 13600, status: 'Pending',  category: 'Internal', requestedAt: '2026-04-24', dToolsId: 'DT-CO-22288',
     items: [
       { id: 'coi4', changeType: 'Added', manufacturer: 'Cisco', model: 'C9300-24UX', description: 'Catalyst 9300 24-port UPOE switch', qty: 2, unitCost: 0, unitPrice: 0, itemType: 'Product', location: 'AV Rack Room', laborHours: 0, laborCost: 0, laborPrice: 0 },
+      { id: 'coi5', changeType: 'Removed', manufacturer: 'Belden', model: '10GXW13', description: 'Cat6A Plenum Cable', qty: 50, unitCost: 0, unitPrice: 0, itemType: 'Product', location: '', laborHours: 0, laborCost: 0, laborPrice: 0 },
     ] },
   { id: 'co5', projectId: 'p1', number: 'COR-005', title: 'Premium DSP option',             description: 'Client requested premium DSP — cost prohibitive, withdrawn.',     amount: 9200,  status: 'Rejected', category: 'External', requestedAt: '2026-04-08', resolvedAt: '2026-04-14', dToolsId: 'DT-CO-22155' },
   { id: 'co6', projectId: 'p2', number: 'COR-001', title: 'Replace damaged display',         description: 'Display damaged during freight; covered by claim, no contract impact.', amount: 0, status: 'Approved', category: 'Internal', requestedAt: '2026-03-15', resolvedAt: '2026-03-18', dToolsId: 'DT-CO-21712' },
@@ -1119,6 +1121,14 @@ interface AppState {
    *  next revision if every revision is submitted), or take them back out.
    *  Pending and approved COs alike. Returns notes on anything skipped. */
   includeCoInPackage: (projectId: string, coNumber: string, include: boolean, byName?: string) => Promise<{ notes: string[]; revNumber: number }>;
+  /** Bring the Draft in line with the BoM for these products ("changed with
+   *  no change order" lines taken in through Review changes). */
+  applyBomChanges: (projectId: string, targets: BomTarget[]) => Promise<{ notes: string[]; revNumber: number }>;
+  /** The project's open Draft, starting the next revision when every
+   *  revision is submitted. */
+  ensureDraftRevision: (projectId: string) => Promise<Submittal>;
+  /** Apply a planned set of line changes to a revision and save them. */
+  commitLinePlan: (submittalId: string, plan: CoPlan) => SubmittalItem[];
   /** Delete a Draft revision after Rev 0 (an accidental Revise). RFIs raised
    *  on its lines move back to the lines they were copied from. */
   discardDraftRevision: (id: string) => void;
@@ -1131,6 +1141,10 @@ interface AppState {
   bomFollowNotices: Record<string, BomFollowNotice>;
   addSubmittalItem: (submittalId: string, item: Omit<SubmittalItem, 'id' | 'submittalId'>) => void;
   updateSubmittalItem: (submittalId: string, itemId: string, item: Partial<SubmittalItem>) => void;
+  /** Give a line the same cutsheet file as another line in the revision. */
+  shareCutsheetFrom: (submittalId: string, itemId: string, fromItemId: string) => void;
+  /** Admin: add models to a repository sheet's Also covers list. */
+  addRepoAlsoCovers: (repositoryId: string, models: string[]) => Promise<void>;
   /** Soft-remove a line item: it moves to the submittal's removedItems (and
    *  the Excluded items section) with everything intact. Throws if a
    *  Purchasing module has already ordered or received it. */
@@ -1140,7 +1154,9 @@ interface AppState {
   /** Permanently delete a line item. Only allowed on removed items. */
   deleteSubmittalItem: (submittalId: string, itemId: string) => void;
   reorderSubmittalItems: (submittalId: string, itemIds: string[]) => void;
-  populateSubmittalFromBoM: (submittalId: string, projectId: string) => void;
+  /** `shape` adjusts the new lines before they're saved (Rev 0 uses it to
+   *  tag approved change orders). */
+  populateSubmittalFromBoM: (submittalId: string, projectId: string, shape?: (items: SubmittalItem[]) => SubmittalItem[]) => void;
   /** Look up each item's manufacturer + model in the SharePoint cutsheet
    *  repository and attach the matching repo cutsheet ID. Safe to call
    *  multiple times — only updates items that don't already have a cutsheet
@@ -1902,8 +1918,68 @@ export const useStore = create<AppState>((set, get) => ({
           : error.message);
       }
     }
-    if (hasBoM) get().populateSubmittalFromBoM(id, projectId);
+    if (hasBoM) {
+      // Approved change orders already in the BoM: tag their lines in Rev 0,
+      // strike through what they removed, hold Internal ones back (§10.1 E5).
+      const publishedOn = project?.dtoolsSyncDelta?.publishedOn;
+      const approved = get().changeOrders
+        .filter((c) => c.projectId === projectId && c.status === 'Approved' && !isApprovedUnmerged(c, publishedOn))
+        .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+      get().populateSubmittalFromBoM(id, projectId, approved.length ? (items) => {
+        const plan = planTagRev0({ ...rev0, items: items.filter((i) => !i.removedAt), removedItems: [] }, approved);
+        return applyPlanToLines(items, plan, genId);
+      } : undefined);
+    }
     return id;
+  },
+
+  ensureDraftRevision: async (projectId) => {
+    const revs = get().submittals
+      .filter((x) => x.projectId === projectId)
+      .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0));
+    const draft = revs.find((x) => x.status === 'Draft');
+    if (draft) return draft;
+    if (!revs[0]) throw new Error('This project has no submittal package yet.');
+    const id = await get().reviseSubmittal(revs[0].id);
+    return get().submittals.find((x) => x.id === id)!;
+  },
+
+  commitLinePlan: (submittalId, plan) => {
+    const inserted: SubmittalItem[] = [];
+    const newId = () => genId();
+    set((s) => ({
+      submittals: s.submittals.map((x) => {
+        if (x.id !== submittalId) return x;
+        const lines = applyPlanToLines([...x.items, ...(x.removedItems ?? [])], plan, newId);
+        inserted.push(...lines.slice(lines.length - plan.inserts.length));
+        return { ...x, ...splitSubmittalItems(lines) };
+      }),
+    }));
+    for (const u of plan.updates) {
+      const row = submittalItemToRow(u.patch);
+      // Restoring from Excluded clears these; the row mapper skips undefined.
+      if ('removedAt' in u.patch && u.patch.removedAt === undefined) row.removed_at = null;
+      if ('removedByName' in u.patch && u.patch.removedByName === undefined) row.removed_by_name = null;
+      dbExec(() => supabase.from('submittal_items').update(row).eq('id', u.id));
+    }
+    if (inserted.length) dbExec(() => supabase.from('submittal_items').insert(inserted.map(submittalItemToRow)));
+    if (plan.deletes.length) dbExec(() => supabase.from('submittal_items').delete().in('id', plan.deletes));
+    // New lines pick up repository cutsheets, like populate.
+    if (inserted.length && isSupabaseConfigured()) {
+      void get().attachRepoCutsheetsToSubmittal(submittalId)
+        .catch((err) => console.warn('[commitLinePlan] cutsheet attach failed:', err));
+    }
+    return inserted;
+  },
+
+  applyBomChanges: async (projectId, targets) => {
+    const draft = await get().ensureDraftRevision(projectId);
+    const bom = get().projectBoM.filter((b) => b.projectId === projectId);
+    const categoryFor = (manufacturer: string, model: string) =>
+      bom.find((b) => productKey(b.manufacturer, b.model) === productKey(manufacturer, model))?.category ?? 'Other';
+    const plan = planApplyBomChanges(draft, targets, categoryFor);
+    get().commitLinePlan(draft.id, plan);
+    return { notes: plan.notes, revNumber: draft.revNumber ?? 0 };
   },
 
   setCoIncludeInPackage: (projectId, coNumber, include, byName) => {
@@ -1921,52 +1997,21 @@ export const useStore = create<AppState>((set, get) => ({
   includeCoInPackage: async (projectId, coNumber, include, byName) => {
     const co = get().changeOrders.find((c) => c.projectId === projectId && c.number === coNumber);
     if (!co) throw new Error(`${coNumber} isn't in the synced change orders.`);
-    const revs = () => get().submittals
-      .filter((x) => x.projectId === projectId)
-      .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0));
-    let draft = revs().find((x) => x.status === 'Draft');
-    if (!draft) {
-      if (!include) return { notes: [], revNumber: revs()[0]?.revNumber ?? 0 };
-      const latest = revs()[0];
-      if (!latest) throw new Error('This project has no submittal package yet.');
-      const id = await get().reviseSubmittal(latest.id);
-      draft = get().submittals.find((x) => x.id === id)!;
+    const hasDraft = get().submittals.some((x) => x.projectId === projectId && x.status === 'Draft');
+    if (!include && !hasDraft) {
+      const latest = get().submittals.filter((x) => x.projectId === projectId)
+        .sort((a, b) => (b.revNumber ?? 0) - (a.revNumber ?? 0))[0];
+      return { notes: [], revNumber: latest?.revNumber ?? 0 };
     }
+    const draft = await get().ensureDraftRevision(projectId);
 
     // A category for new lines: the BoM's, when it has the product.
     const bom = get().projectBoM.filter((b) => b.projectId === projectId);
     const categoryFor = (manufacturer: string, model: string) =>
       bom.find((b) => productKey(b.manufacturer, b.model) === productKey(manufacturer, model))?.category ?? 'Other';
     const plan = include ? planApplyCo(draft, co, categoryFor) : planRemoveCo(draft, coNumber);
-    const draftId = draft.id;
-    const inserts: SubmittalItem[] = plan.inserts.map((i) => ({ ...i, id: genId() }));
-
-    set((s) => ({
-      submittals: s.submittals.map((x) => {
-        if (x.id !== draftId) return x;
-        const patches = new Map(plan.updates.map((u) => [u.id, u.patch]));
-        const del = new Set(plan.deletes);
-        const lines = [...x.items, ...(x.removedItems ?? [])]
-          .filter((l) => !del.has(l.id))
-          .map((l) => (patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l));
-        return { ...x, ...splitSubmittalItems([...lines, ...inserts]) };
-      }),
-    }));
-    for (const u of plan.updates) {
-      const row = submittalItemToRow(u.patch);
-      // Restoring from Excluded clears these; the row mapper skips undefined.
-      if ('removedAt' in u.patch && u.patch.removedAt === undefined) row.removed_at = null;
-      if ('removedByName' in u.patch && u.patch.removedByName === undefined) row.removed_by_name = null;
-      dbExec(() => supabase.from('submittal_items').update(row).eq('id', u.id));
-    }
-    if (inserts.length) dbExec(() => supabase.from('submittal_items').insert(inserts.map(submittalItemToRow)));
-    if (plan.deletes.length) dbExec(() => supabase.from('submittal_items').delete().in('id', plan.deletes));
+    get().commitLinePlan(draft.id, plan);
     get().setCoIncludeInPackage(projectId, coNumber, include, byName);
-    // New lines pick up repository cutsheets, like populate.
-    if (inserts.length && isSupabaseConfigured()) {
-      void get().attachRepoCutsheetsToSubmittal(draftId)
-        .catch((err) => console.warn('[includeCoInPackage] cutsheet attach failed:', err));
-    }
     return { notes: plan.notes, revNumber: draft.revNumber ?? 0 };
   },
 
@@ -1981,6 +2026,9 @@ export const useStore = create<AppState>((set, get) => ({
     const copy = (i: SubmittalItem): SubmittalItem => ({
       ...i, id: genId(), submittalId: id, carriedFromItemId: i.id,
       approvalState: 'pending', approvalChangedAt: undefined,
+      // Marks keep the revision they were applied in, so this one doesn't
+      // reprint the previous revision's strike-throughs and "was" quantities.
+      coMarks: stampMarks(i.coMarks, from.revNumber ?? 0),
     });
     const next: Submittal = {
       id, projectId: from.projectId, title: from.title, revision: `Rev ${revNumber}`, revNumber,
@@ -2142,6 +2190,31 @@ export const useStore = create<AppState>((set, get) => ({
     dbExec(() => supabase.from('submittal_items').update(submittalItemToRow(item)).eq('id', itemId));
   },
 
+  shareCutsheetFrom: (submittalId, itemId, fromItemId) => {
+    if (isFrozenSubmittal(get().submittals, submittalId)) return;
+    const sub = get().submittals.find((x) => x.id === submittalId);
+    const from = sub?.items.find((i) => i.id === fromItemId);
+    if (!from) return;
+    get().updateSubmittalItem(submittalId, itemId, {
+      cutsheetRepositoryId: from.cutsheetRepositoryId,
+      cutsheetStagingId: from.cutsheetStagingId,
+      cutSheetData: from.cutSheetData,
+      cutSheetName: from.cutSheetName,
+      cutSheetPath: from.cutSheetPath,
+    });
+  },
+
+  addRepoAlsoCovers: async (repositoryId, models) => {
+    const { data, error } = await supabase.from('cutsheet_repository').select('also_covers').eq('id', repositoryId).maybeSingle();
+    if (error) throw new Error(error.message);
+    const current: string[] = data?.also_covers ?? [];
+    const lower = new Set(current.map((m) => m.toLowerCase()));
+    const next = [...current, ...models.map((m) => m.trim()).filter((m) => m && !lower.has(m.toLowerCase()))];
+    if (next.length === current.length) return;
+    const { error: upErr } = await supabase.from('cutsheet_repository').update({ also_covers: next }).eq('id', repositoryId);
+    if (upErr) throw new Error(upErr.message);
+  },
+
   removeSubmittalItem: (submittalId, itemId, removedByName) => {
     if (isFrozenSubmittal(get().submittals, submittalId)) return;
     // Block removal if any linked purchasing module has already ordered or
@@ -2234,7 +2307,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  populateSubmittalFromBoM: (submittalId, projectId) => {
+  populateSubmittalFromBoM: (submittalId, projectId, shape) => {
     // Filter out items the submittal flow always excludes (labor + house
     // manufacturers — see utils/submittalExclusions.ts). The SubmittalDetail
     // page surfaces the excluded list separately so users can opt anything
@@ -2242,7 +2315,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (isFrozenSubmittal(get().submittals, submittalId)) return;
     const map = consolidateBoMForSubmittal(get().projectBoM.filter((b) => b.projectId === projectId));
     const consolidated = Array.from(map.values());
-    const newItems: SubmittalItem[] = consolidated.map((c, idx) => ({
+    let newItems: SubmittalItem[] = consolidated.map((c, idx) => ({
       id: genId(),
       submittalId,
       manufacturer: c.manufacturer,
@@ -2277,6 +2350,8 @@ export const useStore = create<AppState>((set, get) => ({
         item.removedByName = prior.removedByName;
       }
     }
+
+    if (shape) newItems = shape(newItems);
 
     // RFIs raised on the old lines follow their product to the rebuilt line
     // (same manufacturer+model+OFE). One whose product is no longer in the

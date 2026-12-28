@@ -4,12 +4,14 @@
 
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock, EyeOff, GitCompare, Info } from 'lucide-react';
-import type { CoGroup, CoGroupKind, CoLine, NoCoLine, PackageChanges } from '../utils/submittalChanges';
+import { reviewableItems, type CoGroup, type CoGroupKind, type CoLine, type NoCoLine, type PackageChanges } from '../utils/submittalChanges';
 
 interface Props {
   changes: PackageChanges;
   canEdit: boolean;
   onToggleInclude: (coNumber: string, include: boolean) => void;
+  /** Opens Review changes. */
+  onReview: () => void;
 }
 
 const fmtMoney = (n: number) =>
@@ -20,7 +22,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Order on the page: what needs action first.
 const KIND_ORDER: CoGroupKind[] = ['external', 'internal', 'unmerged', 'pending', 'no_detail', 'no_impact', 'rejected'];
 
-export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Props) {
+export function PackageChangesSection({ changes, canEdit, onToggleInclude, onReview }: Props) {
   const [showRejected, setShowRejected] = useState(false);
   const rev = `Rev ${changes.baseline.revNumber ?? 0}`;
   const groups = [...changes.groups].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
@@ -33,6 +35,8 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
   const pending = groups.filter((g) => g.kind === 'pending');
   const approvedNew = groups.filter((g) => g.needsReview);
   const nothing = visible.length === 0 && changes.noCo.length === 0;
+  const reviewable = reviewableItems(changes);
+  const reviewCount = reviewable.cos.length + reviewable.noCo.length;
 
   return (
     <section className="mt-8">
@@ -41,6 +45,11 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
         <h3 className="text-[17px] font-bold text-accent m-0">
           {changes.baselineIsDraft ? `D-Tools changes not in ${rev} (draft)` : `Changes since ${rev}`}
         </h3>
+        {canEdit && reviewCount > 0 && (
+          <button className="btn-orange text-sm ml-auto" onClick={onReview}>
+            Review changes ({reviewCount})
+          </button>
+        )}
       </div>
       <p className="text-[13px] text-fg-2 mt-0 mb-4">
         {changes.baselineIsDraft
@@ -60,7 +69,7 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
           <strong>Approved changes need review.</strong>{' '}
           {approvedNew.map((g) => g.co.number).join(', ')} {approvedNew.length === 1 ? 'changes' : 'change'} the
           package since {rev}, so the next revision needs to take {approvedNew.length === 1 ? 'it' : 'them'} in.
-          Tick Include in package on {approvedNew.length === 1 ? 'it' : 'each'} to add its lines to the Draft.
+          Use Review changes to add {approvedNew.length === 1 ? 'it' : 'them'} to the Draft.
         </Banner>
       )}
       {nothing && (
@@ -82,7 +91,7 @@ export function PackageChangesSection({ changes, canEdit, onToggleInclude }: Pro
             defaultOpen={g.needsReview || g.kind === 'unmerged'}
           />
         ))}
-        {changes.noCo.length > 0 && <NoCoCard lines={changes.noCo} mode={changes.noCoMode} rev={rev} />}
+        {changes.noCo.length > 0 && <NoCoCard lines={changes.noCo} mode={changes.noCoMode} rev={rev} draftRev={draftRev} />}
       </div>
 
       {pending.length > 0 && (
@@ -286,7 +295,7 @@ function CoLineRow({ line, rev, showState }: { line: CoLine; rev: string; showSt
   );
 }
 
-function NoCoCard({ lines, mode, rev }: { lines: NoCoLine[]; mode: PackageChanges['noCoMode']; rev: string }) {
+function NoCoCard({ lines, mode, rev, draftRev }: { lines: NoCoLine[]; mode: PackageChanges['noCoMode']; rev: string; draftRev?: string }) {
   const [open, setOpen] = useState(true);
   const warning = mode === 'warning';
   return (
@@ -325,6 +334,7 @@ function NoCoCard({ lines, mode, rev }: { lines: NoCoLine[]; mode: PackageChange
                       {l.change === 'removed' && <span className="text-[11px] font-semibold uppercase text-red-600">Removed · was {fmtQty(l.before)}</span>}
                       {l.change === 'qty' && <span className="text-[11px] font-semibold uppercase text-fg">Qty {fmtQty(l.before)} → {fmtQty(l.after)}</span>}
                       {l.change === 'rooms' && <span className="text-[11px] font-semibold uppercase text-fg">Rooms changed</span>}
+                      {l.inDraft && <div className="mt-1"><Chip tone="green"><CheckCircle2 size={10} /> In {draftRev} draft</Chip></div>}
                     </td>
                     <td className="px-4 py-2">{l.manufacturer}</td>
                     <td className={`px-4 py-2 font-mono ${l.change === 'removed' ? 'line-through decoration-red-400' : ''}`}>{l.model}</td>

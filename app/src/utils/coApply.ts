@@ -79,13 +79,14 @@ export function planApplyCo(
     byKey.set(key, e);
   }
 
+  const rev = draft.revNumber ?? 0;
   const active = [...draft.items].sort((a, b) => Number(!!a.ownerFurnished) - Number(!!b.ownerFurnished));
   let nextSort = Math.max(-1, ...draft.items.map((i) => i.sortOrder)) + 1;
 
   for (const [key, change] of byKey) {
     if (change.qty === 0 && change.rooms.every((r) => r.qty === 0)) continue;
     const line = active.find((l) => productKey(l.manufacturer, l.model) === key);
-    const mark: SubmittalCoMark = { co: co.number, qty: change.qty, rooms: change.rooms };
+    const mark: SubmittalCoMark = { co: co.number, qty: change.qty, rooms: change.rooms, rev };
     const { manufacturer, model, description } = change.sample;
 
     if (!line) {
@@ -163,6 +164,152 @@ export function planRemoveCo(draft: Submittal, coNumber: string): CoPlan {
 /** Tag text for a line: "AVCO-1 · Pending", "+3 · AVCO-1", etc. */
 export function coTag(mark: SubmittalCoMark, status: ProjectChangeOrder['status'] | undefined): string {
   const qty = mark.created ? 'Added' : mark.excluded ? 'Removed' : `${mark.qty > 0 ? '+' : '−'}${Math.abs(mark.qty)}`;
+  if (mark.co === 'BoM') return `${qty} · BoM change`;
   const state = status === 'Pending' ? ' · Pending' : status === 'Rejected' ? ' · Rejected' : '';
   return `${qty} · ${mark.co}${state}`;
+}
+
+/** The mark "co" for a BoM change no change order explains. */
+export const BOM_MARK = 'BoM';
+
+/** A product as the D-Tools BoM has it now (from change detection). */
+export interface BomTarget {
+  manufacturer: string;
+  model: string;
+  description: string;
+  /** 0 when the BoM no longer has it. */
+  qty: number;
+  rooms: SubmittalItemLocation[];
+}
+
+/**
+ * Plan bringing the Draft's line for each product in line with the BoM (a
+ * "changed with no change order" line the user chose to take in). Marked
+ * BOM_MARK so the PDF can strike removals through and show "was 4".
+ */
+export function planApplyBomChanges(
+  draft: Submittal,
+  targets: BomTarget[],
+  categoryFor: (manufacturer: string, model: string) => ItemCategory,
+): CoPlan {
+  const plan: CoPlan = { updates: [], inserts: [], deletes: [], notes: [] };
+  const rev = draft.revNumber ?? 0;
+  const active = [...draft.items].sort((a, b) => Number(!!a.ownerFurnished) - Number(!!b.ownerFurnished));
+  let nextSort = Math.max(-1, ...draft.items.map((i) => i.sortOrder)) + 1;
+  for (const t of targets) {
+    const key = productKey(t.manufacturer, t.model);
+    const line = active.find((l) => productKey(l.manufacturer, l.model) === key);
+    if (!line) {
+      if (t.qty <= 0) continue;
+      plan.inserts.push({
+        submittalId: draft.id, manufacturer: t.manufacturer, model: t.model, description: t.description,
+        category: categoryFor(t.manufacturer, t.model), qty: t.qty, locations: t.rooms, notes: '',
+        sortOrder: nextSort++, ownerFurnished: false, approvalState: 'pending', fromBom: true,
+        coMarks: [{ co: BOM_MARK, qty: t.qty, rooms: t.rooms, created: true, rev }],
+      });
+      continue;
+    }
+    const marks = (line.coMarks ?? []).filter((m) => !(m.co === BOM_MARK && m.rev === rev));
+    if (t.qty <= 0) {
+      plan.updates.push({
+        id: line.id,
+        patch: {
+          removedAt: new Date().toISOString(), removedByName: 'BoM change',
+          coMarks: [...marks, { co: BOM_MARK, qty: -line.qty, rooms: negate(line.locations), excluded: true, rev }],
+        },
+      });
+      continue;
+    }
+    // Signed per-room difference, so the mark can undo and print "was".
+    const delta = addRoomsSigned(t.rooms, negate(line.locations));
+    plan.updates.push({
+      id: line.id,
+      patch: {
+        qty: t.qty, locations: t.rooms,
+        coMarks: [...marks, { co: BOM_MARK, qty: t.qty - line.qty, rooms: delta, rev }],
+      },
+    });
+  }
+  return plan;
+}
+
+/**
+ * Rev 0 set up from a BoM that already includes approved change orders
+ * (spec §10.1 E5):
+ *   * External COs: tag the lines they added (quantities unchanged, the BoM
+ *     already has them) and add the lines they removed as excluded lines
+ *     that print struck through in Rev 0;
+ *   * Internal COs: hold their quantities back until Include in package.
+ */
+export function planTagRev0(rev0: Submittal, cos: ProjectChangeOrder[]): CoPlan {
+  const plan: CoPlan = { updates: [], inserts: [], deletes: [], notes: [] };
+  const rev = rev0.revNumber ?? 0;
+  // Work on a copy so several COs touching one line add up.
+  const lines = new Map(rev0.items.map((l) => [l.id, { ...l, coMarks: [...(l.coMarks ?? [])] }]));
+  const touched = new Set<string>();
+  const byKey = (key: string) => [...lines.values()]
+    .sort((a, b) => Number(!!a.ownerFurnished) - Number(!!b.ownerFurnished))
+    .find((l) => !l.removedAt && productKey(l.manufacturer, l.model) === key);
+  let nextSort = Math.max(-1, ...rev0.items.map((i) => i.sortOrder)) + 1;
+
+  for (const co of cos) {
+    const internal = co.category === 'Internal';
+    for (const i of coProductLines(co)) {
+      const key = productKey(i.manufacturer, i.model);
+      const room = { room: i.location || 'Unassigned', qty: i.qty };
+      const line = byKey(key);
+      if (i.changeType === 'Added') {
+        if (!line) { plan.notes.push(`${i.manufacturer} ${i.model}: ${co.number} adds it, but the BoM doesn't have it.`); continue; }
+        if (internal) {
+          // Hold back: take the CO's quantity out of Rev 0.
+          line.qty = Math.max(0, line.qty - i.qty);
+          line.locations = addRooms(line.locations, [{ room: room.room, qty: -i.qty }]);
+          if (line.qty === 0) line.removedAt = 'held';
+        } else {
+          const m = line.coMarks.find((x) => x.co === co.number);
+          if (m) { m.qty += i.qty; m.rooms = addRoomsSigned(m.rooms, [room]); }
+          else line.coMarks.push({ co: co.number, qty: i.qty, rooms: [room], rev });
+        }
+        touched.add(line.id);
+      } else if (!internal) {
+        // A removed product prints once in Rev 0, struck through.
+        plan.inserts.push({
+          submittalId: rev0.id, manufacturer: i.manufacturer, model: i.model, description: i.description,
+          category: 'Other', qty: i.qty, locations: [room], notes: '', sortOrder: nextSort++,
+          ownerFurnished: false, approvalState: 'pending', fromBom: false,
+          removedAt: new Date().toISOString(), removedByName: co.number,
+          coMarks: [{ co: co.number, qty: -i.qty, rooms: [{ room: room.room, qty: -i.qty }], excluded: true, created: true, rev }],
+        });
+      } else if (line) {
+        // Internal removal held back: the product stays in Rev 0.
+        line.qty += i.qty;
+        line.locations = addRooms(line.locations, [room]);
+        touched.add(line.id);
+      }
+    }
+  }
+  for (const id of touched) {
+    const l = lines.get(id)!;
+    if (l.removedAt === 'held') { plan.deletes.push(id); continue; }
+    // A line whose whole quantity came from one CO reads "Added".
+    const marks = l.coMarks.map((m) => (m.qty === l.qty && m.qty > 0 && l.coMarks.length === 1 ? { ...m, created: true } : m));
+    plan.updates.push({ id, patch: { qty: l.qty, locations: l.locations, coMarks: marks } });
+  }
+  return plan;
+}
+
+/** Revise copies marks; stamp the revision on old marks that lack one. */
+export function stampMarks(marks: SubmittalCoMark[] | undefined, rev: number): SubmittalCoMark[] | undefined {
+  return marks?.map((m) => (m.rev === undefined ? { ...m, rev } : m));
+}
+
+/** Apply a plan to a revision's lines (active and excluded together).
+ *  `newId` gives inserted lines their ids. */
+export function applyPlanToLines(lines: SubmittalItem[], plan: CoPlan, newId: () => string): SubmittalItem[] {
+  const patches = new Map(plan.updates.map((u) => [u.id, u.patch]));
+  const del = new Set(plan.deletes);
+  return [
+    ...lines.filter((l) => !del.has(l.id)).map((l) => (patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l)),
+    ...plan.inserts.map((i) => ({ ...i, id: newId() })),
+  ];
 }

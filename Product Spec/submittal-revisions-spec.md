@@ -1,9 +1,9 @@
 # Submittal Packages: Revisions, Change Orders and Highlighting
 ## Instrata Project Tools — Feature Plan
 
-**Version:** 0.3 (all planning questions answered, Dec 22 2026)
-**Status:** Planning — no code yet
-**Branch:** `feature/submittal-builder`
+**Version:** 0.4 (Phases E and G re-planned, Dec 28 2026)
+**Status:** Phases A–D live (PR #12, Dec 23). Phase E and G planned in §10; Phase F dropped.
+**Branch:** `feature/submittal-builder` (A–D, merged); `feature/submittal-builder-eg` (E, G)
 **Module:** Post-Sales / Submittal Builder
 **Depends on:** D-Tools sync (`dtools-project-lookup`), Change Orders (`change_orders`, `change_order_items`), Cutsheet Repository
 
@@ -271,14 +271,11 @@ The repository holds **clean manufacturer sheets only**. Highlights belong to a 
 
 ### 6.3 Shared cutsheets
 
-- **Print once:** the PDF export prints each file once, not once per model, with every line's highlights on that one copy.
-- **Contents grouping:** the table of contents lists `Samsung QB43C / QB55C / QB65C` against that single sheet.
-- **Use another line's cutsheet:** links a line to the file already on another line in this submittal. It never touches the repository.
-- **Repository "Also covers models":** when approving a staged upload, the admin can mark a family sheet as covering several models. Auto-attach then finds it for all of them.
+Re-planned Dec 28; see §10.3–10.5: combine lines on one cutsheet, print each file once, repository "Also covers models".
 
-### 6.4 Automatic highlights
+### 6.4 Automatic highlights — dropped (Dec 28)
 
-When a cutsheet is attached, the app searches the sheet's text for the model number. It highlights the matches automatically, marked `auto`, so you check rather than draw. Scanned sheets with no text layer fall back to manual highlighting.
+Dropped. Automatic highlights would make everyone review every sheet, and wrong ones are a pain to fix. Replaced by **search to highlight** (§10.2): you search the sheet, check what it found, then highlight the matches yourself.
 
 ### 6.5 Uploads and repository cleanup
 
@@ -325,11 +322,11 @@ Each phase ships on its own and leaves the tool working.
 | **B. Repository cleanup** | Strip tool with dry run and archive-first replace (run on the real files when C goes live); retire misfiled entries; tolerant manufacturer/model matching instead of renaming. The 5 unreadable files are a manual check. | Audit (done) |
 | **C. Highlight layer** | Viewer, manual highlights, stored per line, drawn in at export, copied on revise, file-version check; strip-and-convert on new uploads; run the Phase B strip on the 111 files at go-live. | A, B |
 | **D. Change detection** | "Changes since Rev N" section; BoM-vs-revision diff matched to COs, incl. qty splits (§3.7); pending / external / internal / no-impact / unmerged / no-CO groups; the phase-dependent no-CO rule; Internal "Include in package" (hidden until on). | A |
-| **E. CO revisions and printing** | Review approved changes → build the next revision with Added / Removed / Qty tags; fold into an open Draft; first package with approved COs already in place (§3.6); inline CO flags and strike-throughs in the printed BoM; COs on cover and history page. | D |
-| **F. Pending CO workspace** | Separate pending area with not-contracted styling; prep carries into the revision on approval; discard on rejection; watermarked pending packet with a sent log. | D, C |
-| **G. Shared cutsheets and auto-highlight** | Print each file once; contents grouping; "Use another line's cutsheet"; repository "Also covers models"; automatic model-number highlights. | C |
+| **E. CO revisions and printing** | Review changes → add approved COs and no-CO changes to the Draft in one step; removed lines struck through and "was 4" in the revision that changes them; COs on the cover and revision history; first package with approved COs already in place; Submit warns about unreviewed changes. Detail in §10.1. | D |
+| ~~**F. Pending CO workspace**~~ | **Dropped (Dec 28).** Include in package on pending COs (built Dec 23) already gets pending work to the client, tagged as pending. | — |
+| **G. Shared cutsheets and search highlighting** | Search to highlight (no automatic highlights); combine lines on one cutsheet; print each file once with every line's highlights; contents grouping; repository "Also covers models". Detail in §10.2–10.5. | C |
 
-Suggested order: **A → B → C → D → E → F → G**. B can run alongside A.
+Order: **A → B → C → D** (live) **→ E → G**. Within G, search to highlight (§10.2) doesn't depend on anything else and could ship first.
 
 ---
 
@@ -348,7 +345,11 @@ Suggested order: **A → B → C → D → E → F → G**. B can run alongside 
 | 7 | Labor-only COs | Listed as "No submittal impact"; nothing prints. |
 | 8 | Lines removed by a CO before the first package | Shown in Rev 0, struck through as `Removed · AVCO-n`, so the client sees the CO's full effect (§3.6). |
 
-No open questions remain.
+**Changed since:**
+- **#5 (Dec 23 / Dec 28):** pending COs reach the client through Include in package, tagged as pending; the separate pending packet (Phase F) is dropped.
+- **Automatic highlights (Dec 28):** dropped in favour of search to highlight (§10.2).
+
+Open questions for Phases E and G are in §10.6.
 
 ---
 
@@ -357,3 +358,123 @@ No open questions remain.
 - Purchasing. It is out of the production build. Its pre-launch checks (spec `02-purchasing-equipment-status.md` §11) should add: purchasing must follow the **current** revision's lines.
 - Sending packages to the client from Project Tools (email / portal). The PDF is still downloaded and sent as today.
 - Editing change orders. They stay read-only from D-Tools.
+
+---
+
+## 10. Next round: Phase E and Phase G (planned Dec 28 2026)
+
+Decided Dec 28: build **Phase E**, skip **Phase F**, then build **Phase G** with search to highlight in place of automatic highlights. Nothing here is built yet.
+
+### 10.1 Phase E: building revisions from changes
+
+**E1. Review changes.** A **Review changes** panel on the landing page, beside "Changes since Rev N", lists everything the next revision could take in, each with a checkbox:
+
+| Row | Ticked by default |
+|---|---|
+| Approved External CO not yet in the package | Yes |
+| Approved Internal CO not yet included | No (unchanged rule: Internal stays out until included) |
+| Pending CO (already offered by Include in package) | No |
+| Each "changed with no change order" line | Yes on pre-sales projects; **no** on post-sales, where these carry the "without a change order" warning |
+
+**Add to Rev N** applies everything ticked in one step, using the same rules as Include in package: add / raise / lower, a line moves to Excluded items when nothing is left, and every change is tagged on the line. If every revision is submitted, it first starts the next revision. Include in package stays as the one-CO-at-a-time shortcut on each CO card.
+
+No-CO changes get a mark too, so they can be undone and printed like CO changes. The mark records the change itself (`co: "BoM"`) rather than a CO number. In the builder they're tagged `BoM change`.
+
+**E2. Removed lines print struck through, once.** A line a CO (or a BoM change) removed in this revision:
+- stays in Excluded items in the builder, as today ("Removed by AVCO-2");
+- prints in its room in the PDF's BoM by Room, struck through, with `Removed · AVCO-2`;
+- only in the revision that removed it. The next revision carries it as excluded and doesn't print it.
+
+BoM-change marks (`co: "BoM"`) are skipped here and in E3/E4: nothing about them prints (§10.6 #1).
+
+This needs each mark to record the revision it was applied in (`co_marks[].rev`, no migration: it's inside the jsonb).
+
+**E3. "was 4".** When a change raised or lowered a quantity in this revision, the PDF's Qty column shows `6 (was 4)` for that room. Later revisions show just `6`, keeping the CO tag.
+
+**E4. COs on the cover and history page.**
+- The cover lists the COs applied in this revision: "Includes AVCO-1 (pending), AVCO-3".
+- The revision history lists, for each revision, the COs applied in it.
+- Both come from the line marks (`rev` = that revision). There's no separate `included_co_numbers` column.
+
+**E5. First package with approved COs already in place (§3.6).** When Rev 0 is set up from a BoM that already contains approved COs:
+- **approved External COs:** their lines are tagged (`Added · AVCO-1`, `+2 · AVCO-1`) without changing quantities, since the BoM already includes them. Their removed lines are added as excluded lines that print struck through in Rev 0.
+- **approved Internal COs:** their quantities are held back (taken out of Rev 0) until someone ticks Include in package, which then adds them like any other CO.
+- **pending COs:** untouched, available through Include in package.
+
+**E6. Submit check.** Submitting a Draft while approved External changes still need review shows a warning that names them. You can still submit.
+
+**Built (Dec 28):**
+- **Review changes:** a button on "Changes since Rev N" opens `ReviewChangesModal` with the default ticks above, and **Add N changes to Rev X**.
+  - COs go in through the same path as Include in package.
+  - No-CO lines bring the Draft's line in line with the BoM (`planApplyBomChanges`), marked `co: "BoM"`, tagged `BoM change` in the builder. Once taken in, they show "In Rev N draft".
+- **Marks record the revision** they were applied in (`rev`). Revise stamps older marks, so a new revision never reprints the last one's strike-throughs.
+- **PDF:**
+  - removed lines print struck through, in grey, with `Removed - AVCO-2`, only in the revision that removed them, and they're left out of the room totals;
+  - quantity changes print `8 (was 12)` in that revision;
+  - BoM changes print with no tag;
+  - the cover says "Includes AVCO-1 (pending), …";
+  - each revision history row lists the COs applied in it.
+- **Rev 0 with approved COs** (`planTagRev0` inside `createRev0`): External lines are tagged without changing quantities, removed products become struck-through excluded lines, and Internal CO quantities are held back until included. Change detection treats a CO-removed line as gone, so the CO doesn't come back for review.
+- **Submit** warns when approved External COs aren't in the revision.
+- Tested in demo mode and with script checks; not yet on a live project with approved COs.
+
+### 10.2 Phase G: search to highlight
+
+Manual drag-to-highlight stays. The viewer gets a **search bar**:
+
+- **Suggestions** under the box: the line's model number, the models of other lines sharing the sheet (§10.3), and the model with its punctuation stripped. You can also type anything (a slightly different model, a color, a feature).
+- **Matching** ignores case, and by default ignores spaces, hyphens, slashes and dots, so `M4250-40G8XF-PoE+` finds `M4250-40G8XF-POE+` and `M4250 40G8XF POE+`. An **Exact** toggle turns that off.
+- **Results:** "12 found", with **Previous / Next** (Enter / Shift+Enter). Each jump scrolls to that page and outlines the current match. Every match shows as a dashed outline until highlighted.
+- **Keep or skip** each match while browsing. **Highlight this** highlights just the current one; **Highlight all** highlights every match you haven't skipped. Matches that are already highlighted aren't duplicated.
+- The boxes come from the sheet's text positions (pdf.js text layer), one box per line of text a match covers. They're ordinary highlights afterwards: click to remove, printed like any other.
+- **Scanned sheets** with no text layer say "This sheet has no searchable text; draw highlights by hand."
+- **Long sheets** (the 100-page Netgear M4250 family): pages render only as they scroll into view, and the text is read once per open, with progress shown ("Searching 100 pages…").
+
+Your flow: search `M4250-40G8XF-POE+` → "12 found" → step through them → **Highlight all**. Then combine the accessory line with the same sheet (§10.3), search its part number on the same sheet, and highlight those too.
+
+**Built (Dec 28)** in `CutsheetHighlighter` and `utils/pdfSearch.ts`:
+- search bar with suggestions, an Exact toggle, "N found" with Previous / Next (Enter / Shift+Enter);
+- Skip / Keep, Highlight this and Highlight all (N), with no duplicate highlights;
+- a results list down the side with each match in context and its page, Highlighted / Skipped status, and a click to jump to it.
+
+Boxes are placed by measuring the text's width, so a match inside a longer line lands on the right words. Rotated text gets a rotated box. Pages draw only near the view and free their memory when scrolled away. Search-made boxes are saved as `source: "search"`. Suggestions from other lines on a shared sheet come with §10.3.
+
+### 10.3 Phase G: combine lines on one cutsheet
+
+- **Use another line's cutsheet** on a line opens a searchable list of the lines in this revision that have a cutsheet. Picking one gives the line the same file. The repository isn't changed (unless you also tick §10.5's checkbox).
+- **Lines on the same file are a group.** That includes lines that auto-attached the same repository file (for example through Also covers). The Cutsheet cell shows "Shared with M4250-40G8XF-POE+ +1".
+- **Each line keeps its own highlights.** In the viewer for a shared file, a picker chooses which line you're highlighting for. The other lines' highlights show in a lighter tint, so you see the whole sheet's picture. Search suggestions include every line's model. Removing a line from the package removes its highlights from the print.
+- **Use its own cutsheet** takes a line back out of the group (back to auto-attach or upload).
+
+### 10.4 Phase G: print each file once
+
+- The PDF prints each cutsheet **file** once, with every group line's highlights on that one copy. Today it dedupes by manufacturer + model only.
+- **Contents grouping:** the table of contents lists the file once against all its lines, e.g. `Netgear M4250-40G8XF-POE+ / APS1000W` (manufacturer once when they share one).
+- Highlights still print only if drawn on that exact file ("Check highlights" rule unchanged).
+
+### 10.5 Phase G: repository "Also covers models"
+
+- New `cutsheet_repository.also_covers text[]`: the other models (same manufacturer) a family sheet covers.
+- **Edited by admins** on Cutsheet Review, on repository entries and when approving a staged upload.
+- **Auto-attach** finds a sheet by its main model first, then by Also covers, using the same tolerant matching (in `sharepoint-cutsheet` lookups and the in-app attach). It needs a function deploy.
+- **From the submittal:** when an admin uses another line's cutsheet, a checkbox offers "Also add QB55C to this sheet's Also covers", so the next project attaches it automatically.
+- **Duplicate check:** approving a staged upload whose model is already in another entry's Also covers is flagged as a possible duplicate.
+
+**Built (Dec 28), §10.3–10.5:**
+- **Combining lines:** each line's Cutsheet cell has a link button for **Use another line's cutsheet**. It opens `ShareCutsheetModal`, a searchable list with one row per file. The line gets the same file link. Lines on one file show "Shared with …". Detach (×) takes a line back out.
+  - Detach now clears the link in the database too. Before, cleared cutsheet fields were skipped on save, so a detach came back after a reload.
+- **Viewer:** on a shared file, "Highlighting for [line ▾] · shared by N lines". The other lines' highlights show light blue, search suggestions cover every line's model, and each line's highlights save to that line.
+- **Print once:** the export groups cutsheets by file (`cutsheetLinkKey`: repository row, staged upload or legacy file), prints each file once with every line's highlights, and the contents lists `Mfr ModelA / ModelB` (trimmed to fit).
+- **Also covers:** migration `add_cutsheet_also_covers.sql` adds `cutsheet_repository.also_covers text[]`.
+  - `sharepoint-cutsheet` matching gains a tier 4 (exact, then punctuation-blind; a single row only). Lookups, upload dedupe and approval dedupe all use it.
+  - Admins edit it in the approval form ("Also covers models") and in a "Family sheets · Also covers" list on Cutsheet Review.
+  - Use another line's cutsheet offers admins "Also add {model} to this sheet's Also covers" when the sheet is a repository file.
+  - Needs the migration, then a function deploy.
+
+### 10.6 Decided (Dec 28)
+
+1. **No-CO changes never appear in the PDF** (changed Dec 28). They're quote revisions that happen before the client approves anything, so the PDF carries no strike-through, `was 4` or tag for them: a removed line simply doesn't print, and a changed quantity prints as the new number. The builder still tags them `BoM change` so the team sees what shifted. Only change orders (client approval is the gate) are recorded for the client.
+2. **Search matching is loose by default** (ignores case, spaces, hyphens, slashes, dots), with an **Exact** toggle.
+3. **Shared sheets:** a line picker in the viewer; **each line owns its highlights**.
+4. **Also covers** is edited by **admins only**.
+5. **Order:** search to highlight (§10.2) first, then Phase E, then the rest of Phase G.

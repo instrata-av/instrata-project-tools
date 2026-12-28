@@ -19,6 +19,7 @@ import { PhaseRibbon } from '../components/PhaseRibbon';
 import { DToolsImportPicker, type DToolsListedProject } from '../components/DToolsImportPicker';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { PackageChangesSection } from '../components/PackageChanges';
+import { ReviewChangesModal, type ReviewSelection } from '../components/ReviewChangesModal';
 import { computePackageChanges } from '../utils/submittalChanges';
 import type { Submittal } from '../types';
 
@@ -35,6 +36,8 @@ export function SubmittalList() {
   const changeOrders = useStore((s) => s.changeOrders);
   const coSettings = useStore((s) => s.coSettings);
   const includeCoInPackage = useStore((s) => s.includeCoInPackage);
+  const applyBomChanges = useStore((s) => s.applyBomChanges);
+  const [reviewing, setReviewing] = useState(false);
   const myProjectIds = useStore((s) => s.myProjectIds);
   const notices = useStore((s) => s.bomFollowNotices);
   const createRev0 = useStore((s) => s.createRev0);
@@ -118,6 +121,27 @@ export function SubmittalList() {
   };
 
   const notice = draft ? notices[draft.id] : undefined;
+
+  // Review changes: the ticked COs and BoM changes go into the open Draft.
+  const handleReview = (sel: ReviewSelection) => {
+    if (!projectId) return;
+    setReviewing(false);
+    void run('Adding the changes to the package…', async () => {
+      const notes: string[] = [];
+      let revNumber = 0;
+      for (const n of sel.coNumbers) {
+        const res = await includeCoInPackage(projectId, n, true, user?.fullName ?? undefined);
+        notes.push(...res.notes);
+        revNumber = res.revNumber;
+      }
+      if (sel.bomTargets.length) {
+        const res = await applyBomChanges(projectId, sel.bomTargets);
+        notes.push(...res.notes);
+        revNumber = res.revNumber;
+      }
+      if (notes.length) setError(`Added to Rev ${revNumber}, with notes: ${notes.join(' ')}`);
+    });
+  };
 
   // Include in package: the CO's lines go into the open Draft (or a new one).
   const handleIncludeCo = (coNumber: string, include: boolean) => {
@@ -275,7 +299,11 @@ export function SubmittalList() {
               changes={changes}
               canEdit={canEdit}
               onToggleInclude={(coNumber, include) => handleIncludeCo(coNumber, include)}
+              onReview={() => setReviewing(true)}
             />
+          )}
+          {reviewing && changes && (
+            <ReviewChangesModal changes={changes} onApply={handleReview} onClose={() => setReviewing(false)} />
           )}
         </>
       )}

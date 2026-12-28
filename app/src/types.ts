@@ -553,11 +553,15 @@ export interface SubmittalCoMark {
   created?: boolean;
   /** The CO removed all of it, so it moved to Excluded items. */
   excluded?: boolean;
+  /** The revision it was applied in. Struck-through removals and "was 4"
+   *  print only in that revision. Missing on marks made before Phase E:
+   *  treated as the revision that holds them. */
+  rev?: number;
 }
 
 /** Where a highlight box came from: drawn in the app, placed automatically
  *  from the model number, or carried over from markups in an uploaded file. */
-export type HighlightSource = 'manual' | 'auto' | 'imported';
+export type HighlightSource = 'manual' | 'auto' | 'imported' | 'search';
 
 /** One highlight box, in 0-1 coordinates of the page's crop box, PDF
  *  orientation (origin bottom-left, page rotation not applied). */

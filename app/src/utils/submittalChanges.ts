@@ -83,6 +83,10 @@ export interface NoCoLine {
   after: number;
   /** Rooms in the BoM now (added / qty / rooms) or in the revision (removed). */
   rooms: SubmittalItemLocation[];
+  /** Rooms in the BoM now (empty when it's gone): the Draft's target. */
+  bomRooms: SubmittalItemLocation[];
+  /** Already taken into the open Draft through Review changes. */
+  inDraft: boolean;
 }
 
 /**
@@ -192,6 +196,7 @@ export function computePackageChanges(opts: {
   // COs whose lines are in the synced BoM: approved and merged.
   const coByNumber = new Map(opts.changeOrders.map((c) => [c.number, c]));
   const inBom = (coNumber: string) => {
+    if (coNumber === 'BoM') return true; // a BoM change mirrors the BoM itself
     const c = coByNumber.get(coNumber);
     return !!c && c.status === 'Approved' && !isApprovedUnmerged(c, publishedOn);
   };
@@ -224,6 +229,9 @@ export function computePackageChanges(opts: {
       for (const r of m.rooms) map.set(r.room, (map.get(r.room) ?? 0) - r.qty);
       rooms = [...map].map(([room, q]) => ({ room, qty: q }));
     }
+    // Removed by a change the BoM already reflects (an approved CO, or a BoM
+    // change): gone from both sides, so it isn't a difference.
+    if ((l.coMarks ?? []).some((m) => m.excluded && inBom(m.co))) continue;
     const excludedByOutside = (l.coMarks ?? []).some((m) => m.excluded && !inBom(m.co));
     if (excludedByOutside) {
       addTo(inRevision, key, l); // still in the BoM until the CO is approved
@@ -305,6 +313,12 @@ export function computePackageChanges(opts: {
   }
 
   // ── What no CO explains ────────────────────────────────────────────────
+  // Products already brought in line with the BoM in the open Draft.
+  const draftBomKeys = new Set(
+    draft ? [...draft.items, ...(draft.removedItems ?? [])]
+      .filter((l) => l.coMarks?.some((m) => m.co === 'BoM' && (m.rev === undefined || m.rev === draft.revNumber)))
+      .map((l) => productKey(l.manufacturer, l.model)) : [],
+  );
   const noCo: NoCoLine[] = [];
   for (const key of delta.keys()) {
     const now = bomNow.get(key);
@@ -314,7 +328,8 @@ export function computePackageChanges(opts: {
       key, manufacturer: src.manufacturer, model: src.model, description: src.description,
       change: !was ? 'added' : !now ? 'removed' : 'qty',
       before: was?.qty ?? 0, after: now?.qty ?? 0,
-      rooms: roomsOf(now ?? was),
+      rooms: roomsOf(now ?? was), bomRooms: roomsOf(now),
+      inDraft: !isDraft && draftBomKeys.has(key),
     });
   }
   // Same total, different rooms (and no CO touched the product).
@@ -323,7 +338,8 @@ export function computePackageChanges(opts: {
     if (!was || delta.has(key) || touchedByCo.has(key) || now.qty !== was.qty || sameRooms(now, was)) continue;
     noCo.push({
       key, manufacturer: now.manufacturer, model: now.model, description: now.description,
-      change: 'rooms', before: was.qty, after: now.qty, rooms: roomsOf(now),
+      change: 'rooms', before: was.qty, after: now.qty, rooms: roomsOf(now), bomRooms: roomsOf(now),
+      inDraft: !isDraft && draftBomKeys.has(key),
     });
   }
   noCo.sort((a, b) => a.manufacturer.localeCompare(b.manufacturer) || a.model.localeCompare(b.model));
@@ -339,7 +355,16 @@ export function computePackageChanges(opts: {
     groups,
     noCo: noCoMode === 'hidden' ? [] : noCo,
     noCoMode,
-    needsReview: groups.some((g) => g.needsReview) || (!isDraft && noCoMode !== 'hidden' && noCo.length > 0),
+    needsReview: groups.some((g) => g.needsReview) || (!isDraft && noCoMode !== 'hidden' && noCo.some((n) => !n.inDraft)),
     needsRepublish: groups.some((g) => g.kind === 'unmerged'),
   };
+}
+
+/** COs and no-CO lines that Review changes offers: not yet in the Draft. */
+export function reviewableItems(changes: PackageChanges): { cos: CoGroup[]; noCo: NoCoLine[] } {
+  const cos = changes.groups.filter((g) =>
+    !g.inDraft && g.canInclude
+    && (g.kind === 'external' || g.kind === 'internal' || g.kind === 'pending' || g.kind === 'unmerged'));
+  const noCo = changes.noCo.filter((n) => !n.inDraft);
+  return { cos, noCo };
 }

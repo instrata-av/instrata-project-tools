@@ -18,6 +18,7 @@ import { Loader2, RefreshCw, Check, X as XIcon, AlertCircle, FileText, FolderChe
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Eyebrow, PageHeader } from '../components/ui';
+import { RepositoryAlsoCovers } from '../components/RepositoryAlsoCovers';
 
 interface StagingRow {
   id: string;
@@ -57,7 +58,7 @@ export function CutsheetReviewPage() {
 
   // Per-row metadata edits before approval. Keyed by staging row id so the
   // form state doesn't get clobbered when the user navigates between items.
-  const [edits, setEdits] = useState<Record<string, { manufacturer: string; model: string; category: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { manufacturer: string; model: string; category: string; alsoCovers: string }>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -172,15 +173,16 @@ export function CutsheetReviewPage() {
           manufacturer: selected.manufacturer ?? '',
           model: selected.model_number ?? '',
           category: selected.category ?? '',
+          alsoCovers: '',
         },
       };
     });
   }, [selected]);
 
   const editFor = (id: string) =>
-    edits[id] ?? { manufacturer: '', model: '', category: '' };
+    edits[id] ?? { manufacturer: '', model: '', category: '', alsoCovers: '' };
 
-  const setEdit = (id: string, patch: Partial<{ manufacturer: string; model: string; category: string }>) =>
+  const setEdit = (id: string, patch: Partial<{ manufacturer: string; model: string; category: string; alsoCovers: string }>) =>
     setEdits((prev) => ({ ...prev, [id]: { ...editFor(id), ...patch } }));
 
   const handleApprove = async () => {
@@ -206,9 +208,17 @@ export function CutsheetReviewPage() {
       );
       if (fnError) throw fnError;
       if (data?.error === 'duplicate' && data.existing) {
-        setActionError(`Repository already has a cutsheet for that manufacturer + model.`);
+        setActionError('Repository already has a cutsheet for that manufacturer + model (directly, or in another sheet\'s Also covers).');
         setDuplicateOf(data.existing);
         return;
+      }
+      // Family sheet: record the other models it covers.
+      const covers = e.alsoCovers.split(/[,;\n]+/).map((m) => m.trim())
+        .filter((m) => m && m.toLowerCase() !== e.model.trim().toLowerCase());
+      if (covers.length && data?.repository?.id) {
+        const { error: coverErr } = await supabase.from('cutsheet_repository')
+          .update({ also_covers: [...new Set(covers)] }).eq('id', data.repository.id);
+        if (coverErr) setActionError(`Approved, but Also covers wasn't saved: ${coverErr.message}`);
       }
       // Drop from list, advance selection.
       setItems((prev) => {
@@ -411,6 +421,14 @@ export function CutsheetReviewPage() {
                       placeholder="e.g. TesiraFORTE-AI"
                     />
                   </Field>
+                  <Field label="Also covers models">
+                    <input
+                      className="input"
+                      value={editFor(selected.id).alsoCovers}
+                      onChange={(e) => setEdit(selected.id, { alsoCovers: e.target.value })}
+                      placeholder="Family sheet? Other models, comma-separated"
+                    />
+                  </Field>
                   <Field label="Category">
                     <input
                       className="input"
@@ -469,6 +487,8 @@ export function CutsheetReviewPage() {
           )}
         </div>
       </div>
+
+      <RepositoryAlsoCovers />
     </div>
   );
 }

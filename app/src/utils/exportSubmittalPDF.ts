@@ -2,7 +2,7 @@ import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb, PageSizes } from 'pd
 import type { Submittal, SubmittalItem, Project, RFI, ProjectChangeOrder } from '../types';
 import { rfiExportLines, rfisForItem } from './submittalRfis';
 import instrataLogoUrl from '../assets/instrata-logo-color.png';
-import { fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
+import { cutsheetLinkKey, fetchCutsheetSource, hasCutsheet } from './cutsheetSource';
 import { drawHighlights, printableBoxes } from './cutsheetHighlights';
 import { sanitizePdfText as sanitize } from './pdfText';
 import { fileGeneratedPdf, type ProjectFile } from '../lib/projectFiles';
@@ -138,6 +138,21 @@ export async function exportSubmittalPDF(
   }
 
   const sortedItems = [...submittal.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const coStatusOf = (n: string) => opts.changeOrders?.find((c) => c.number === n)?.status;
+  const thisRevNumber = submittal.revNumber ?? 0;
+  /** Change orders applied in a revision (from its lines' marks), labelled
+   *  "(pending)" while D-Tools hasn't approved them. */
+  const cosAppliedIn = (rev: Submittal): string[] => {
+    const seen = new Set<string>();
+    for (const l of [...rev.items, ...(rev.removedItems ?? [])]) {
+      for (const m of l.coMarks ?? []) {
+        if (m.co !== 'BoM' && (m.rev ?? rev.revNumber ?? 0) === (rev.revNumber ?? 0)) seen.add(m.co);
+      }
+    }
+    return [...seen]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((n) => (coStatusOf(n) === 'Pending' ? `${n} (pending)` : n));
+  };
   const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
   // Track page numbers for cutsheets (will be filled after all pages created)
@@ -216,9 +231,21 @@ export async function exportSubmittalPDF(
     color: MID_GRAY,
   });
 
+  // Change orders this revision takes in.
+  const includedCos = cosAppliedIn(submittal);
+  if (includedCos.length) {
+    const coText = sanitize(`Includes ${includedCos.join(', ')}`);
+    const coLines = wrapText(coText, fontRegular, 10, CONTENT_W - 60);
+    coLines.forEach((line, i) => {
+      coverPage.drawText(line, {
+        x: (PAGE_W - fontRegular.widthOfTextAtSize(line, 10)) / 2, y: revY - 18 - i * 13, size: 10, font: fontRegular, color: ORANGE,
+      });
+    });
+  }
+
   // Details section — flows below the revision so a tall header block pushes it
   // down instead of overlapping.
-  const detailsY = revY - 75;
+  const detailsY = revY - 75 - (includedCos.length ? 10 : 0);
   const detailLines = [
     { label: 'Prepared By:', value: sanitize(submittal.preparedBy) },
     { label: 'Submitted To:', value: sanitize(submittal.submittedTo) },
@@ -272,6 +299,12 @@ export async function exportSubmittalPDF(
         coverPage.drawText(sanitize(c.text), { x: c.x, y: hy, size: 9, font, color: isThis ? NAVY : DARK_GRAY });
       }
       hy -= 13;
+      const revCos = cosAppliedIn(r);
+      if (revCos.length) {
+        const t = sanitize(`Includes ${revCos.join(', ')}`);
+        coverPage.drawText(t, { x: PAGE_W / 2 - 80, y: hy + 2, size: 8, font: fontItalic, color: MID_GRAY });
+        hy -= 11;
+      }
     }
   }
 
@@ -310,7 +343,25 @@ export async function exportSubmittalPDF(
   // owner-furnished copy of a part as a separate line item from the
   // Instrata-supplied copy (so the BoM-by-Room can flag it), and auto-attach
   // gives both the same repository cutsheet. Print it once.
-  const cutsheetKey = (item: SubmittalItem) => `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
+  // One copy per cutsheet FILE (spec §10.4): lines that share a sheet (Use
+  // another line's cutsheet, Also covers, OFE + supplied copies) print it once.
+  const cutsheetKey = (item: SubmittalItem) =>
+    cutsheetLinkKey(item) ?? `${item.manufacturer.trim().toLowerCase()}|||${item.model.trim().toLowerCase()}`;
+  /** Contents label for a sheet: "Netgear M4250-40G8XF-POE+ / APS1000W". */
+  const sheetLabel = (lines: SubmittalItem[]) => {
+    const seen = new Set<string>();
+    const parts: string[] = [];
+    let lastMfr = '';
+    for (const l of lines) {
+      const k = `${l.manufacturer.trim().toLowerCase()}|${l.model.trim().toLowerCase()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const mfr = l.manufacturer.trim();
+      parts.push(mfr.toLowerCase() === lastMfr.toLowerCase() ? l.model.trim() : `${mfr} ${l.model.trim()}`);
+      lastMfr = mfr;
+    }
+    return parts.join(' / ');
+  };
   // Every line that shares a printed cutsheet, so all their highlights land
   // on the one copy.
   const linesByCutsheetKey = new Map<string, SubmittalItem[]>();
@@ -326,7 +377,7 @@ export async function exportSubmittalPDF(
     tocEntries.push({ label: 'Product Cutsheets', indent: 0, pageRef: 'cutsheets_header' });
     for (const item of itemsWithCutsheets) {
       tocEntries.push({
-        label: `${item.manufacturer} ${item.model}`,
+        label: sheetLabel(linesByCutsheetKey.get(cutsheetKey(item)) ?? [item]),
         indent: 1,
         pageRef: `cutsheet_${item.id}`,
       });
@@ -356,7 +407,13 @@ export async function exportSubmittalPDF(
       tocY = TOC_CONTENT_TOP;
     }
 
-    const tocLabel = sanitize(entry.label);
+    // Shared sheets list several models; trim to leave room for the page number.
+    let tocLabel = sanitize(entry.label);
+    const maxW = PAGE_W - MARGIN - 50 - x;
+    if (font.widthOfTextAtSize(tocLabel, size) > maxW) {
+      while (tocLabel.length > 4 && font.widthOfTextAtSize(`${tocLabel}...`, size) > maxW) tocLabel = tocLabel.slice(0, -1);
+      tocLabel = `${tocLabel.trimEnd()}...`;
+    }
     tocPage.drawText(tocLabel, { x, y: tocY, size, font, color });
     tocEntryPositions.push({ entry, y: tocY, page: tocPage });
 
@@ -381,19 +438,33 @@ export async function exportSubmittalPDF(
   const bomStartPage = currentPageNum + 1;
 
   // Gather all rooms from items
-  type BomLine = { manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[]; ownerFurnished: boolean; coTags: string[] };
+  type BomLine = {
+    manufacturer: string; model: string; description: string; qty: number; notes: string; rfiLines: string[];
+    ownerFurnished: boolean; coTags: string[];
+    /** Quantity before a change made in this revision ("6 (was 4)"). */
+    was?: number;
+    /** Removed in this revision: printed once, struck through. */
+    struck?: boolean;
+  };
   const rfiLinesFor = (itemId: string) => rfiExportLines(rfisForItem(rfis, itemId, opts.lineage));
   // "Added · AVCO-1 · Pending" / "+2 · AVCO-3" for the CO marks that touch a
   // room (or the whole line, when it has no rooms).
-  const coStatusOf = (n: string) => opts.changeOrders?.find((c) => c.number === n)?.status;
   const coTagsFor = (item: SubmittalItem, room?: string): string[] =>
-    (item.coMarks ?? []).flatMap((m) => {
+    (item.coMarks ?? []).filter((m) => m.co !== 'BoM').flatMap((m) => {
       const q = room === undefined ? m.qty : m.rooms.find((r) => r.room === room)?.qty;
       if (q === undefined || q === 0) return [];
       const status = coStatusOf(m.co);
       const what = m.created ? 'Added' : `${q > 0 ? '+' : '-'}${Math.abs(q)}`;
       return [`${what} - ${m.co}${status === 'Pending' ? ' - Pending (not contracted)' : ''}`];
     });
+  // Quantity changes made in this revision (not lines it created): print
+  // the earlier quantity beside the new one.
+  const wasFor = (item: SubmittalItem, room: string | undefined, qty: number): number | undefined => {
+    const delta = (item.coMarks ?? [])
+      .filter((m) => !m.created && !m.excluded && (m.rev ?? thisRevNumber) === thisRevNumber)
+      .reduce((t, m) => t + (room === undefined ? m.qty : (m.rooms.find((r) => r.room === room)?.qty ?? 0)), 0);
+    return delta !== 0 ? qty - delta : undefined;
+  };
   const roomMap = new Map<string, BomLine[]>();
   for (const item of sortedItems) {
     if (item.locations && item.locations.length > 0) {
@@ -408,6 +479,7 @@ export async function exportSubmittalPDF(
           rfiLines: rfiLinesFor(item.id),
           ownerFurnished: item.ownerFurnished === true,
           coTags: coTagsFor(item, loc.room),
+          was: wasFor(item, loc.room, loc.qty),
         });
       }
     }
@@ -425,7 +497,25 @@ export async function exportSubmittalPDF(
       rfiLines: rfiLinesFor(i.id),
       ownerFurnished: i.ownerFurnished === true,
       coTags: coTagsFor(i),
+      was: wasFor(i, undefined, i.qty),
     })));
+  }
+  // Lines removed in this revision print once, struck through, in the rooms
+  // they were removed from.
+  for (const item of submittal.removedItems ?? []) {
+    for (const m of item.coMarks ?? []) {
+      if (!m.excluded || (m.rev ?? thisRevNumber) !== thisRevNumber) continue;
+      const rooms = m.rooms.length ? m.rooms : [{ room: 'Unassigned', qty: m.qty }];
+      for (const r of rooms) {
+        if (!roomMap.has(r.room)) roomMap.set(r.room, []);
+        roomMap.get(r.room)!.push({
+          manufacturer: item.manufacturer, model: item.model, description: item.description,
+          qty: Math.abs(r.qty), notes: '', rfiLines: [], ownerFurnished: item.ownerFurnished === true,
+          coTags: m.co === 'BoM' ? [] : [`Removed - ${m.co}${coStatusOf(m.co) === 'Pending' ? ' - Pending (not contracted)' : ''}`],
+          struck: true,
+        });
+      }
+    }
   }
   const anyOfe = Array.from(roomMap.values()).some((lines) => lines.some((l) => l.ownerFurnished));
 
@@ -456,8 +546,8 @@ export async function exportSubmittalPDF(
   const bomCols = [
     { label: 'Manufacturer', x: MARGIN, w: 115 },
     { label: 'Model', x: MARGIN + 115, w: 130 },
-    { label: 'Description', x: MARGIN + 245, w: 170 },
-    { label: 'Qty', x: MARGIN + 415, w: 40 },
+    { label: 'Description', x: MARGIN + 245, w: 150 },
+    { label: 'Qty', x: MARGIN + 395, w: 60 },
     { label: 'OFE', x: MARGIN + 455, w: 45 },
   ];
 
@@ -505,9 +595,18 @@ export async function exportSubmittalPDF(
         { text: item.manufacturer, x: bomCols[0].x + 4, w: bomCols[0].w },
         { text: item.model, x: bomCols[1].x + 4, w: bomCols[1].w },
         { text: item.description, x: bomCols[2].x + 4, w: bomCols[2].w },
-        { text: String(item.qty), x: bomCols[3].x + 4, w: bomCols[3].w },
+        { text: item.was !== undefined ? `${item.qty} (was ${item.was})` : String(item.qty), x: bomCols[3].x + 4, w: bomCols[3].w },
         { text: item.ownerFurnished ? 'OFE' : '', x: bomCols[4].x + 4, w: bomCols[4].w },
-      ], fontRegular, 9, BLACK, bg);
+      ], fontRegular, 9, item.struck ? MID_GRAY : BLACK, bg);
+      if (item.struck) {
+        // Struck through across the manufacturer, model, description and qty.
+        bomPage.drawLine({
+          start: { x: bomCols[0].x + 2, y: bomY + 3 },
+          end: { x: bomCols[3].x + bomCols[3].w - 4, y: bomY + 3 },
+          thickness: 0.8,
+          color: MID_GRAY,
+        });
+      }
       bomY -= 18;
 
       // Change order tag(s), in orange under the row.
@@ -547,16 +646,17 @@ export async function exportSubmittalPDF(
     }
 
     // Room subtotal
-    const roomTotal = items.reduce((a, b) => a + b.qty, 0);
+    const counted = items.filter((b) => !b.struck);
+    const roomTotal = counted.reduce((a, b) => a + b.qty, 0);
     bomPage.drawLine({
       start: { x: MARGIN, y: bomY + 2 },
       end: { x: PAGE_W - MARGIN, y: bomY + 2 },
       thickness: 0.5,
       color: MID_GRAY,
     });
-    const roomOfe = items.filter((b) => b.ownerFurnished).reduce((a, b) => a + b.qty, 0);
+    const roomOfe = counted.filter((b) => b.ownerFurnished).reduce((a, b) => a + b.qty, 0);
     const subtotalText = sanitize(
-      `${items.length} items - ${roomTotal} total qty` + (roomOfe > 0 ? ` (${roomOfe} OFE)` : ''),
+      `${counted.length} items - ${roomTotal} total qty` + (roomOfe > 0 ? ` (${roomOfe} OFE)` : ''),
     );
     bomPage.drawText(subtotalText, {
       x: PAGE_W - MARGIN - fontItalic.widthOfTextAtSize(subtotalText, 8),
