@@ -403,6 +403,21 @@ This needs each mark to record the revision it was applied in (`co_marks[].rev`,
 
 **E6. Submit check.** Submitting a Draft while approved External changes still need review shows a warning that names them. You can still submit.
 
+**Built (Dec 28):**
+- **Review changes:** a button on "Changes since Rev N" opens `ReviewChangesModal` with the default ticks above, and **Add N changes to Rev X**.
+  - COs go in through the same path as Include in package.
+  - No-CO lines bring the Draft's line in line with the BoM (`planApplyBomChanges`), marked `co: "BoM"`, tagged `BoM change` in the builder. Once taken in, they show "In Rev N draft".
+- **Marks record the revision** they were applied in (`rev`). Revise stamps older marks, so a new revision never reprints the last one's strike-throughs.
+- **PDF:**
+  - removed lines print struck through, in grey, with `Removed - AVCO-2`, only in the revision that removed them, and they're left out of the room totals;
+  - quantity changes print `8 (was 12)` in that revision;
+  - BoM changes print with no tag;
+  - the cover says "Includes AVCO-1 (pending), …";
+  - each revision history row lists the COs applied in it.
+- **Rev 0 with approved COs** (`planTagRev0` inside `createRev0`): External lines are tagged without changing quantities, removed products become struck-through excluded lines, and Internal CO quantities are held back until included. Change detection treats a CO-removed line as gone, so the CO doesn't come back for review.
+- **Submit** warns when approved External COs aren't in the revision.
+- Tested in demo mode and with script checks; not yet on a live project with approved COs.
+
 ### 10.2 Phase G: search to highlight
 
 Manual drag-to-highlight stays. The viewer gets a **search bar**:

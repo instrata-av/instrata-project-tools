@@ -17,6 +17,7 @@ import { CutsheetHighlighter } from '../components/CutsheetHighlighter';
 import { currentFileRefs, hasCutsheet } from '../utils/cutsheetSource';
 import { highlightState, prepareCutsheetUpload, type HighlightState } from '../utils/cutsheetHighlights';
 import { coTag } from '../utils/coApply';
+import { computePackageChanges } from '../utils/submittalChanges';
 import type { ItemCategory, SubmittalItem, SubmittalStatus, SubmittalItemApprovalState } from '../types';
 
 const categories: ItemCategory[] = ['Display', 'Audio', 'Control', 'Networking', 'Cabling', 'Other'];
@@ -159,6 +160,21 @@ export function SubmittalDetail() {
   const revLabel = `Rev ${submittal.revNumber ?? 0}`;
 
   const handleSubmitRevision = () => {
+    // Approved External changes the Draft hasn't taken in yet (§10.1 E6).
+    if (project) {
+      const changes = computePackageChanges({
+        project,
+        revisions: projectRevisions,
+        bom: bomItems,
+        changeOrders: allChangeOrders.filter((c) => c.projectId === projectId),
+        coSettings: [],
+      });
+      const unreviewed = (changes?.groups ?? []).filter((g) => g.needsReview).map((g) => g.co.number);
+      if (unreviewed.length && !confirm(
+        `${unreviewed.join(', ')} ${unreviewed.length === 1 ? 'is' : 'are'} approved in D-Tools but not in ${revLabel}. `
+        + `Submit anyway? You can add ${unreviewed.length === 1 ? 'it' : 'them'} with Review changes on the package page first.`,
+      )) return;
+    }
     if (!confirm(`Submit ${revLabel}? This freezes it: lines, cutsheets, notes and order become read-only. You can still record the client's response, and Revise starts Rev ${(submittal.revNumber ?? 0) + 1} for changes.`)) return;
     try {
       updateSubmittal(submittalId!, { status: 'Submitted' });

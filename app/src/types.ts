@@ -553,6 +553,10 @@ export interface SubmittalCoMark {
   created?: boolean;
   /** The CO removed all of it, so it moved to Excluded items. */
   excluded?: boolean;
+  /** The revision it was applied in. Struck-through removals and "was 4"
+   *  print only in that revision. Missing on marks made before Phase E:
+   *  treated as the revision that holds them. */
+  rev?: number;
 }
 
 /** Where a highlight box came from: drawn in the app, placed automatically
