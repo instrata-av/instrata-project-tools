@@ -1,36 +1,52 @@
 import type { ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
 import type { ProjectPhase, ProjectStatus } from '../types';
-import { PHASES, PHASE_STYLE } from '../lib/phase';
+import { PHASES } from '../lib/phase';
 
 export interface PipelineTileSpec {
   key: ProjectStatus;
+  /** Label text color. */
   color: string;
+  /** Dot and progress-bar fill. */
+  dot: string;
+  /** Faint wash behind the tile while it's the active filter. */
   bg: string;
 }
 
-// Pre-sales bar: the buckets that matter for the sales pipeline. Off-pipeline
-// states (On Hold / Declined to Bid / Rebid) deliberately omitted so the bar
-// stays scannable — those projects are still visible in the table below.
+// Tailwind only emits the palette variables that some class uses, so the
+// inline styles below carry the light-mode hex as a fallback. Dark mode
+// defines every one of them in index.css.
+const DOT = {
+  green: 'var(--color-green-600, #16A34A)',
+  gray: 'var(--color-gray-400, #9CA3AF)',
+  orange: 'var(--color-orange)',
+  blue: 'var(--color-blue)',
+  yellow: 'var(--color-yellow-500, #EAB308)',
+  red: 'var(--color-red-600, #DC2626)',
+  navy: 'var(--color-accent)',
+};
+
+// Pre-sales tiles: the buckets that matter for the sales pipeline. Off-pipeline
+// states (On Hold / Declined to Bid / Rebid) deliberately omitted so the row
+// stays scannable — those projects are still visible in the list below.
 export const PRE_SALES_TILES: PipelineTileSpec[] = [
-  { key: 'Not Started', color: 'var(--color-gray-400, #9CA3AF)', bg: 'var(--color-status-neutral-bg)' },
-  { key: 'In Progress', color: 'var(--color-orange-dark)', bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
-  { key: 'Review',      color: 'var(--color-status-info-fg)', bg: 'var(--color-status-info-bg)' },
-  { key: 'Follow Up',   color: 'var(--color-status-warn-fg)', bg: 'var(--color-status-warn-bg)' },
-  { key: 'Won',         color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
-  { key: 'Lost',        color: 'var(--color-status-danger-fg)', bg: 'var(--color-status-danger-bg)' },
+  { key: 'Not Started', color: 'var(--color-status-neutral-fg)', dot: DOT.gray, bg: 'var(--color-status-neutral-bg)' },
+  { key: 'In Progress', color: 'var(--color-orange-dark)', dot: DOT.orange, bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
+  { key: 'Review',      color: 'var(--color-status-info-fg)', dot: DOT.blue, bg: 'var(--color-status-info-bg)' },
+  { key: 'Follow Up',   color: 'var(--color-status-warn-fg)', dot: DOT.yellow, bg: 'var(--color-status-warn-bg)' },
+  { key: 'Won',         color: 'var(--color-status-success-fg)', dot: DOT.green, bg: 'var(--color-status-success-bg)' },
+  { key: 'Lost',        color: 'var(--color-status-danger-fg)', dot: DOT.red, bg: 'var(--color-status-danger-bg)' },
 ];
 
-// Post-sales bar: delivery pipeline. "Won" appears first because it's the
+// Post-sales tiles: delivery pipeline. "Won" appears first because it's the
 // landing state from Monday's pre-sales → post-sales duplication automation
 // (≈ "just arrived, not yet started").
 export const POST_SALES_TILES: PipelineTileSpec[] = [
-  { key: 'Won',         color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
-  { key: 'Not Started', color: 'var(--color-gray-400, #9CA3AF)', bg: 'var(--color-status-neutral-bg)' },
-  { key: 'In Progress', color: 'var(--color-orange-dark)', bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
-  { key: 'Install',     color: 'var(--color-blue)', bg: 'color-mix(in srgb, var(--color-blue) 12%, transparent)' },
-  { key: 'Close Out',   color: 'var(--color-accent)', bg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)' },
-  { key: 'Completed',   color: 'var(--color-status-success-fg)', bg: 'var(--color-status-success-bg)' },
+  { key: 'Won',         color: 'var(--color-status-success-fg)', dot: DOT.green, bg: 'var(--color-status-success-bg)' },
+  { key: 'Not Started', color: 'var(--color-status-neutral-fg)', dot: DOT.gray, bg: 'var(--color-status-neutral-bg)' },
+  { key: 'In Progress', color: 'var(--color-orange-dark)', dot: DOT.orange, bg: 'color-mix(in srgb, var(--color-orange) 12%, transparent)' },
+  { key: 'Install',     color: 'var(--color-status-info-fg)', dot: DOT.blue, bg: 'color-mix(in srgb, var(--color-blue) 12%, transparent)' },
+  { key: 'Close Out',   color: 'var(--color-accent)', dot: DOT.navy, bg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)' },
+  { key: 'Completed',   color: 'var(--color-status-success-fg)', dot: DOT.green, bg: 'var(--color-status-success-bg)' },
 ];
 
 export function tilesForPhase(phase: ProjectPhase): PipelineTileSpec[] {
@@ -45,169 +61,141 @@ interface PipelineBarProps {
   onSelect: (s: 'All' | ProjectStatus) => void;
   phaseView: ProjectPhase;
   onPhaseChange: (p: ProjectPhase) => void;
-  /** Project count per phase, shown on the toggle so the other side's size
-   *  is visible without switching. Omit to hide the counts. */
-  phaseCounts?: Record<ProjectPhase, number>;
-  /** Optional eyebrow label override (defaults to "{phase} pipeline"). */
-  eyebrow?: string;
-  /** Optional footer text override; pass null to hide the footer entirely. */
-  footer?: ReactNode | null;
+  /** Project count per phase, shown on the phase tiles. */
+  phaseCounts: Record<ProjectPhase, number>;
+  /** Short note on the right of the header row (what the counts cover). */
+  hint?: ReactNode;
 }
 
+/**
+ * Pipeline card: Pre-Sales / Post-Sales tiles on the left pick the board, the
+ * status tiles on the right filter the list below. There's no "All" tile:
+ * clicking the selected phase tile, or the selected status tile again, clears
+ * the status filter.
+ */
 export function PipelineBar({
-  tiles, counts, total, selected, onSelect, phaseView, onPhaseChange, phaseCounts, eyebrow, footer,
+  tiles, counts, total, selected, onSelect, phaseView, onPhaseChange, phaseCounts, hint,
 }: PipelineBarProps) {
-  const look = PHASE_STYLE[phaseView];
   return (
-    <div className="relative bg-surface-2 border border-border rounded-xl shadow-sm p-1 overflow-hidden">
-      {/* Phase band: the whole card reads blue or orange at a glance. */}
-      <div aria-hidden className="absolute inset-x-0 top-0 h-1 transition-colors" style={{ background: look.fill }} />
+    <section className="flex flex-wrap bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
+      <div
+        role="radiogroup"
+        aria-label="Project phase"
+        className="box-border flex-[1_1_220px] max-w-full flex flex-col gap-2 p-3 bg-surface border-r border-border"
+      >
+        {PHASES.map((p) => (
+          <PhaseTile
+            key={p}
+            phase={p}
+            count={phaseCounts[p]}
+            active={phaseView === p}
+            onClick={() => (phaseView === p ? onSelect('All') : onPhaseChange(p))}
+          />
+        ))}
+      </div>
 
-      <div className="flex items-center justify-between gap-3 flex-wrap px-2 pt-3 pb-2">
+      <div className="flex-[999_1_560px] min-w-0 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-border">
+          <h2 className="m-0 text-[10px] leading-normal font-bold tracking-[0.15em] uppercase text-orange">
+            {phaseView} Pipeline
+          </h2>
+          <p className="m-0 text-xs leading-normal text-fg-2">
+            {hint ?? 'Click a status to filter'}
+          </p>
+        </div>
         <div
-          role="radiogroup"
-          aria-label="Project phase"
-          className="inline-flex items-center gap-1 p-1 rounded-lg border border-border bg-surface/60"
+          className="grid gap-2 px-5 py-4"
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(120px, 100%), 1fr))' }}
         >
-          {PHASES.map((p) => {
-            const active = phaseView === p;
-            const s = PHASE_STYLE[p];
+          {tiles.map((s) => {
+            const count = counts.get(s.key) ?? 0;
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            const active = selected === s.key;
             return (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => { if (!active) onPhaseChange(p); }}
-                className={[
-                  'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap transition-colors',
-                  active ? 'shadow-sm' : 'text-fg-2 hover:bg-surface-2',
-                ].join(' ')}
-                style={active ? { background: s.fill, color: s.on } : undefined}
-              >
-                {p}
-                {phaseCounts && (
-                  <span
-                    className="min-w-[1.5rem] text-center text-[11px] font-bold font-mono px-1.5 py-0.5 rounded-full"
-                    style={
-                      active
-                        ? { background: `color-mix(in srgb, ${s.on} 16%, transparent)` }
-                        : { background: s.tint, color: s.text }
-                    }
-                  >
-                    {phaseCounts[p]}
-                  </span>
-                )}
-              </button>
+              <StageTile
+                key={s.key}
+                spec={s}
+                count={count}
+                pct={pct}
+                active={active}
+                onClick={() => onSelect(active ? 'All' : s.key)}
+              />
             );
           })}
         </div>
-        <div className="text-[11px] font-bold tracking-[0.08em] uppercase pr-1.5" style={{ color: look.text }}>
-          {eyebrow ?? `${phaseView} pipeline`}
-        </div>
       </div>
-      <div
-        className="grid gap-1"
-        style={{ gridTemplateColumns: `minmax(140px,180px) repeat(${tiles.length}, 1fr)` }}
-      >
-        <PipelineTile
-          active={selected === 'All'}
-          onClick={() => onSelect('All')}
-          accent={look.text}
-          accentBg={look.tint}
-          label="All"
-          value={total}
-          tagline={`${phaseView.toLowerCase()} projects`}
-          dotColor={look.fill}
-        />
-        {tiles.map((s) => {
-          const count = counts.get(s.key) ?? 0;
-          const pct = total ? Math.round((count / total) * 100) : 0;
-          const active = selected === s.key;
-          return (
-            <PipelineTile
-              key={s.key}
-              active={active}
-              onClick={() => onSelect(s.key)}
-              accent={s.color}
-              accentBg={s.bg}
-              label={s.key}
-              value={count}
-              tagline={`${pct}% of pipeline`}
-              dotColor={s.color}
-              showBar
-              barPct={pct}
-            />
-          );
-        })}
-      </div>
-      {footer !== null && (
-        <div className="flex items-center gap-2 px-3.5 pt-2 pb-1.5 mt-1 border-t border-border text-fg-2 text-[11px]">
-          <Sparkles size={12} className="text-orange" />
-          <span>
-            {footer ?? (
-              <>
-                Live from <strong className="text-fg">Monday.com</strong> · click a status to filter the list below
-              </>
-            )}
-          </span>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
-interface PipelineTileProps {
+function PhaseTile({ phase, count, active, onClick }: {
+  phase: ProjectPhase;
+  count: number;
   active: boolean;
   onClick: () => void;
-  accent: string;
-  accentBg: string;
-  label: string;
-  value: number;
-  tagline: string;
-  dotColor: string;
-  showBar?: boolean;
-  barPct?: number;
-}
-
-function PipelineTile({
-  active, onClick, accent, accentBg, label, value, tagline, dotColor, showBar, barPct = 0,
-}: PipelineTileProps) {
+}) {
   return (
     <button
+      type="button"
+      role="radio"
+      aria-checked={active}
       onClick={onClick}
-      className="text-left rounded-[9px] px-3.5 pt-3.5 pb-3 transition-all"
-      style={{
-        background: active ? accentBg : 'transparent',
-        border: active ? `1px solid ${accent}` : '1px solid transparent',
-        boxShadow: active ? `inset 0 -2px 0 ${accent}` : undefined,
-      }}
+      title={active ? 'Show every status' : `Switch to ${phase}`}
+      className={[
+        'flex flex-col items-start gap-0.5 w-full px-4 py-3.5 rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-orange/30',
+        active
+          ? 'bg-navy border-navy text-white'
+          : 'bg-surface-2 border-border text-fg hover:border-accent hover:bg-surface',
+      ].join(' ')}
     >
-      <div className="flex items-center gap-2 mb-1.5">
-        <span className="w-2 h-2 rounded-full" style={{ background: dotColor }} />
-        <div
-          className="text-[11px] font-bold tracking-[0.08em] uppercase whitespace-nowrap"
-          style={{ color: accent }}
-        >
-          {label}
-        </div>
-      </div>
-      <div
-        className="text-[26px] font-bold leading-none font-mono"
-        style={{ color: label === 'All' ? accent : 'var(--color-fg)' }}
+      <span
+        className={`text-[10px] leading-[1.3] font-bold tracking-[0.15em] uppercase ${active ? 'text-orange' : 'text-fg-2'}`}
       >
-        {value}
-      </div>
-      {showBar ? (
-        <>
-          <div className="mt-2.5 h-[3px] rounded-sm overflow-hidden bg-black/[0.06]">
-            <div className="h-full transition-[width]" style={{ width: `${barPct}%`, background: accent }} />
-          </div>
-          <div className="text-[11px] text-fg-2 mt-1.5">{tagline}</div>
-        </>
-      ) : (
-        <div className="text-[11px] text-fg-2 mt-1">{tagline}</div>
-      )}
+        {phase}
+      </span>
+      <span className="flex items-baseline gap-2">
+        <span className={`font-mono text-[30px] leading-[1.2] font-bold ${active ? 'text-white' : 'text-accent'}`}>
+          {count}
+        </span>
+        <span className={`text-xs ${active ? 'text-white/75' : 'text-fg-2'}`}>
+          project{count === 1 ? '' : 's'}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function StageTile({ spec, count, pct, active, onClick }: {
+  spec: PipelineTileSpec;
+  count: number;
+  pct: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`flex flex-col gap-2 px-3.5 py-3 rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-orange/30 ${active ? '' : 'border-transparent hover:bg-surface'}`}
+      style={active ? {
+        background: spec.bg,
+        borderColor: spec.color,
+        boxShadow: `inset 0 -2px 0 ${spec.color}`,
+      } : undefined}
+    >
+      <span
+        className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase whitespace-nowrap"
+        style={{ color: spec.color }}
+      >
+        <span aria-hidden className="w-[7px] h-[7px] rounded-full flex-shrink-0" style={{ background: spec.dot }} />
+        {spec.key}
+      </span>
+      <span className="font-mono text-2xl leading-[1.2] font-bold text-fg">{count}</span>
+      <span aria-hidden className="block w-full h-[3px] rounded-full bg-border overflow-hidden">
+        <span className="block h-[3px] transition-[width]" style={{ width: `${pct}%`, background: spec.dot }} />
+      </span>
+      <span className="text-[11px] leading-[1.4] text-fg-2">{pct}% of pipeline</span>
     </button>
   );
 }

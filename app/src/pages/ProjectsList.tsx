@@ -231,6 +231,7 @@ export function ProjectsList() {
         phaseView={phaseView}
         onPhaseChange={updatePhase}
         phaseCounts={phaseCounts}
+        hint={<>Showing <strong className="text-fg">all</strong> projects · click a status to filter the list below</>}
       />
 
       {/* Filter bar */}

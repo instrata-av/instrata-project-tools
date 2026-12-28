@@ -2,7 +2,7 @@
 
 /* dark: utilities follow the in-app theme toggle (html.dark), not just the OS */
 @custom-variant dark (&:where(.dark, .dark *));
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');
 
 @font-face {
   font-family: 'Gantari';

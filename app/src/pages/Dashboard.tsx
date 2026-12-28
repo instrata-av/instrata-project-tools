@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus, ChevronRight, FolderPlus,
+  Plus, FolderPlus,
   MessageSquareWarning, ScanLine, FileText, ClipboardCheck,
 } from 'lucide-react';
 import { useStore } from '../store';
@@ -91,13 +91,12 @@ export function Dashboard() {
             phaseView={phaseView}
             onPhaseChange={(p) => { setPhaseView(p); setStatusFilter('All'); }}
             phaseCounts={phaseCounts}
-            footer={<>Showing <strong className="text-fg">your</strong> {phaseView.toLowerCase()} projects · click a status to filter</>}
+            hint={<>Showing <strong className="text-fg">your</strong> projects · click a status to filter</>}
           />
 
-          <div className="grid grid-cols-[1fr_340px] gap-6 mt-7">
+          <div className="grid grid-cols-[1fr_340px] gap-6 mt-6">
             <MyProjectsCard
               projects={filteredMine}
-              totalMine={myProjects.filter((p) => p.phase === phaseView).length}
               filter={statusFilter}
               onClear={() => setStatusFilter('All')}
               onOpen={(p) => navigate(`/projects/${p.id}`)}
@@ -142,23 +141,20 @@ function EmptyMembershipsState({ onBrowse }: { onBrowse: () => void }) {
 
 interface MyProjectsCardProps {
   projects: Project[];
-  totalMine: number;
   filter: 'All' | ProjectStatus;
   onClear: () => void;
   onOpen: (p: Project) => void;
 }
 
-function MyProjectsCard({ projects, totalMine, filter, onClear, onOpen }: MyProjectsCardProps) {
+function MyProjectsCard({ projects, filter, onClear, onOpen }: MyProjectsCardProps) {
   return (
     <div className="bg-surface-2 border border-border rounded-xl shadow-sm overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
-        <div>
+      <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
           <Eyebrow>Assigned to you</Eyebrow>
-          <h2 className="text-base font-semibold text-accent m-0 mt-0.5">
+          <h2 className="m-0 flex items-baseline gap-2 text-lg leading-[1.35] font-semibold text-accent">
             My Projects
-            <span className="ml-2.5 text-[13px] font-medium text-fg-2">
-              {projects.length}{filter !== 'All' && ` of ${totalMine}`}
-            </span>
+            <span className="text-sm font-medium text-fg-2">{projects.length}</span>
           </h2>
         </div>
         {filter !== 'All' && (
@@ -187,39 +183,35 @@ function MyProjectsCard({ projects, totalMine, filter, onClear, onOpen }: MyProj
 }
 
 function ProjectRow({ project, onOpen, first }: { project: Project; onOpen: (p: Project) => void; first: boolean }) {
-  const accent = phaseAccent(project.phase);
+  // Client and business unit follow the number only when Monday has them.
+  const extra = [project.client, project.businessUnit].filter(Boolean).join(' · ');
   return (
     <button
       onClick={() => onOpen(project)}
-      className={`w-full grid grid-cols-[3px_1fr_auto_auto] gap-4 px-5 py-4 items-center text-left transition-colors hover:bg-surface/60 ${first ? '' : 'border-t border-border'}`}
+      className={`w-full flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-surface/60 ${first ? '' : 'border-t border-border'}`}
     >
-      <div className="w-[3px] h-9 rounded-sm" style={{ background: accent }} />
-      <div className="min-w-0">
-        <div className="flex items-center gap-2.5">
+      {/* Wide enough to read the name; when the card is narrow, value and
+          status drop to their own line instead of squeezing the name. */}
+      <div className="flex flex-col gap-1 min-w-0 flex-[1_1_240px]">
+        <div className="flex items-center gap-2.5 min-w-0">
           <DToolsSyncDot project={project} />
-          <div className="text-sm font-semibold text-fg truncate">{project.name}</div>
-          <span
-            className="text-[10px] font-bold tracking-[0.1em] uppercase px-1.5 py-0.5 rounded"
-            style={{ color: accent, background: `color-mix(in srgb, ${accent} 8%, transparent)` }}
-          >
-            {project.phase}
+          <span className="text-[15px] leading-[1.35] font-semibold text-fg truncate" title={project.name}>
+            {project.name}
           </span>
         </div>
-        <div className="text-xs text-fg-2 mt-0.5">
+        <div className="pl-[18px] text-xs leading-[1.4] text-fg-2 truncate">
           <span className="font-mono">{project.number}</span>
-          {project.client && <> · {project.client}</>}
-          {project.businessUnit && <> · {project.businessUnit}</>}
+          {extra && <> · {extra}</>}
         </div>
       </div>
-      <div className="text-right">
-        {project.value && (
-          <div className="text-[13px] font-semibold text-fg font-mono">{project.value}</div>
-        )}
-        <div className="text-[11px] text-fg-2 mt-0.5">{project.updatedAt}</div>
-      </div>
-      <div className="flex items-center gap-2.5">
-        <StatusBadge status={project.status} dot />
-        <ChevronRight size={14} className="text-fg-2" />
+      <div className="flex items-center gap-4">
+        <div className="flex flex-col items-end gap-0.5 font-mono">
+          {project.value && (
+            <span className="text-sm leading-[1.4] font-bold text-fg">{project.value}</span>
+          )}
+          <span className="text-xs leading-[1.4] text-fg-2">{project.updatedAt}</span>
+        </div>
+        <StatusBadge status={project.status} />
       </div>
     </button>
   );
