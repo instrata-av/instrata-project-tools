@@ -481,7 +481,7 @@ export function SubmittalDetail() {
   };
 
   return (
-    <div className="p-8 max-w-[1200px]">
+    <div className="p-8 max-w-[1400px]">
       <button onClick={() => navigate(`/projects/${projectId}/submittals`)} className="flex items-center gap-1 text-sm text-text-secondary hover:text-accent mb-4 transition-colors">
         <ArrowLeft size={14} /> Back to Submittals
       </button>
@@ -818,6 +818,8 @@ export function SubmittalDetail() {
         </div>
       ) : (
         <div className="bg-surface-2 rounded-xl border border-border shadow-sm overflow-hidden">
+          {/* Scrolls sideways when chips (CO tags, shared sheets, RFIs) make rows wider than the page. */}
+          <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="bg-navy text-white text-left">
@@ -904,7 +906,7 @@ export function SubmittalDetail() {
                       );
                     })}
                   </td>
-                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[320px]">
+                  <td className="px-4 py-3 text-sm text-text-secondary max-w-[260px]">
                     <TruncatedText text={item.description} />
                   </td>
                   <td className="px-4 py-3 text-sm text-text-primary text-center font-medium">{item.qty}</td>
@@ -1062,6 +1064,7 @@ export function SubmittalDetail() {
               ))}
             </tbody>
           </table>
+          </div>
           <div className="px-6 py-3 bg-surface/50 border-t border-border text-sm text-text-secondary">
             {sortedItems.length} items &middot; {sortedItems.reduce((a, b) => a + b.qty, 0)} total qty
             {activeSort && (
