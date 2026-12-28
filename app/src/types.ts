@@ -557,7 +557,7 @@ export interface SubmittalCoMark {
 
 /** Where a highlight box came from: drawn in the app, placed automatically
  *  from the model number, or carried over from markups in an uploaded file. */
-export type HighlightSource = 'manual' | 'auto' | 'imported';
+export type HighlightSource = 'manual' | 'auto' | 'imported' | 'search';
 
 /** One highlight box, in 0-1 coordinates of the page's crop box, PDF
  *  orientation (origin bottom-left, page rotation not applied). */
