@@ -70,3 +70,8 @@ verify_jwt = false
 # Wiki Notes: Claude files a project note into the wiki, as the signed-in user.
 [functions.wiki-note-file]
 verify_jwt = true
+
+# System Health: admin "Run checks" from the app. Phase 2 adds a pg_cron tick
+# with its own secret header, which will flip this to false (see the spec, §5.3).
+[functions.system-health]
+verify_jwt = true

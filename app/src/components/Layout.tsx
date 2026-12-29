@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, FolderOpen, FileText, MessageSquareWarning,
   ClipboardCheck, BookOpen, Settings, LogOut, Scale,
-  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon,
+  Home, ScanLine, Package, Calendar, Truck, Library, Bug, BookUser, NotebookPen, ListChecks, Sun, Radar, Moon, HeartPulse,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuth } from '../contexts/AuthContext';
@@ -15,6 +15,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { FEATURES } from '../config/featureFlags';
 import { useTheme } from '../lib/theme';
 import instrataLogo from '../assets/instrata-logo-white.png';
+import { HEALTH_DOT, useHealthSummary } from '../lib/systemHealth';
 
 // Cutsheet count is rendered as a badge on Dashboard for admins only — the
 // admin section on Dashboard hosts the Cutsheet Review card now that the
@@ -49,6 +50,7 @@ export function Layout() {
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
   const { user, signOut, isAdmin, isSyncViewer } = useAuth();
   const pendingCutsheets = usePendingCutsheetCount(isAdmin);
+  const health = useHealthSummary(isAdmin);
   const { pathname } = useLocation();
   const docCrumbs = useDocNav((s) => s.crumbs);
   const docNavigate = useDocNav((s) => s.navigate);
@@ -204,8 +206,29 @@ export function Layout() {
           )}
         </nav>
 
-        {/* Report a Bug */}
+        {/* System Health (admins) + Report a Bug */}
         <div className="px-2.5 py-2 border-t border-white/10">
+          {isAdmin && (
+            <NavLink
+              to="/system-health"
+              className={({ isActive }) =>
+                [
+                  'flex items-center gap-3 w-full py-2 px-2.5 rounded-lg text-[13px] font-medium transition-colors',
+                  isActive ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white/70 hover:bg-white/5',
+                ].join(' ')
+              }
+            >
+              <HeartPulse size={15} />
+              <span className="flex-1">System Health</span>
+              {health && (
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ background: HEALTH_DOT[health] }}
+                  title={health === 'healthy' ? 'All systems healthy' : `Worst status: ${health}`}
+                />
+              )}
+            </NavLink>
+          )}
           <button
             onClick={() => setShowBugModal(true)}
             className="flex items-center gap-3 w-full py-2 px-2.5 rounded-lg text-[13px] font-medium text-white/40 hover:text-white/70 hover:bg-white/5 transition-colors"
