@@ -41,7 +41,7 @@ Most of the signal is already being written; the gap is that nothing reads it in
 | Vendor connections | Edge function `vendor-price-sync`, pg_cron `vendor-price-sync-tick` every 5 min | `vendor_connections` (`enabled`, `next_run_at`, `last_run_at`, `last_status`); `vendor_sync_runs` (`status`, `errors`, `not_authorized`, `error`, `heartbeat_at`, `finished_at`); `op:"status"` reports which secrets are set | None significant. Midwich uploads (`vendor_price_lists`) are manual, so there's no schedule to check |
 | Lead engine | Fly `instrata-leadfinder` (always on), daily run at `SCHEDULE_HOUR_ET` (06:00) | `lf_setting` key `worker_status` heartbeat every minute (`heartbeat_at`, `sam_key`, `aps_configured`, `disk`); `lf_run` (`status running/succeeded/partial/failed`); `lf_source_run` (`status`, `error`); `lf_source.last_success_at`; `lf_secret` APS OAuth (`expires_at`, `refreshed_at`) | `SAM_API_KEY` expires every 90 days and nothing records the date |
 | MCP server | Fly `instrata-project-tools-mcp` (`min_machines_running = 1`) | `GET /healthz` (shallow); `oauth_access_tokens.last_used_at` | No log of tool calls or errors; no Fly http check configured |
-| MS Graph / SharePoint | Edge functions `ms-graph-*`, `sharepoint-*`, `email-triage` | `ms_graph_tokens (expires_at, updated_at)` per user | A dead refresh token fails silently; Azure app secret (`GRAPH_CLIENT_SECRET`) expiry isn't recorded; no run logs |
+| MS Graph / SharePoint | Edge functions `ms-graph-*` and `email-triage` (Personal Ops, retiring 2026-12-28; not monitored), `sharepoint-*` | `ms_graph_tokens (expires_at, updated_at)` per user | A dead refresh token fails silently; Azure app secret (`GRAPH_CLIENT_SECRET`) expiry isn't recorded; no run logs |
 | Bug reports | `bug_reports` table; `BugReportsCard` inside `AdminDashboardSection` | Status, reporter, created_at | — |
 | Notifications | `notifications` + `notification_preferences`, `NotificationBell` | In-app bell works today (`bug_status_changed`) | No outbound email or Teams sender anywhere in the code |
 
@@ -159,7 +159,6 @@ Phase 2 also adds a Fly `[[http_service.checks]]` block to `mcp-server/fly.toml`
 | Key | Measures | Warn | Critical |
 |---|---|---|---|
 | `platform.cron_failures` | `cron.job_run_details` rows with `status='failed'` in last 24 h | ≥ 1 | ≥ 5 |
-| `platform.graph_token` | admin's `ms_graph_tokens.expires_at` / last successful refresh (My Day depends on it) | refresh older than 24 h | refresh failed |
 | `platform.sharepoint` | app-only Graph token request succeeds (via a cheap call from `sharepoint-project-files`) | — | fails |
 
 ### 4.8 Credentials and expiries
@@ -381,7 +380,15 @@ If the checker itself stops (cron disabled, function failing), no alert can fire
 - In-app + chosen external channel; Send test alert.
 - Sync-engine watchdog (§6.4).
 
-**Done when:** stopping the lead worker produces one Teams/email message within ~10 min, a reminder 4 h later if untouched, and a "resolved" message after restart.
+**Done when:** stopping the lead worker produces one Teams message within ~10 min, a reminder 4 h later if untouched, and a "resolved" message after restart.
+
+**As built (2026-12-28, branch `feature/system-health-phase-3`):**
+- Decisions: D-5 in-app alerts go to admins who opt in ("Send me alerts in the bell", stored as `notification_preferences` type `system_health`; off by default). D-6 quiet hours 21:00–06:00 ET hold Degraded only, editable. Watchdog: SQL-only for now; the sync-engine watchdog (catches a full Supabase outage) is deferred.
+- Migration `add_system_health_phase3.sql`: `health_checks.consecutive_ok`, `health_settings` (one row), `health_alerts` (one open per check), `health_teams_url()` / `health_teams_configured()` reading the Vault secret `system_health_teams_webhook_url`, `health_teams_card()`, `health_watchdog()` + cron `system-health-watchdog` every 10 min (alerts once when no run in 20 min, and again when runs resume).
+- `system-health/alerts.ts` runs after every check run: opens, escalates, reminds and resolves alerts per §6.1–6.2, and sends one Teams Adaptive Card plus one bell notification per opted-in admin per run. Credential alerts remind once a day instead of every `reminder_hours`. Alert failures are logged and never fail the run. New op `test_alert`.
+- Alert rules tab: an Alerts card (Teams on/off and whether the workflow URL is set, bell opt-in, alert-after / resolve-after runs, reminder hours, quiet hours, Send test alert) and a rules table with per-check Alerts and On toggles and editable thresholds (numeric checks only; pass/fail rules and credential windows stay fixed here).
+- Connections tab: an Alerts list (open, plus resolved in the last 24 h) with Acknowledge, which stops reminders.
+- Manual setup: a Power Automate workflow "When a Teams webhook request is received" → post card to a chat or channel; its HTTP URL goes into Vault as `system_health_teams_webhook_url`.
 
 ---
 
@@ -402,6 +409,6 @@ If the checker itself stops (cron disabled, function failing), no alert can fire
 | D-2 | Bug reports on the home dashboard | Remove entirely / keep a one-line count link / keep the full card in both places | **Decided: one-line count link** |
 | D-3 | Extra cards beyond the six | Platform card (cron failures, My Day Graph token, SharePoint) | Yes, Phase 2 |
 | D-4 | Sidebar placement | Footer above Report a Bug / last item in the Workspace list above Settings | Footer |
-| D-5 | Who gets alerts | Seth only / all admins / a named list | Seth only for v1, stored as a list so it can grow |
-| D-6 | Quiet hours | None / 21:00–06:00 ET for Degraded only | 21:00–06:00 ET, Degraded only |
+| D-5 | Who gets alerts | Seth only / all admins / a named list | **Decided: admins who opt in** (bell); Teams goes to the workflow's chat/channel |
+| D-6 | Quiet hours | None / 21:00–06:00 ET for Degraded only | **Decided: 21:00–06:00 ET, Degraded only** (editable) |
 | D-7 | Monitor staging sync engine | Yes / no | No for v1 |

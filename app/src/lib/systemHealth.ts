@@ -22,6 +22,7 @@ export interface HealthCheck {
   unit: string;
   biz_hours_only: boolean;
   min_interval_min: number;
+  notify: boolean;
   direction: 'higher_is_worse' | 'lower_is_worse';
   current_status: HealthStatus;
   current_value: number | null;
@@ -102,7 +103,7 @@ export function newestCheck(checks: Pick<HealthCheck, 'checked_at'>[]): Date | n
 export async function fetchHealthChecks(): Promise<HealthCheck[]> {
   const { data, error } = await supabase
     .from('health_checks')
-    .select('key, group_key, label, sort_order, enabled, warn_threshold, crit_threshold, unit, biz_hours_only, min_interval_min, direction, current_status, current_value, current_display, current_detail, status_since, checked_at')
+    .select('key, group_key, label, sort_order, enabled, warn_threshold, crit_threshold, unit, biz_hours_only, min_interval_min, notify, direction, current_status, current_value, current_display, current_detail, status_since, checked_at')
     .order('group_key')
     .order('sort_order');
   if (error) throw new Error(error.message);
@@ -263,10 +264,121 @@ export async function fetchCredentials(): Promise<CredentialExpiry[]> {
   return (data ?? []) as CredentialExpiry[];
 }
 
-export async function saveCredentialExpiry(key: string, expiresAt: string | null, userId: string | null): Promise<void> {
+/** expires = false marks the credential as never expiring (the date is cleared). */
+export async function saveCredentialExpiry(key: string, expires: boolean, expiresAt: string | null, userId: string | null): Promise<void> {
   const { error } = await supabase
     .from('credential_expiries')
-    .update({ expires_at: expiresAt, updated_by: userId, updated_at: new Date().toISOString() })
+    .update({ expires, expires_at: expires ? expiresAt : null, updated_by: userId, updated_at: new Date().toISOString() })
     .eq('key', key);
   if (error) throw new Error(error.message);
+}
+
+// ── Alerts (Phase 3) ────────────────────────────────────────────────────────
+
+export interface HealthSettings {
+  alert_after_runs: number;
+  resolve_after_runs: number;
+  reminder_hours: number;
+  quiet_enabled: boolean;
+  quiet_start: string;   // 'HH:MM:SS' ET
+  quiet_end: string;
+  teams_enabled: boolean;
+  watchdog_notified_at: string | null;
+}
+
+export interface HealthAlert {
+  id: string;
+  check_key: string;
+  severity: 'degraded' | 'down';
+  opened_at: string;
+  resolved_at: string | null;
+  acknowledged_at: string | null;
+  last_notified_at: string | null;
+  notify_count: number;
+  last_display: string | null;
+}
+
+export const ALERT_PREF_TYPE = 'system_health';
+
+export async function fetchHealthSettings(): Promise<HealthSettings | null> {
+  const { data, error } = await supabase
+    .from('health_settings')
+    .select('alert_after_runs, resolve_after_runs, reminder_hours, quiet_enabled, quiet_start, quiet_end, teams_enabled, watchdog_notified_at')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as HealthSettings | null;
+}
+
+export async function saveHealthSettings(patch: Partial<HealthSettings>, userId: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('health_settings')
+    .update({ ...patch, updated_by: userId, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchTeamsConfigured(): Promise<boolean> {
+  const { data } = await supabase.rpc('health_teams_configured');
+  return data === true;
+}
+
+/** Open alerts plus anything resolved in the last 24 h. */
+export async function fetchRecentAlerts(): Promise<HealthAlert[]> {
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { data, error } = await supabase
+    .from('health_alerts')
+    .select('id, check_key, severity, opened_at, resolved_at, acknowledged_at, last_notified_at, notify_count, last_display')
+    .or(`resolved_at.is.null,resolved_at.gte.${since}`)
+    .order('opened_at', { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as HealthAlert[];
+}
+
+export async function acknowledgeAlert(id: string, userId: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('health_alerts')
+    .update({ acknowledged_at: new Date().toISOString(), acknowledged_by: userId })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveCheckRule(
+  key: string,
+  patch: Partial<Pick<HealthCheck, 'enabled' | 'notify' | 'warn_threshold' | 'crit_threshold'>>,
+): Promise<void> {
+  const { error } = await supabase.from('health_checks').update({ ...patch, updated_at: new Date().toISOString() }).eq('key', key);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchMyAlertPref(userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('notification_preferences')
+    .select('enabled')
+    .eq('user_id', userId)
+    .eq('type', ALERT_PREF_TYPE)
+    .maybeSingle();
+  return data?.enabled === true;   // opt-in: no row means off
+}
+
+export async function saveMyAlertPref(userId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('notification_preferences')
+    .upsert({ user_id: userId, type: ALERT_PREF_TYPE, enabled }, { onConflict: 'user_id,type' });
+  if (error) throw new Error(error.message);
+}
+
+export async function sendTestAlert(): Promise<{ teams: string; inApp: boolean }> {
+  const { data, error } = await supabase.functions.invoke<{ teams: string; inApp: boolean; error?: string }>('system-health', {
+    body: { op: 'test_alert' },
+  });
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(data.error);
+  return { teams: data?.teams ?? 'unknown', inApp: data?.inApp === true };
+}
+
+/** Checks whose thresholds are fixed by their wording (pass/fail, outcome levels). */
+export function hasFixedRule(key: string): boolean {
+  return key in RULE_TEXT;
 }

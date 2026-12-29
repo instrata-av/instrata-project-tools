@@ -183,9 +183,9 @@ create trigger credential_expiries_sync_check
 insert into public.credential_expiries (key, label, used_by, expires, warn_days, crit_days, notes) values
   ('sam_api_key',        'SAM.gov API key',               'Lead engine',        true,  14, 3,
    'Expires every 90 days. Renew at sam.gov (Workspace > Profile > Public API Key), then: fly secrets set SAM_API_KEY=... -a instrata-leadfinder'),
-  ('azure_graph_secret', 'Azure app secret (SharePoint)', 'SharePoint functions', true, 30, 7,
+  ('azure_graph_secret', 'Azure app secret (SharePoint cutsheets and files)', 'SharePoint functions', true, 30, 7,
    'Azure portal > App registrations > the Project Tools app > Certificates & secrets. New value goes in the Supabase function secret GRAPH_CLIENT_SECRET.'),
-  ('tdsynnex_secret',    'TD SYNNEX API credentials',     'Vendor connections', true,  30, 7,
+  ('tdsynnex_secret',    'TD SYNNEX API credentials',     'Vendor connections', false, 30, 7,
    'TD SYNNEX partner portal. New values go in the Supabase function secrets TDSYNNEX_CLIENT_ID / TDSYNNEX_CLIENT_SECRET.'),
   ('dtools_api_key',     'D-Tools API key',               'D-Tools functions',  false, 30, 7,
    'No expiry known. Lives in the Supabase function secret DTOOLS_API_KEY.')
