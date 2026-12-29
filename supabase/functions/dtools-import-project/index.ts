@@ -8,6 +8,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withHeartbeat } from '../_shared/heartbeat.ts';
 
 const DTOOLS_BASE = 'https://api.d-tools.com/SI';
 
@@ -84,7 +85,7 @@ function formatValue(total: number): string {
   return '$' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-serve(async (req) => {
+serve(withHeartbeat('dtools-import-project', async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
@@ -248,4 +249,4 @@ serve(async (req) => {
       status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
     });
   }
-});
+}));

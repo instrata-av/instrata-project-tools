@@ -1,9 +1,13 @@
 // System Health — run the health checks and store each one's latest result.
 // Spec: Product Spec/system-health-spec.md. Schema: add_system_health.sql.
 //
-// POST body { op: 'run', force?: boolean }   (admin JWT)
+// POST body { op: 'run', force?: boolean }
+//   Callers: an admin (JWT) from the page, or pg_cron 'system-health-tick' every
+//   5 minutes with header x-system-health-secret (checked against Vault by
+//   health_cron_secret_ok(); verify_jwt is off for this function for that reason).
 //   Runs every enabled check that is due, grades it against health_checks'
-//   thresholds, writes current_* back to health_checks, and returns all rows.
+//   thresholds, writes current_* back to health_checks, appends one row per check
+//   to health_check_results (the 24 h strips), and returns all rows to admins.
 //   force = true ignores min_interval_min (the page's "Run checks now").
 //
 // Where the values come from:
@@ -12,8 +16,9 @@
 //   • HTTP checks — Fly /healthz for the sync engine, lead worker and MCP server;
 //                   the sync engine's /status (x-internal-secret); one small D-Tools call.
 //
-// Grading: higher value is worse. value >= crit → down, >= warn → degraded,
-// else healthy; a null value is unknown. A check can also force a status (an
+// Grading: by default higher is worse (value >= crit → down, >= warn →
+// degraded); direction 'lower_is_worse' flips it (credential days left).
+// A null value is unknown. A check can also force a status (an
 // HTTP check that got a 500 is down whatever its thresholds say).
 //
 // Function secrets used (all optional; a missing one reports that check as Unknown):
@@ -37,6 +42,7 @@ interface CheckRow {
   unit: string;
   biz_hours_only: boolean;
   min_interval_min: number;
+  direction: 'higher_is_worse' | 'lower_is_worse';
   current_status: Status;
   status_since: string;
   consecutive_bad: number;
@@ -176,8 +182,10 @@ function businessHoursSince(from: Date, now: Date): number {
 
 function grade(row: CheckRow, value: number | null): Status {
   if (value === null || Number.isNaN(value)) return 'unknown';
-  if (row.crit_threshold !== null && value >= Number(row.crit_threshold)) return 'down';
-  if (row.warn_threshold !== null && value >= Number(row.warn_threshold)) return 'degraded';
+  const hit = (threshold: number | null) => threshold !== null
+    && (row.direction === 'lower_is_worse' ? value <= Number(threshold) : value >= Number(threshold));
+  if (hit(row.crit_threshold)) return 'down';
+  if (hit(row.warn_threshold)) return 'degraded';
   return 'healthy';
 }
 
@@ -213,7 +221,7 @@ async function collectSql(supabase: SupabaseClient): Promise<Map<string, Result>
   return out;
 }
 
-async function opRun(supabase: SupabaseClient, force: boolean) {
+async function opRun(supabase: SupabaseClient, force: boolean, returnRows: boolean) {
   const now = new Date();
   const { data: rows, error } = await supabase.from('health_checks').select('*').order('group_key').order('sort_order');
   if (error) return json({ error: error.message }, 500);
@@ -236,6 +244,8 @@ async function opRun(supabase: SupabaseClient, force: boolean) {
   for (const r of httpResults) results.set(r.key, r);
 
   const checkedAt = now.toISOString();
+  const runId = crypto.randomUUID();
+  const history: { check_key: string; run_id: string; status: Status; value: number | null; checked_at: string }[] = [];
   await Promise.all(due.map(async (row) => {
     const r: Result = results.get(row.key)
       ?? { key: row.key, value: null, display: sqlError ? 'Check failed' : 'Not implemented yet', detail: sqlError ? { error: sqlError } : null };
@@ -248,6 +258,7 @@ async function opRun(supabase: SupabaseClient, force: boolean) {
     }
     const status = r.force ?? grade(row, gradedValue);
     const bad = status === 'degraded' || status === 'down';
+    history.push({ check_key: row.key, run_id: runId, status, value: r.value, checked_at: checkedAt });
 
     const { error: upErr } = await supabase.from('health_checks').update({
       current_status: status,
@@ -261,6 +272,12 @@ async function opRun(supabase: SupabaseClient, force: boolean) {
     if (upErr) console.error('[system-health] update failed', row.key, upErr.message);
   }));
 
+  if (history.length) {
+    const { error: histErr } = await supabase.from('health_check_results').insert(history);
+    if (histErr) console.error('[system-health] history insert failed', histErr.message);
+  }
+
+  if (!returnRows) return json({ checkedAt, ran: due.length });
   const { data: after } = await supabase.from('health_checks').select('*').order('group_key').order('sort_order');
   return json({ checkedAt, ran: due.length, checks: after ?? [] });
 }
@@ -273,6 +290,16 @@ serve(async (req) => {
   let body: { op?: string; force?: boolean } = {};
   try { body = await req.json(); } catch { /* empty body */ }
 
+  // pg_cron: secret header, checked against Vault.
+  const cronSecret = req.headers.get('x-system-health-secret');
+  if (cronSecret) {
+    const { data: ok } = await supabase.rpc('health_cron_secret_ok', { p_secret: cronSecret });
+    if (ok !== true) return json({ error: 'Forbidden' }, 403);
+    if (body.op !== 'run') return json({ error: `Unknown op: ${body.op}` }, 400);
+    return opRun(supabase, false, false);
+  }
+
+  // Everything else: signed-in admins only.
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
   if (!jwt) return json({ error: 'Missing Authorization header' }, 401);
   const { data: { user }, error: authErr } = await supabase.auth.getUser(jwt);
@@ -282,7 +309,7 @@ serve(async (req) => {
 
   switch (body.op) {
     case 'run':
-      return opRun(supabase, body.force === true);
+      return opRun(supabase, body.force === true, true);
     default:
       return json({ error: `Unknown op: ${body.op}` }, 400);
   }

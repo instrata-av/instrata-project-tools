@@ -2,9 +2,10 @@
 // Results live in public.health_checks (admins only); the system-health edge
 // function runs the checks and writes them back.
 //
-// Phase 1 has no cron yet, so the sidebar hook keeps results fresh while an
-// admin has the app open: if the newest result is older than STALE_MS it asks
-// the function for a (non-forced) run. Phase 2's pg_cron tick replaces that.
+// pg_cron 'system-health-tick' runs the checks every 5 minutes. The app only
+// reads results (and runs them on "Run checks now"); it deliberately doesn't
+// re-run stale checks itself, so a stopped schedule shows up as stale instead
+// of being papered over.
 import { useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabase';
 
@@ -21,6 +22,7 @@ export interface HealthCheck {
   unit: string;
   biz_hours_only: boolean;
   min_interval_min: number;
+  direction: 'higher_is_worse' | 'lower_is_worse';
   current_status: HealthStatus;
   current_value: number | null;
   current_display: string | null;
@@ -83,7 +85,8 @@ export function worstStatus(checks: Pick<HealthCheck, 'current_status' | 'enable
   return worst;
 }
 
-export const STALE_MS = 10 * 60_000;
+/** Three missed 5-minute ticks. */
+export const STALE_MS = 15 * 60_000;
 
 /** True when there are no results or the newest is older than STALE_MS. */
 export function isStale(newest: Date | null): boolean {
@@ -99,7 +102,7 @@ export function newestCheck(checks: Pick<HealthCheck, 'checked_at'>[]): Date | n
 export async function fetchHealthChecks(): Promise<HealthCheck[]> {
   const { data, error } = await supabase
     .from('health_checks')
-    .select('key, group_key, label, sort_order, enabled, warn_threshold, crit_threshold, unit, biz_hours_only, min_interval_min, current_status, current_value, current_display, current_detail, status_since, checked_at')
+    .select('key, group_key, label, sort_order, enabled, warn_threshold, crit_threshold, unit, biz_hours_only, min_interval_min, direction, current_status, current_value, current_display, current_detail, status_since, checked_at')
     .order('group_key')
     .order('sort_order');
   if (error) throw new Error(error.message);
@@ -125,22 +128,9 @@ export function runHealthChecks(force = false): Promise<HealthCheck[]> {
 
 export const HEALTH_UPDATED_EVENT = 'system-health:updated';
 
-// Automatic (non-forced) runs happen at most once per 5 minutes per browser tab,
-// so a run that can't produce fresh results (e.g. migration not applied) can't loop.
-const AUTO_RUN_GAP_MS = 5 * 60_000;
-let lastAutoRun = 0;
-
-/** Run the checks if the stored results are stale; otherwise return them unchanged. */
-export async function refreshIfStale(checks: HealthCheck[]): Promise<HealthCheck[]> {
-  if (!checks.length || !isStale(newestCheck(checks))) return checks;
-  if (Date.now() - lastAutoRun < AUTO_RUN_GAP_MS) return checks;
-  lastAutoRun = Date.now();
-  return runHealthChecks(false);
-}
-
 /**
  * Sidebar dot: the overall status, or null when there are no fresh results.
- * Polls every 60 s while the tab is visible; runs the checks when they're stale.
+ * Polls every 60 s while the tab is visible.
  */
 export function useHealthSummary(enabled: boolean): HealthStatus | null {
   const [status, setStatus] = useState<HealthStatus | null>(null);
@@ -151,7 +141,7 @@ export function useHealthSummary(enabled: boolean): HealthStatus | null {
     const tick = async () => {
       if (document.hidden) return;
       try {
-        const checks = await refreshIfStale(await fetchHealthChecks());
+        const checks = await fetchHealthChecks();
         if (cancelled) return;
         setStatus(isStale(newestCheck(checks)) ? null : worstStatus(checks));
       } catch {
@@ -196,8 +186,14 @@ const RULE_TEXT: Record<string, string> = {
   'leads.daily_run': 'Degraded when partial or none in 26 h; down when failed or none in 50 h',
 };
 
-export function thresholdText(c: Pick<HealthCheck, 'key' | 'warn_threshold' | 'crit_threshold' | 'unit' | 'biz_hours_only'>): string {
+export function thresholdText(c: Pick<HealthCheck, 'key' | 'warn_threshold' | 'crit_threshold' | 'unit' | 'biz_hours_only' | 'direction'>): string {
   if (RULE_TEXT[c.key]) return RULE_TEXT[c.key];
+  if (c.direction === 'lower_is_worse') {
+    const parts: string[] = [];
+    if (c.warn_threshold !== null) parts.push(`degraded ${c.warn_threshold} ${c.unit || 'units'} before expiry`);
+    if (c.crit_threshold !== null) parts.push(`down ${c.crit_threshold} ${c.unit || 'units'} before`);
+    return parts.length ? parts.join(', ') : 'Informational';
+  }
   const u = c.unit ? ` ${c.unit}` : '';
   const parts: string[] = [];
   if (c.warn_threshold !== null) parts.push(`degraded at ${c.warn_threshold}${u}`);
@@ -218,4 +214,59 @@ export function useOpenBugCount(enabled: boolean): number {
       .then(({ count: n }) => setCount(n ?? 0));
   }, [enabled]);
   return count;
+}
+
+// ── 24 h history ────────────────────────────────────────────────────────────
+
+/** group_key → (hour start ISO → worst status that hour). */
+export type HourlyHistory = Map<string, Map<string, HealthStatus>>;
+
+export async function fetchHourlyHistory(): Promise<HourlyHistory> {
+  const { data, error } = await supabase.rpc('health_group_hourly_24h');
+  if (error) throw new Error(error.message);
+  const out: HourlyHistory = new Map();
+  for (const r of (data ?? []) as { group_key: string; hour: string; worst: HealthStatus }[]) {
+    const g = out.get(r.group_key) ?? new Map<string, HealthStatus>();
+    g.set(new Date(r.hour).toISOString(), r.worst);
+    out.set(r.group_key, g);
+  }
+  return out;
+}
+
+/** The last 24 hour starts, oldest first (the current hour last). */
+export function last24HoursFromNow(): string[] {
+  const top = new Date();
+  top.setMinutes(0, 0, 0);
+  return Array.from({ length: 24 }, (_, i) => new Date(top.getTime() - (23 - i) * 3600_000).toISOString());
+}
+
+// ── Credential expiries ─────────────────────────────────────────────────────
+
+export interface CredentialExpiry {
+  key: string;
+  label: string;
+  used_by: string;
+  expires: boolean;
+  expires_at: string | null;   // YYYY-MM-DD
+  warn_days: number;
+  crit_days: number;
+  notes: string;
+  updated_at: string;
+}
+
+export async function fetchCredentials(): Promise<CredentialExpiry[]> {
+  const { data, error } = await supabase
+    .from('credential_expiries')
+    .select('key, label, used_by, expires, expires_at, warn_days, crit_days, notes, updated_at')
+    .order('label');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CredentialExpiry[];
+}
+
+export async function saveCredentialExpiry(key: string, expiresAt: string | null, userId: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('credential_expiries')
+    .update({ expires_at: expiresAt, updated_by: userId, updated_at: new Date().toISOString() })
+    .eq('key', key);
+  if (error) throw new Error(error.message);
 }
