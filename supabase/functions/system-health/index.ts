@@ -1,7 +1,7 @@
 // System Health — run the health checks and store each one's latest result.
 // Spec: Product Spec/system-health-spec.md. Schema: add_system_health.sql.
 //
-// POST body { op: 'run', force?: boolean }
+// POST body { op: 'run', force?: boolean } | { op: 'test_alert' } (admin only)
 //   Callers: an admin (JWT) from the page, or pg_cron 'system-health-tick' every
 //   5 minutes with header x-system-health-secret (checked against Vault by
 //   health_cron_secret_ok(); verify_jwt is off for this function for that reason).
@@ -9,6 +9,9 @@
 //   thresholds, writes current_* back to health_checks, appends one row per check
 //   to health_check_results (the 24 h strips), and returns all rows to admins.
 //   force = true ignores min_interval_min (the page's "Run checks now").
+//   After the run, alerts.ts opens, reminds and resolves alerts and posts them to
+//   Teams and the bell (Phase 3).
+//   test_alert sends a test card to Teams and a bell notification to the caller.
 //
 // Where the values come from:
 //   • SQL checks  — public.health_collect_sql() reads tables the integrations
@@ -28,6 +31,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { evaluateAlerts, notifyInApp, sendTeams, teamsCard, type Evaluated } from './alerts.ts';
 
 type Status = 'healthy' | 'degraded' | 'down' | 'unknown';
 
@@ -46,6 +50,8 @@ interface CheckRow {
   current_status: Status;
   status_since: string;
   consecutive_bad: number;
+  consecutive_ok: number;
+  notify: boolean;
   checked_at: string | null;
 }
 
@@ -246,6 +252,7 @@ async function opRun(supabase: SupabaseClient, force: boolean, returnRows: boole
   const checkedAt = now.toISOString();
   const runId = crypto.randomUUID();
   const history: { check_key: string; run_id: string; status: Status; value: number | null; checked_at: string }[] = [];
+  const evaluated: Evaluated[] = [];
   await Promise.all(due.map(async (row) => {
     const r: Result = results.get(row.key)
       ?? { key: row.key, value: null, display: sqlError ? 'Check failed' : 'Not implemented yet', detail: sqlError ? { error: sqlError } : null };
@@ -259,14 +266,22 @@ async function opRun(supabase: SupabaseClient, force: boolean, returnRows: boole
     const status = r.force ?? grade(row, gradedValue);
     const bad = status === 'degraded' || status === 'down';
     history.push({ check_key: row.key, run_id: runId, status, value: r.value, checked_at: checkedAt });
+    const display = r.display ?? defaultDisplay(row, r.value, detail, now);
+    const consecutiveBad = bad ? row.consecutive_bad + 1 : 0;
+    const consecutiveOk = status === 'healthy' ? (row.consecutive_ok ?? 0) + 1 : 0;
+    evaluated.push({
+      key: row.key, group_key: row.group_key, label: row.label, notify: row.notify !== false,
+      status, display, consecutive_bad: consecutiveBad, consecutive_ok: consecutiveOk,
+    });
 
     const { error: upErr } = await supabase.from('health_checks').update({
       current_status: status,
       current_value: r.value,
-      current_display: r.display ?? defaultDisplay(row, r.value, detail, now),
+      current_display: display,
       current_detail: Object.keys(detail).length ? detail : null,
       status_since: status === row.current_status ? row.status_since : checkedAt,
-      consecutive_bad: bad ? row.consecutive_bad + 1 : 0,
+      consecutive_bad: consecutiveBad,
+      consecutive_ok: consecutiveOk,
       checked_at: checkedAt,
     }).eq('key', row.key);
     if (upErr) console.error('[system-health] update failed', row.key, upErr.message);
@@ -277,9 +292,18 @@ async function opRun(supabase: SupabaseClient, force: boolean, returnRows: boole
     if (histErr) console.error('[system-health] history insert failed', histErr.message);
   }
 
-  if (!returnRows) return json({ checkedAt, ran: due.length });
+  // Alerts never fail the run: a problem here is logged and the results stand.
+  let alerts: { events: number; teams: string | null } | { error: string } = { events: 0, teams: null };
+  try {
+    alerts = await evaluateAlerts(supabase, evaluated, now);
+  } catch (e) {
+    alerts = { error: errText(e) };
+    console.error('[system-health] alert evaluation failed', alerts.error);
+  }
+
+  if (!returnRows) return json({ checkedAt, ran: due.length, alerts });
   const { data: after } = await supabase.from('health_checks').select('*').order('group_key').order('sort_order');
-  return json({ checkedAt, ran: due.length, checks: after ?? [] });
+  return json({ checkedAt, ran: due.length, alerts, checks: after ?? [] });
 }
 
 serve(async (req) => {
@@ -310,6 +334,13 @@ serve(async (req) => {
   switch (body.op) {
     case 'run':
       return opRun(supabase, body.force === true, true);
+    case 'test_alert': {
+      const title = 'System Health: test alert';
+      const line = 'This is a test from the Alert rules tab. If you can read this, System Health alerts will reach this chat.';
+      const teams = await sendTeams(supabase, teamsCard(title, [line], 'default'));
+      const inApp = await notifyInApp(supabase, title, line, null, user.id);
+      return json({ teams, inApp: inApp > 0 });
+    }
     default:
       return json({ error: `Unknown op: ${body.op}` }, 400);
   }
