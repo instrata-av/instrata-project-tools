@@ -24,6 +24,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { beatError, beatOk } from '../_shared/heartbeat.ts';
 
 const PRESALES_BOARD_ID  = 3477536693;
 const POSTSALES_BOARD_ID = 3523133226;
@@ -367,6 +368,7 @@ serve(async (req) => {
   const mondayToken = Deno.env.get('MONDAY_API_TOKEN');
   if (!mondayToken) {
     console.error('[monday-webhook] MONDAY_API_TOKEN not set');
+    beatError('monday-webhook', 'MONDAY_API_TOKEN not set');
     return new Response(JSON.stringify({ status: 'error', reason: 'no_monday_token' }), {
       status: 500, headers: { 'Content-Type': 'application/json' },
     });
@@ -388,11 +390,13 @@ serve(async (req) => {
     }
   } catch (err) {
     console.error('[monday-webhook] Handler error:', err);
+    beatError('monday-webhook', err);
     return new Response(JSON.stringify({ status: 'error', message: err instanceof Error ? err.message : String(err) }), {
       status: 500, headers: { 'Content-Type': 'application/json' },
     });
   }
 
+  beatOk('monday-webhook');
   return new Response(JSON.stringify({ status: 'ok', kind: ev.kind }), {
     headers: { 'Content-Type': 'application/json' },
   });

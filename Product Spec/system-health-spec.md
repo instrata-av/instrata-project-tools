@@ -365,6 +365,15 @@ If the checker itself stops (cron disabled, function failing), no alert can fire
 
 **Done when:** the strip shows 24 h of real history, and a forced error in `monday-webhook` shows on its card within 5 min.
 
+**As built (2026-12-28, branch `feature/system-health-phase-2`):**
+- Migration `add_system_health_phase2.sql` (run after Phase 1): `health_checks.direction`, a `credentials` group, `health_check_results`, `health_group_hourly_24h()`, `integration_heartbeats` + `integration_errors` + `integration_beat()`, `credential_expiries` (a trigger keeps one `cred.<key>` check per row), the collector with the new checks, `health_prune()`, and the two cron jobs.
+- Cron auth: the migration generates `system_health_cron_secret` straight into Vault; the function checks the header with `health_cron_secret_ok()`, so no function secret to copy. The only manual setup is the Vault secret `system_health_function_url`. `verify_jwt` is now off for `system-health`; admin calls still verify the JWT and role in code.
+- The app no longer re-runs stale checks itself. Stale results (no run in 15 min) show a warning naming the cron job, and the sidebar dot disappears (§6.4).
+- Heartbeats are wired into `monday-webhook` (explicit success/error calls) and the four `dtools-*` functions (a `withHeartbeat` wrapper: 2xx = success, 5xx or throw = error, 4xx ignored). SharePoint and MS Graph are not wired yet: their checks belong to the Platform card, which waits on D-3.
+- New checks: `monday.fn_last_event` (business hours, 4 h / 24 h), `monday.fn_errors_24h`, `dtools.fn_errors_24h`, and one `cred.*` per credential. Credential warning windows live on the credential row, not the Alert rules tab.
+- The Credentials card lets an admin set or change each expiry date; D-Tools is tracked as "does not expire".
+- `mcp-server/fly.toml` gets a `/healthz` check, so merging redeploys the MCP server through `deploy-mcp.yml`.
+
 ### Phase 3 — Alert rules and notifications
 
 - Alert rules tab (edit thresholds, enable/notify toggles).

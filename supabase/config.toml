@@ -71,7 +71,8 @@ verify_jwt = false
 [functions.wiki-note-file]
 verify_jwt = true
 
-# System Health: admin "Run checks" from the app. Phase 2 adds a pg_cron tick
-# with its own secret header, which will flip this to false (see the spec, §5.3).
+# System Health: called by pg_cron (no JWT) with x-system-health-secret, checked
+# against Vault; the app's "Run checks now" verifies the caller's JWT + admin
+# role inside the function.
 [functions.system-health]
-verify_jwt = true
+verify_jwt = false

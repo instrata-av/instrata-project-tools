@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withHeartbeat } from '../_shared/heartbeat.ts';
 import { buildBomFromDtools, buildChangeOrderItems, extractGmMeta, type LaborMeta } from './transform.ts';
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
@@ -70,7 +71,7 @@ function toDate(v: any): string | null {
 
 // ─── Main Handler ─────────────────────────────────────────────────────────────
 
-serve(async (req) => {
+serve(withHeartbeat('dtools-project-lookup', async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders() });
   }
@@ -408,4 +409,4 @@ serve(async (req) => {
       headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
     });
   }
-});
+}));

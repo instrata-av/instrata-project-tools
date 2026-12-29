@@ -36,6 +36,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withHeartbeat } from '../_shared/heartbeat.ts';
 import {
   runCatalogCheck, applyReviewerInputs, notePrefixFor, isAutoReviewNote, DEFAULT_CHECK_CONFIG,
   type CatalogProduct, type CheckConfig, type DtoolsItem, type ReviewerInput, type VendorPrice, type LineResult,
@@ -527,7 +528,7 @@ async function undoPricePush({ supabase, apiKey, projectId, userId, ranBy, pushI
 
 // ── Handler ─────────────────────────────────────────────────────────────────
 
-serve(async (req) => {
+serve(withHeartbeat('dtools-review-notes', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders() });
 
   let body: {
@@ -639,4 +640,4 @@ serve(async (req) => {
     console.error('[dtools-review-notes]', err);
     return json({ error: err instanceof Error ? err.message : String(err) }, 500);
   }
-});
+}));
