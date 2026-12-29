@@ -2,7 +2,7 @@
 ## Instrata Project Tools — Feature Specification
 
 **Version:** 0.1 (draft for review)
-**Status:** Planning. No code written. Decisions in §9 are open.
+**Status:** Phase 1 in progress. D-1 and D-2 decided 2026-12-28; the rest of §9 is open.
 **Date:** 2026-12-28
 **Module:** Admin / platform
 **Branch:** `worktree-system-health`
@@ -325,7 +325,7 @@ Mindful of the November egress overage:
 | Microsoft Teams | New | Post to a Teams channel/chat through a Power Automate "When a Teams webhook request is received" workflow URL. No IT consent needed; URL stored as a function secret |
 | Email | New | Microsoft Graph `sendMail` with app-only permission `Mail.Send` (needs IT admin consent; should be scoped to one mailbox with an application access policy) |
 
-Recommendation: in-app + Teams for v1 (D-1).
+Decided (D-1): in-app bell + Teams. Email is not planned.
 
 ### 6.4 Watching the watcher
 
@@ -346,6 +346,14 @@ If the checker itself stops (cron disabled, function failing), no alert can fire
 - `health_checks` table seeded with §4.1–4.6 and current-state columns only; page runs checks on load and on **Run checks now**. No cron, no history yet.
 
 **Done when:** opening the page shows a correct status for all six integrations, and stopping a Fly machine turns its card red on the next refresh.
+
+**As built (2026-12-28):**
+- Files: `supabase/migrations/add_system_health.sql`, `supabase/functions/system-health/`, `app/src/lib/systemHealth.ts`, `app/src/pages/SystemHealthPage.tsx`, sidebar footer in `Layout.tsx`, dashboard link in `AdminDashboardSection.tsx`.
+- With no cron yet, results refresh while an admin has the app open: the sidebar hook (and the page) run the checks when the newest result is over 10 min old, at most once per 5 min per tab. Phase 2's pg_cron tick replaces this.
+- Vendor checks are one set across all enabled API connections (worst wins, each connection listed in the detail) instead of one set per connection. `vendor.not_authorized` is left out: TD SYNNEX always has some unauthorized SKUs, so it would sit at Degraded.
+- `monday.fn_*` and `dtools.fn_errors_24h` need `integration_heartbeats`, so they move to Phase 2.
+- The Alert rules tab is read-only (thresholds and their wording); editing comes in Phase 3.
+- New function secret: `ENGINE_INTERNAL_SECRET` (same value as the sync engine's). Without it `sync.status` shows Unknown.
 
 ### Phase 2 — History and gaps
 
@@ -381,8 +389,8 @@ If the checker itself stops (cron disabled, function failing), no alert can fire
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| D-1 | External alert channel | Teams (Power Automate workflow) / email (Graph `Mail.Send`, IT consent) / both | Teams first; email later if wanted |
-| D-2 | Bug reports on the home dashboard | Remove entirely / keep a one-line count link / keep the full card in both places | One-line count link |
+| D-1 | External alert channel | Teams (Power Automate workflow) / email (Graph `Mail.Send`, IT consent) / both | **Decided: Teams** (plus the in-app bell) |
+| D-2 | Bug reports on the home dashboard | Remove entirely / keep a one-line count link / keep the full card in both places | **Decided: one-line count link** |
 | D-3 | Extra cards beyond the six | Platform card (cron failures, My Day Graph token, SharePoint) | Yes, Phase 2 |
 | D-4 | Sidebar placement | Footer above Report a Bug / last item in the Workspace list above Settings | Footer |
 | D-5 | Who gets alerts | Seth only / all admins / a named list | Seth only for v1, stored as a list so it can grow |

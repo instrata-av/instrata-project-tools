@@ -16,13 +16,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, ClipboardList, RefreshCw, Loader2, Users, FolderCheck,
-  ChevronRight, UserCircle, Gauge, Clock, Send,
+  ChevronRight, UserCircle, Gauge, Clock, Send, Bug,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useStore } from '../store';
 import { FEATURES } from '../config/featureFlags';
 import { Eyebrow } from './ui';
-import { BugReportsCard } from './BugReportsCard';
+import { useOpenBugCount } from '../lib/systemHealth';
 import type { Project, ProjectPhase, ProjectStatus, ReviewRun } from '../types';
 
 interface ManagerItem {
@@ -120,7 +120,7 @@ export function AdminDashboardSection() {
       <div className="grid grid-cols-1 gap-5">
         <CutsheetReviewCard pendingCount={pendingCutsheets} />
 
-        <BugReportsCard />
+        <BugReportsLink />
 
         <CategoryCard
           eyebrow="Needs Triage"
@@ -550,6 +550,25 @@ function CutsheetReviewCard({ pendingCount }: { pendingCount: number }) {
         </div>
         <ChevronRight size={18} className="text-fg-2 flex-shrink-0" />
       </div>
+    </Link>
+  );
+}
+
+// Bug reports moved to System Health (spec D-2); the dashboard keeps a one-line
+// count that links there.
+function BugReportsLink() {
+  const open = useOpenBugCount(true);
+  return (
+    <Link
+      to="/system-health?tab=bugs"
+      className="flex items-center gap-3 px-5 py-3 bg-surface-2 border border-border rounded-xl shadow-sm hover:border-accent/40 transition-colors text-[14px]"
+    >
+      <Bug size={17} className={open > 0 ? 'text-status-danger-fg' : 'text-fg-2'} />
+      <span className="flex-1 text-accent font-medium">
+        {open > 0 ? `${open} open bug report${open === 1 ? '' : 's'}` : 'No open bug reports'}
+      </span>
+      <span className="text-[13px] text-fg-2">System Health</span>
+      <ChevronRight size={16} className="text-fg-2" />
     </Link>
   );
 }

@@ -21,6 +21,7 @@ import { BidLevelingPage } from './pages/BidLevelingPage';
 import { PersonalOpsPage } from './pages/PersonalOpsPage';
 import { MyDayPage } from './pages/MyDayPage';
 import { LeadFinderPage } from './pages/LeadFinderPage';
+import { SystemHealthPage } from './pages/SystemHealthPage';
 import { CutsheetReviewPage } from './pages/CutsheetReview';
 import { CutsheetRepositoryPage } from './pages/CutsheetRepository';
 import { CutsheetAuditPage } from './pages/CutsheetAudit';
@@ -184,6 +185,7 @@ export default function App() {
               <Route path="ops-queue" element={<CoordinatorPage />} />
               <Route path="my-day" element={<MyDayPage />} />
               <Route path="lead-finder" element={<LeadFinderPage />} />
+              <Route path="system-health" element={<SystemHealthPage />} />
 
               {/* Routes below are not exposed in the sidebar but kept
                   reachable so the code remains warm and any deep links
