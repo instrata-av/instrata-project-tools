@@ -263,10 +263,11 @@ export async function fetchCredentials(): Promise<CredentialExpiry[]> {
   return (data ?? []) as CredentialExpiry[];
 }
 
-export async function saveCredentialExpiry(key: string, expiresAt: string | null, userId: string | null): Promise<void> {
+/** expires = false marks the credential as never expiring (the date is cleared). */
+export async function saveCredentialExpiry(key: string, expires: boolean, expiresAt: string | null, userId: string | null): Promise<void> {
   const { error } = await supabase
     .from('credential_expiries')
-    .update({ expires_at: expiresAt, updated_by: userId, updated_at: new Date().toISOString() })
+    .update({ expires, expires_at: expires ? expiresAt : null, updated_by: userId, updated_at: new Date().toISOString() })
     .eq('key', key);
   if (error) throw new Error(error.message);
 }

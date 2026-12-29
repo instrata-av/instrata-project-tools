@@ -311,6 +311,7 @@ function CredentialsCard({ checks, onChanged }: { checks: HealthCheck[]; onChang
   const [rows, setRows] = useState<CredentialExpiry[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [draftNoExpiry, setDraftNoExpiry] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -326,7 +327,7 @@ function CredentialsCard({ checks, onChanged }: { checks: HealthCheck[]; onChang
     setSaving(true);
     setError(null);
     try {
-      await saveCredentialExpiry(key, draft || null, user?.id ?? null);
+      await saveCredentialExpiry(key, !draftNoExpiry, draft || null, user?.id ?? null);
       setRows(await fetchCredentials());
       setEditing(null);
       onChanged();
@@ -359,25 +360,30 @@ function CredentialsCard({ checks, onChanged }: { checks: HealthCheck[]; onChang
               <span className="text-[13px] text-accent">{r.label}</span>
               <span className="text-[12px] text-fg-2">· {r.used_by}</span>
               <span className="ml-auto text-[13px] text-fg-2">{check?.current_display ?? '—'}</span>
-              {r.expires && editing !== r.key && (
+              {editing !== r.key && (
                 <button
-                  onClick={() => { setEditing(r.key); setDraft(r.expires_at ?? ''); }}
+                  onClick={() => { setEditing(r.key); setDraft(r.expires_at ?? ''); setDraftNoExpiry(!r.expires); }}
                   className="text-[12px] text-fg-2 hover:text-accent underline underline-offset-2"
                 >
-                  {r.expires_at ? 'Change date' : 'Set date'}
+                  {!r.expires ? 'Edit' : r.expires_at ? 'Change date' : 'Set date'}
                 </button>
               )}
             </div>
             {editing === r.key && (
               <div className="ml-[17px] mt-2 flex items-center gap-2">
-                <label htmlFor={`exp-${r.key}`} className="text-[12px] text-fg-2">Expires on</label>
+                <label htmlFor={`exp-${r.key}`} className={`text-[12px] ${draftNoExpiry ? 'text-fg-2/50' : 'text-fg-2'}`}>Expires on</label>
                 <input
                   id={`exp-${r.key}`}
                   type="date"
                   value={draft}
+                  disabled={draftNoExpiry}
                   onChange={(e) => setDraft(e.target.value)}
-                  className="input text-[13px] py-1 w-auto"
+                  className="input text-[13px] py-1 w-auto disabled:opacity-50"
                 />
+                <label className="flex items-center gap-1.5 text-[12px] text-fg-2 ml-1">
+                  <input type="checkbox" checked={draftNoExpiry} onChange={(e) => setDraftNoExpiry(e.target.checked)} />
+                  Doesn't expire
+                </label>
                 <button onClick={() => void save(r.key)} disabled={saving} className="btn-primary text-[12px] py-1 px-2.5">
                   {saving ? 'Saving…' : 'Save'}
                 </button>

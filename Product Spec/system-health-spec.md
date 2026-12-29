@@ -41,7 +41,7 @@ Most of the signal is already being written; the gap is that nothing reads it in
 | Vendor connections | Edge function `vendor-price-sync`, pg_cron `vendor-price-sync-tick` every 5 min | `vendor_connections` (`enabled`, `next_run_at`, `last_run_at`, `last_status`); `vendor_sync_runs` (`status`, `errors`, `not_authorized`, `error`, `heartbeat_at`, `finished_at`); `op:"status"` reports which secrets are set | None significant. Midwich uploads (`vendor_price_lists`) are manual, so there's no schedule to check |
 | Lead engine | Fly `instrata-leadfinder` (always on), daily run at `SCHEDULE_HOUR_ET` (06:00) | `lf_setting` key `worker_status` heartbeat every minute (`heartbeat_at`, `sam_key`, `aps_configured`, `disk`); `lf_run` (`status running/succeeded/partial/failed`); `lf_source_run` (`status`, `error`); `lf_source.last_success_at`; `lf_secret` APS OAuth (`expires_at`, `refreshed_at`) | `SAM_API_KEY` expires every 90 days and nothing records the date |
 | MCP server | Fly `instrata-project-tools-mcp` (`min_machines_running = 1`) | `GET /healthz` (shallow); `oauth_access_tokens.last_used_at` | No log of tool calls or errors; no Fly http check configured |
-| MS Graph / SharePoint | Edge functions `ms-graph-*`, `sharepoint-*`, `email-triage` | `ms_graph_tokens (expires_at, updated_at)` per user | A dead refresh token fails silently; Azure app secret (`GRAPH_CLIENT_SECRET`) expiry isn't recorded; no run logs |
+| MS Graph / SharePoint | Edge functions `ms-graph-*` and `email-triage` (Personal Ops, retiring 2026-12-28; not monitored), `sharepoint-*` | `ms_graph_tokens (expires_at, updated_at)` per user | A dead refresh token fails silently; Azure app secret (`GRAPH_CLIENT_SECRET`) expiry isn't recorded; no run logs |
 | Bug reports | `bug_reports` table; `BugReportsCard` inside `AdminDashboardSection` | Status, reporter, created_at | — |
 | Notifications | `notifications` + `notification_preferences`, `NotificationBell` | In-app bell works today (`bug_status_changed`) | No outbound email or Teams sender anywhere in the code |
 
@@ -159,7 +159,6 @@ Phase 2 also adds a Fly `[[http_service.checks]]` block to `mcp-server/fly.toml`
 | Key | Measures | Warn | Critical |
 |---|---|---|---|
 | `platform.cron_failures` | `cron.job_run_details` rows with `status='failed'` in last 24 h | ≥ 1 | ≥ 5 |
-| `platform.graph_token` | admin's `ms_graph_tokens.expires_at` / last successful refresh (My Day depends on it) | refresh older than 24 h | refresh failed |
 | `platform.sharepoint` | app-only Graph token request succeeds (via a cheap call from `sharepoint-project-files`) | — | fails |
 
 ### 4.8 Credentials and expiries
