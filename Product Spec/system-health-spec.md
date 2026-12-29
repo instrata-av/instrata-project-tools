@@ -130,7 +130,7 @@ One sub-check set per row in `vendor_connections` where `enabled = true` (today:
 |---|---|---|---|
 | `vendor.<key>.last_run` | `last_status` of the most recent run | `completed` with `errors > 0` | `failed` |
 | `vendor.<key>.overdue` | `now() - next_run_at` (the scheduled run didn't start) | > 1 h | > 6 h |
-| `vendor.<key>.stuck` | a `running` run whose `heartbeat_at` is older than 15 min | — | present |
+| `vendor.<key>.stuck` | a `running` run that has made no progress in 15 min (`progress_at`, stamped by a trigger when `processed` moves; `heartbeat_at` is a lease cleared between ticks, so it can't be used) | — | present |
 | `vendor.<key>.not_authorized` | `not_authorized` count on the latest completed run | ≥ 1 | ≥ 25 % of priced |
 | `vendor.tick` | last successful `vendor-price-sync-tick` in `cron.job_run_details` | > 15 min | > 1 h |
 
