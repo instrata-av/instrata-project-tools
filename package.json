@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/instrata-av/instrata-project-tools#readme",
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "supabase": "^2.85.0"
   }
 }

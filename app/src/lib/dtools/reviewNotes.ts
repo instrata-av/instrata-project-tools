@@ -65,6 +65,75 @@ export interface ReviewLine {
   target?: PriceTarget | null;         // what a price push would set
   pushable?: boolean;                  // the target changes cost or Priced From, and nothing is pending
   pendingPush?: PendingPush | null;    // a price push (or undo) waiting for SI to apply it
+  labor?: LineLabor | null;            // labor check on this line (labor_check_enabled; null otherwise)
+}
+
+// ── Labor check (dtools-review-notes, when labor_check_enabled) ──────────────
+
+/** Install-hours check on one product line. Its note (if any) is already part of `note`. */
+export interface LineLabor {
+  laborClass: string | null;
+  classLabel: string | null;           // e.g. 'Display 55"', 'Ceiling speaker, sold in pairs'
+  classSource: 'rule' | 'ai' | 'human' | null;
+  hoursPerUnit: number;                // raw install hours per unit (no NPL)
+  expected: { min: number; max: number } | null;
+  rules: string[];
+  note: string | null;                 // "Labor: …"
+  skipped: string | null;
+}
+
+export interface LaborNpl {
+  laborType: string;
+  factor: number | null;
+  lines: number;
+  raised: boolean;
+  inconsistent: { siItemId: string; model: string; factor: number }[];
+}
+
+export interface LaborPageFinding { rule: string; room: string | null; text: string }
+
+export interface LaborRoomSummary {
+  locationId: string;
+  room: string;
+  headEnd: boolean;
+  devices: { displays: number; cameras: number; speakers: number; mics: number; racks: number; smart: number };
+  conferencing: boolean;
+  needsProgramming: boolean;
+  quoted: Record<'bench' | 'cabling' | 'commissioning' | 'programming', number | null>;
+  expected: Record<'bench' | 'cabling' | 'commissioning' | 'programming', { min: number; max: number } | null>;
+  material: number;
+  mhcc: { cost: number; pct: number | null; hours: number } | null;
+}
+
+export interface LaborRowResult {
+  siItemId: string;
+  room: string;
+  type: string;                        // bench | cabling | … | engineering | training | travel | other
+  model: string;
+  rawHours: number;
+  totalHours: number;
+  note: string | null;
+  rules: string[];
+  change?: ReviewLineChange | null;
+  previousNote?: string | null;
+}
+
+export interface LaborResult {
+  npl: LaborNpl[];
+  notChecked: { key: string; manufacturer: string; model: string; reason: string; lines: number }[];
+  counts: Record<string, number>;
+  classify: { stats: { products: number; known: number; byRule: number; byAi: number; unknown: number }; errors: string[] } | null;
+  page: LaborPageFinding[];
+  rooms: LaborRoomSummary[];
+  project: {
+    value: number;
+    region: string | null;
+    roomTypes: string[];
+    quoted: Record<'engineering' | 'mobilization' | 'training' | 'travel', number | null>;
+    expected: { engineering: { min: number; max: number; guide?: number }; training: { min: number; max: number } | null };
+  } | null;
+  roomCounts: Record<string, number>;
+  laborRows: LaborRowResult[];
 }
 
 /** What a price push would set on a line. */
@@ -166,10 +235,11 @@ export interface ReviewNotesResult {
   pricePush?: boolean;                // this response is a price push
   priceChanges?: PriceChange[];
   logError?: string | null;           // the push went to D-Tools but its log row failed
+  labor?: LaborResult | null;         // labor check (null / absent when it's off)
 }
 
 /** Progress events from a streamed run. */
-export type ReviewStage = 'dtools' | 'catalog' | 'check' | 'send';
+export type ReviewStage = 'dtools' | 'catalog' | 'classify' | 'labor' | 'check' | 'send';
 export interface ReviewStageEvent {
   stage: ReviewStage;
   status: 'start' | 'done';
@@ -288,6 +358,7 @@ export interface ReviewSnapshot {
   summary: ReviewNotesSummary;
   lines: ReviewLine[];
   priceChanges?: PriceChange[] | null; // price push / undo rows
+  labor?: LaborResult | null;          // labor check at the time of the send
 }
 
 /** Every send on the project, newest first, without the (large) snapshots. */

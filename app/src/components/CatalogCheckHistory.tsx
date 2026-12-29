@@ -106,7 +106,13 @@ export function CatalogCheckHistory({
   // Lines the review touched or kept, grouped by location in quote order.
   const groups = useMemo(() => {
     const out: { location: string; lines: ReviewLine[] }[] = [];
-    for (const l of snap?.lines ?? []) {
+    // Labor rows (Bench, Cabling, … Engineering) are lines too when the labor check was on.
+    const laborLines = (snap?.labor?.laborRows ?? []).map((r) => ({
+      siItemId: r.siItemId, manufacturer: '', model: r.model, location: r.room, description: '', quantity: null,
+      unitCost: null, pricedFrom: '', inCatalog: true, cheapest: null, rule: null, skipped: null, input: null,
+      note: r.note, change: r.change ?? null, previousNote: r.previousNote ?? null,
+    }) as ReviewLine);
+    for (const l of [...(snap?.lines ?? []), ...laborLines]) {
       if (!l.change || l.change === 'none') continue;
       const loc = l.location || 'No location';
       let g = out.find((x) => x.location === loc);
@@ -121,7 +127,7 @@ export function CatalogCheckHistory({
     setExporting(true);
     try {
       await exportCatalogCheckPDF(
-        { dryRun: false, sent: true, field: snap.field, summary: snap.summary, notes: [], lines: snap.lines, meta: snap.meta },
+        { dryRun: false, sent: true, field: snap.field, summary: snap.summary, notes: [], lines: snap.lines, meta: snap.meta, labor: snap.labor ?? null },
         { projectNumber, projectName },
         { number: entry.number, sentAt: entry.createdAt, status: STATUS_LABEL[entry.status].label },
       );

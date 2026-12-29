@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Users, Loader2, Plus, Trash2, SlidersHorizontal, Briefcase, Warehouse as WarehouseIcon, Pencil, Bell, Link2, Unplug, Copy, Check, FileSpreadsheet, PlugZap, Sun, Moon, Monitor, Palette } from 'lucide-react';
+import { Users, Loader2, Plus, Trash2, SlidersHorizontal, Briefcase, Warehouse as WarehouseIcon, Pencil, Bell, Link2, Unplug, Copy, Check, FileSpreadsheet, PlugZap, Sun, Moon, Monitor, Palette, HardHat } from 'lucide-react';
 import { useTheme, type ThemePreference } from '../lib/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../store';
@@ -10,6 +10,7 @@ import { loadSpecialModels, saveSpecialModels, clearSpecialModelsCache } from '.
 import { DEFAULT_SPECIAL_MODELS, type SpecialModels } from '../utils/grossMargin';
 import { VendorConnectionsSettings } from '../components/vendors/VendorConnectionsSettings';
 import { TeamMembersSection } from '../components/settings/TeamMembers';
+import { LaborClassesSettings } from '../components/LaborClassesSettings';
 
 // ─── Appearance Section ───────────────────────────────────────────────────────
 // Theme choice is per browser (localStorage), so it needs no account setting.
@@ -960,6 +961,18 @@ export function SettingsPage() {
               <h2 className="text-base font-semibold text-accent">Auto Review — Rule Thresholds</h2>
             </div>
             <ReviewConfigSection />
+          </div>
+
+          <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
+            <div className="flex items-center gap-2 mb-4">
+              <HardHat size={18} className="text-accent" />
+              <h2 className="text-base font-semibold text-accent">Auto Review — Labor Classes</h2>
+            </div>
+            <p className="text-sm text-text-secondary mb-4">
+              What each product is for the labor check. Claude classifies a product the first time a review sees it;
+              change any class here or on the Auto-Review page. Your changes are kept and used on every project.
+            </p>
+            <LaborClassesSettings />
           </div>
 
           <div className="bg-surface-2 rounded-xl border border-border shadow-sm p-6 mb-6">
