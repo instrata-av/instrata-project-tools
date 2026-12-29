@@ -5,7 +5,9 @@
  * manual worklist for people who'd rather fix D-Tools from paper:
  *   1. Summary   — who/when, line counts, potential savings at the cheapest catalog vendor
  *   2. Action items — every line that needs something, with what to change and how
- *   3. All products — every product line by location with its status
+ *   3. Labor (when the labor check ran) — project labor + NPL, findings on room
+ *      labor rows and with no line, and a room-by-room table
+ *   4. All products — every product line by location with its status
  * A past review (Review history → Export PDF) also marks each action item New /
  * Updated / Still open and lists the notes that review cleared.
  * Landscape Letter, same brand band as the other exports (exportGrossMarginPDF.ts).
@@ -53,6 +55,7 @@ const noteBody = (s: string) => s.replace(/^\[AR[^\]]*\]\s*/, '').trim();
 /** Status shown for any line (rule, OK, skipped, or unpriced). */
 function statusOf(l: ReviewLine): { label: string; color: RGB } {
   if (l.rule) return FINDING[l.rule];
+  if (l.labor?.rules.length) return { label: 'Labor hours', color: AMBER };
   if (l.skipped) return { label: `Skipped (${l.skipped})`, color: MID_GRAY };
   if (!l.inCatalog) return { label: 'Not in catalog, unpriced', color: MID_GRAY };
   return { label: 'OK', color: GREEN };
@@ -325,6 +328,97 @@ export async function exportCatalogCheckPDF(
     });
     repeatHeader = null;
     y -= 10;
+  }
+
+  // ════ Labor ═══════════════════════════════════════════════════════════════
+  const labor = result.labor;
+  if (labor) {
+    const h = (n: number | null | undefined) => (typeof n === 'number' ? String(Math.round(n * 100) / 100) : '-');
+    const rng = (r: { min: number; max: number | null } | null | undefined) =>
+      !r ? '-' : r.max === null || r.max === Infinity ? `${h(r.min)}+` : r.min === r.max ? h(r.min) : `${h(r.min)}-${h(r.max)}`;
+    const p = labor.project;
+    ensure(120);
+    section('Labor', 'Raw hours (before NPL) against the D-Tools Quoting Guide 1/14/26');
+    const facts = [
+      p ? `Project value ${usd(p.value)} (equipment + install)` : '',
+      p ? `Engineering ${p.quoted.engineering ?? 'none'} (guide ${p.expected.engineering.guide ?? rng(p.expected.engineering)})` : '',
+      p ? `Mobilization ${p.quoted.mobilization ?? 'none'}` : '',
+      p ? `Training ${p.quoted.training ?? 'none'} (${rng(p.expected.training)} for ${p.roomTypes.length} room types)` : '',
+      `NPL: ${labor.npl.map((n) => `${n.laborType} ${n.factor ?? '-'}${n.raised ? ' (raised)' : ''}`).join(', ') || 'none'}`,
+    ].filter(Boolean);
+    for (const ln of wrap(facts.join('   |   '), font, 8.5, CONTENT_W)) { ensure(14); text(ln, MARGIN + 4, y, font, 8.5, DARK_GRAY); y -= 12; }
+    y -= 6;
+
+    // Findings: notes on labor rows, then findings with no line.
+    const rowFindings = labor.laborRows.filter((r) => r.note);
+    const LCOLS: Col[] = [
+      { key: 'n', label: '#', w: 22 },
+      { key: 'loc', label: 'Location', w: 170 },
+      { key: 'line', label: 'D-Tools line', w: 120 },
+      { key: 'finding', label: 'Finding', w: CONTENT_W - (22 + 170 + 120) },
+    ];
+    const all = [
+      ...rowFindings.map((r) => ({ loc: r.room, line: r.model, text: noteBody(r.note!).replace(/^Labor:\s*/, ''), tag: review && r.change ? CHANGE_TAG[r.change] : undefined })),
+      ...labor.page.map((f) => ({ loc: f.room ?? 'Whole project', line: 'No line (not sent)', text: f.text, tag: undefined })),
+    ];
+    if (all.length) {
+      repeatHeader = () => tableHeader(LCOLS);
+      tableHeader(LCOLS);
+      all.forEach((f, i) => {
+        const w = (k: string) => LCOLS.find((c) => c.key === k)!.w - 8;
+        const lineLines = wrap(f.line, bold, 8, w('line'));
+        tableRow(LCOLS, {
+          n: { lines: [String(i + 1)], color: MID_GRAY },
+          loc: { lines: wrap(f.loc || '-', font, 8, w('loc')).slice(0, 3), color: DARK_GRAY },
+          line: f.tag ? { lines: [...lineLines, ...wrap(f.tag.label, font, 8, w('line'))], boldLines: lineLines.length } : { lines: lineLines, font: bold },
+          finding: { lines: wrap(f.text, font, 8, w('finding')), color: AMBER },
+        }, { shade: i % 2 === 1 });
+      });
+      repeatHeader = null;
+      y -= 10;
+    } else {
+      text('No room or project labor findings.', MARGIN + 4, y, font, 9, GREEN);
+      y -= 18;
+    }
+
+    // Room by room: quoted / expected.
+    if (labor.rooms.length) {
+      const RCOLS: Col[] = [
+        { key: 'room', label: 'Room', w: 250 },
+        { key: 'bench', label: 'Bench', w: 92, align: 'right' },
+        { key: 'cabling', label: 'Cabling', w: 92, align: 'right' },
+        { key: 'commissioning', label: 'Commissioning', w: 92, align: 'right' },
+        { key: 'programming', label: 'Programming', w: 92, align: 'right' },
+        { key: 'mhcc', label: 'MHCC', w: CONTENT_W - (250 + 92 * 4), align: 'right' },
+      ];
+      ensure(70);
+      text('Room by room (quoted / expected hours)', MARGIN, y, bold, 9.5, NAVY);
+      y -= 14;
+      repeatHeader = () => tableHeader(RCOLS);
+      tableHeader(RCOLS);
+      labor.rooms.forEach((r, i) => {
+        const noted = (t: string) => labor.laborRows.some((x) => x.room === r.room && x.type === t && x.note);
+        const cell = (t: 'bench' | 'cabling' | 'commissioning' | 'programming') => ({
+          lines: [`${r.quoted[t] === null ? 'none' : h(r.quoted[t])} / ${rng(r.expected[t])}`],
+          color: noted(t) ? AMBER : BLACK, font: noted(t) ? bold : font,
+        });
+        const tags = [r.headEnd ? 'head-end' : '', r.conferencing ? 'conferencing' : ''].filter(Boolean).join(', ');
+        tableRow(RCOLS, {
+          room: { lines: [clip(`${r.room}${tags ? ` (${tags})` : ''}`, font, 8, 242)] },
+          bench: cell('bench'),
+          cabling: { ...cell('cabling'), lines: [`${r.quoted.cabling === null ? 'none' : h(r.quoted.cabling)} / ${r.expected.cabling && r.expected.cabling.min > 0 ? `${h(r.expected.cabling.min)}+` : '-'}`] },
+          commissioning: cell('commissioning'), programming: cell('programming'),
+          mhcc: { lines: [r.mhcc ? `${r.mhcc.pct === null ? '-' : `${r.mhcc.pct.toFixed(1)}%`}, ${h(r.mhcc.hours)} h` : '-'] },
+        }, { shade: i % 2 === 1 });
+      });
+      repeatHeader = null;
+      y -= 10;
+    }
+    if (labor.notChecked.length) {
+      const t = `Labor not checked: ${labor.notChecked.map((n) => `${n.manufacturer} ${n.model} (${n.reason})`).join('; ')}`;
+      for (const ln of wrap(t, italic, 7.5, CONTENT_W)) { ensure(12); text(ln, MARGIN + 4, y, italic, 7.5, MID_GRAY); y -= 10; }
+      y -= 8;
+    }
   }
 
   // ════ Notes cleared (past review only) ════════════════════════════════════

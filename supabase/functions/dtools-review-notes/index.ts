@@ -33,14 +33,24 @@
 //                  From back, with a note saying it was undone.
 // Sell price (UnitPrice) is never sent. Lines with a price push still pending in
 // D-Tools are left out of note sends and new pushes until SI applies it.
+//
+// Labor (review_config labor_check_enabled, off by default): each product is
+// classified once (labor_device_classes; new products go to Claude) and its raw
+// install hours are checked against the quoting guide (laborCheck.ts). A labor
+// finding joins the line's price note after " | ". Hours are never sent.
+// Product Spec/auto-review-labor-spec.md.
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { withHeartbeat } from '../_shared/heartbeat.ts';
+import Anthropic from 'npm:@anthropic-ai/sdk@1.22.0';
 import {
   runCatalogCheck, applyReviewerInputs, notePrefixFor, isAutoReviewNote, DEFAULT_CHECK_CONFIG,
   type CatalogProduct, type CheckConfig, type DtoolsItem, type ReviewerInput, type VendorPrice, type LineResult,
 } from './catalogCheck.ts';
+import { collectProducts, classifyDevices, type DeviceClassRow, type MessagesClient } from './classifyDevices.ts';
+import { runLaborCheck, mergeLineNote, DEFAULT_LABOR_CONFIG, type LaborCheckConfig, type LaborCheckResult } from './laborCheck.ts';
+import { runRoomLaborCheck, DEFAULT_ROOM_CONFIG, type RoomLaborConfig, type RoomLaborResult } from './roomLaborCheck.ts';
 
 const DTOOLS_BASE = 'https://api.d-tools.com/SI';
 // SI Review layout's "Review Notes" column: Custom Field 14 (long text), API field id 114.
@@ -90,7 +100,14 @@ const numOr = (v: string | undefined, dflt: number) => {
   return Number.isFinite(n) ? n : dflt;
 };
 
-async function loadConfig(supabase: SupabaseClient): Promise<{ check: CheckConfig; field: number | null }> {
+interface LaborSettings {
+  enabled: boolean;
+  check: LaborCheckConfig;
+  room: RoomLaborConfig;
+  classifyModel: string;
+}
+
+async function loadConfig(supabase: SupabaseClient): Promise<{ check: CheckConfig; field: number | null; labor: LaborSettings }> {
   const { data } = await supabase.from('review_config').select('key, value');
   const c = new Map<string, string>((data ?? []).map((r: { key: string; value: string }) => [r.key, r.value]));
   const aliases: Record<string, string> = {};
@@ -117,7 +134,63 @@ async function loadConfig(supabase: SupabaseClient): Promise<{ check: CheckConfi
         : DEFAULT_CHECK_CONFIG.skipManufacturers,
       notePrefix: notePrefixFor(new Date()),
     },
+    labor: {
+      enabled: yes(c.get('labor_check_enabled'), false),
+      classifyModel: (c.get('labor_classify_model') ?? '').trim() || 'claude-opus-5-6',
+      check: {
+        ...DEFAULT_LABOR_CONFIG,
+        installTolerancePct: numOr(c.get('labor_install_tolerance_pct'), DEFAULT_LABOR_CONFIG.installTolerancePct),
+        nplStandard: numOr(c.get('labor_npl_standard'), DEFAULT_LABOR_CONFIG.nplStandard),
+        displayMountMinSize: numOr(c.get('labor_display_mount_min_size'), DEFAULT_LABOR_CONFIG.displayMountMinSize),
+        noteAccessoryLabor: yes(c.get('labor_note_accessory_labor'), DEFAULT_LABOR_CONFIG.noteAccessoryLabor),
+      },
+      room: {
+        ...DEFAULT_ROOM_CONFIG,
+        roomTolerancePct: numOr(c.get('labor_room_tolerance_pct'), DEFAULT_ROOM_CONFIG.roomTolerancePct),
+        roomToleranceMinHrs: numOr(c.get('labor_room_tolerance_min_hrs'), DEFAULT_ROOM_CONFIG.roomToleranceMinHrs),
+        cablingHighMultiple: numOr(c.get('labor_cabling_high_multiple'), DEFAULT_ROOM_CONFIG.cablingHighMultiple),
+        mhccMinPct: numOr(c.get('labor_mhcc_min_pct'), DEFAULT_ROOM_CONFIG.mhccMinPct),
+        mhccMaxPct: numOr(c.get('labor_mhcc_max_pct'), DEFAULT_ROOM_CONFIG.mhccMaxPct),
+        mhccFlagAbovePct: numOr(c.get('labor_mhcc_flag_above_pct'), DEFAULT_ROOM_CONFIG.mhccFlagAbovePct),
+        mhccMinMaterial: numOr(c.get('labor_mhcc_min_material'), DEFAULT_ROOM_CONFIG.mhccMinMaterial),
+      },
+    },
   };
+}
+
+// ── Labor: device classes (saved per product; new ones classified by Claude) ─
+
+const CLASS_COLS = 'manufacturer_key, model_key, manufacturer, model, description, product_id, labor_class, display_size_in, rack_ru, units_per_item, smart, signals, source, reason, model_used';
+
+async function laborClasses(supabase: SupabaseClient, items: DtoolsItem[], locations: Map<string, string>, settings: LaborSettings, skipManufacturers: string[]) {
+  const products = collectProducts(items, locations);
+  const known = new Map<string, DeviceClassRow>();
+  const modelKeys = [...new Set(products.map((p) => p.model_key))];
+  const wanted = new Set(products.map((p) => p.key));
+  const rows = await chunked(modelKeys, 150, async (chunk) => {
+    const { data, error } = await supabase.from('labor_device_classes').select(CLASS_COLS).in('model_key', chunk);
+    if (error) throw new Error(`Labor classes: ${error.message}`);
+    return (data ?? []) as DeviceClassRow[];
+  });
+  for (const r of rows) {
+    const k = `${r.manufacturer_key}|${r.model_key}`;
+    if (wanted.has(k)) known.set(k, { ...r, display_size_in: r.display_size_in === null ? null : Number(r.display_size_in) });
+  }
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
+  const client = apiKey
+    ? new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 }) as unknown as MessagesClient
+    : null;
+  const res = await classifyDevices(products, known, {
+    client, model: settings.classifyModel, effort: 'medium', batchSize: 40, concurrency: 3, skipManufacturers,
+  });
+  if (!client && products.length > known.size) res.errors.push('ANTHROPIC_API_KEY is not set: new products were not classified');
+  if (res.newRows.length) {
+    // Never overwrites an existing row (a person's correction, or a concurrent run's answer).
+    const { error } = await supabase.from('labor_device_classes')
+      .upsert(res.newRows.map((r) => ({ ...r, product_id: r.product_id ?? null })), { onConflict: 'manufacturer_key,model_key', ignoreDuplicates: true });
+    if (error) res.errors.push(`Saving new classes failed: ${error.message}`);
+  }
+  return res;
 }
 
 // ── Catalog lookup — only the products on this project (keeps egress small) ─
@@ -181,7 +254,7 @@ async function loadCatalog(supabase: SupabaseClient, items: DtoolsItem[]) {
 
 /** What a send does to a line's Review Notes field (kept in the review history). */
 type LineChange = 'new' | 'updated' | 'still_open' | 'cleared' | 'manual' | 'none';
-type Stage = 'dtools' | 'catalog' | 'check' | 'send';
+type Stage = 'dtools' | 'catalog' | 'classify' | 'labor' | 'check' | 'send';
 type StageEvent = { stage: Stage; status: 'start' | 'done'; detail?: string; ms?: number };
 interface RunContext {
   supabase: SupabaseClient;
@@ -234,12 +307,12 @@ async function runCheck(
   };
 
   const { data: project } = await supabase
-    .from('projects').select('id, number, name, dtools_project_id').eq('id', projectId).maybeSingle();
+    .from('projects').select('id, number, name, dtools_project_id, business_unit').eq('id', projectId).maybeSingle();
   if (!project?.dtools_project_id) {
     return reply({ error: 'Project is not linked to D-Tools yet — run a D-Tools sync first.' }, 400);
   }
 
-  const { check: cfg, field } = await loadConfig(supabase);
+  const { check: cfg, field, labor: laborSettings } = await loadConfig(supabase);
   if (send && field === null) {
     return reply({ error: '"dtools_review_notes_field" in Settings must be a text custom field other than 1 (Priced From). The SI Review layout uses 14.' }, 400);
   }
@@ -266,8 +339,45 @@ async function runCheck(
   const inputs = (inputRows ?? []) as ReviewerInput[];
   finish('catalog', `${plural(catalog.length, 'catalog match', 'catalog matches')}, ${plural(vendorPricing.length, 'vendor price')}`);
 
+  // ── Labor (optional): classify products, then check install hours ──
+  let labor: LaborCheckResult | null = null;
+  let room: RoomLaborResult | null = null;
+  let classifyInfo: { stats: unknown; errors: string[] } | null = null;
+  if (laborSettings.enabled) {
+    begin('classify', 'Identifying devices for the labor check');
+    const cls = await laborClasses(supabase, items, locations, laborSettings, cfg.skipManufacturers);
+    classifyInfo = { stats: cls.stats, errors: cls.errors };
+    finish('classify', `${plural(cls.stats.products, 'product')}: ${cls.stats.known} known, ${cls.stats.byAi + cls.stats.byRule} new${cls.errors.length ? `, ${plural(cls.errors.length, 'problem')}` : ''}`);
+    begin('labor', 'Checking install hours and room labor');
+    labor = runLaborCheck(items, locations, cls.classes, laborSettings.check);
+    room = runRoomLaborCheck(items, locations, cls.classes, { businessUnit: project.business_unit ?? null, cfg: laborSettings.room });
+    const labNotes = labor.lines.filter((l) => l.note).length + room.rowNotes.length;
+    finish('labor', `${labor.counts.checked} lines and ${plural(room.rooms.length, 'room')} checked, ${plural(labNotes, 'labor note')}, ${plural(room.page.length, 'project finding')}`);
+  }
+  const laborById = new Map((labor?.lines ?? []).map((l) => [l.siItemId, l]));
+  // Room / project findings on a line (labor rows, MHCC lines, Engineering, Training).
+  const roomNoteById = new Map((room?.rowNotes ?? []).map((n) => [n.siItemId, n]));
+  const laborNoteFor = (siItemId: string): string | null => {
+    const a = laborById.get(siItemId)?.note ?? null;
+    const b = roomNoteById.get(siItemId)?.note ?? null;
+    if (a && b) return `${a}; ${b.replace(/^Labor:\s*/, '')}`;
+    return a ?? b;
+  };
+
   begin('check', 'Checking each line');
   const results = applyReviewerInputs(runCatalogCheck(items, catalog, vendorPricing, cfg), inputs, cfg);
+  // One note per line: the price finding, then " | Labor: …".
+  if (labor) {
+    for (const r of results) {
+      const ln = laborNoteFor(r.siItemId);
+      if (ln) r.note = mergeLineNote(r.note, ln, cfg.notePrefix);
+    }
+  }
+  // Labor rows (TypeId 2) aren't product lines: every one is a write target, so an
+  // old labor note is cleared once its row is fixed.
+  const laborTargets = (room?.laborRows ?? [])
+    .filter((l) => l.siItemId)
+    .map((l) => ({ siItemId: l.siItemId, note: roomNoteById.get(l.siItemId) ? `${cfg.notePrefix} ${roomNoteById.get(l.siItemId)!.note}` : null }));
   const itemById = new Map(items.map((it) => [String(it.SIItemId ?? ''), it]));
   const tolerance = (a: number, b: number) =>
     Math.abs(a - b) <= Math.max(cfg.matchToleranceDollars, Math.abs(b) * (cfg.matchTolerancePct / 100));
@@ -309,7 +419,8 @@ async function runCheck(
   // What a send does to each line's field, for the review history.
   const changeById = new Map<string, { change: LineChange; previousNote: string | null }>();
   if (key) {
-    for (const r of results) {
+    const writeTargets: { siItemId: string; note: string | null }[] = [...results, ...laborTargets];
+    for (const r of writeTargets) {
       const current = String(itemById.get(r.siItemId)?.[key] ?? '').trim();
       const desired = r.note ?? '';
       const track = (change: LineChange) => changeById.set(r.siItemId, { change, previousNote: current || null });
@@ -341,13 +452,26 @@ async function runCheck(
     unchanged,
     conflicts: conflicts.length,
     changes,
+    labor: labor ? {
+      counts: labor.counts, notChecked: labor.notChecked.length,
+      roomCounts: room?.counts ?? {}, roomNotes: room?.rowNotes.length ?? 0, projectFindings: room?.page.length ?? 0,
+    } : null,
   };
-  const notes = results
-    .filter((r) => r.note)
-    .map((r) => ({
-      siItemId: r.siItemId, model: r.model, manufacturer: r.manufacturer, rule: r.rule, note: r.note,
-      location: locations.get(String(itemById.get(r.siItemId)?.LocationId ?? '')) ?? '',
-    }));
+  const notes = [
+    ...results
+      .filter((r) => r.note)
+      .map((r) => ({
+        siItemId: r.siItemId, model: r.model, manufacturer: r.manufacturer, rule: r.rule as string | null, note: r.note,
+        location: locations.get(String(itemById.get(r.siItemId)?.LocationId ?? '')) ?? '',
+      })),
+    // Labor rows (Bench, Cabling, … Engineering, Training) with a room / project finding.
+    ...(room?.rowNotes ?? [])
+      .filter((n) => laborTargets.some((t) => t.siItemId === n.siItemId))
+      .map((n) => ({
+        siItemId: n.siItemId, model: n.model, manufacturer: '', rule: n.rules[0] as string | null,
+        note: `${cfg.notePrefix} ${n.note}`, location: n.room,
+      })),
+  ];
 
   // Every product line, for the Auto-Review page (it offers inputs on lines with no note).
   const inputById = new Map(inputs.map((i) => [String(i.si_item_id), i]));
@@ -370,6 +494,13 @@ async function runCheck(
       target: r.target ?? null,
       pushable: !pendingById.has(r.siItemId) && pushable(r, tolerance),
       pendingPush: pendingById.get(r.siItemId) ?? null,
+      labor: (() => {
+        const l = laborById.get(r.siItemId);
+        return l ? {
+          laborClass: l.laborClass, classLabel: l.classLabel, classSource: l.classSource,
+          hoursPerUnit: l.hoursPerUnit, expected: l.expected, rules: l.rules, note: l.note, skipped: l.skipped ?? null,
+        } : null;
+      })(),
     };
   });
   finish('check', `${summary.linesChecked} checked, ${plural(notes.length, 'note')}`);
@@ -382,7 +513,16 @@ async function runCheck(
     ranAt: new Date().toISOString(),
     ranBy,
   };
-  const base = () => ({ field, summary, notes, lines, meta, canPushPrices, timings: { ...timings, total: Date.now() - t0 } });
+  const laborOut = labor ? {
+    npl: labor.npl, notChecked: labor.notChecked, counts: labor.counts, classify: classifyInfo,
+    // Room / project labor: findings with no line (page), per-room summaries, project rows.
+    page: room?.page ?? [], rooms: room?.rooms ?? [], project: room?.project ?? null, roomCounts: room?.counts ?? {},
+    laborRows: (room?.laborRows ?? []).map((l) => ({
+      ...l, note: roomNoteById.get(l.siItemId)?.note ?? null, rules: roomNoteById.get(l.siItemId)?.rules ?? [],
+      change: changeById.get(l.siItemId)?.change ?? null, previousNote: changeById.get(l.siItemId)?.previousNote ?? null,
+    })),
+  } : null;
+  const base = () => ({ field, summary, notes, lines, meta, canPushPrices, labor: laborOut, timings: { ...timings, total: Date.now() - t0 } });
 
   // ── Price push (allow-listed admins only; checked again here) ──
   if (pushSiItemIds) {
@@ -463,7 +603,7 @@ async function runCheck(
   };
   // The whole review goes in `snapshot`, for the history on the Auto-Review page.
   let { data: push, error: pushErr } = await supabase.from('dtools_review_note_pushes')
-    .insert({ ...pushRow, snapshot: { meta, field, summary, lines } }).select(PUSH_COLS).single();
+    .insert({ ...pushRow, snapshot: { meta, field, summary, lines, labor: laborOut } }).select(PUSH_COLS).single();
   if (pushErr) {
     // The notes are already in D-Tools; never lose the log row. (e.g. snapshot column not migrated yet)
     console.error('[review-notes] push log with snapshot failed, retrying without it:', pushErr.message);

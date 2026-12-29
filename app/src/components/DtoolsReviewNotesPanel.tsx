@@ -16,13 +16,17 @@
  * saves a branded record of the run (utils/exportCatalogCheckPDF.ts). Each send
  * is kept as a review; "Review history" lists them (CatalogCheckHistory.tsx).
  *
+ * Labor (when review_config labor_check_enabled is on): each line shows its
+ * install hours against its device class, with a class picker for admins; the
+ * room / project labor and NPL sit in AutoReviewLaborSection under the lines.
+ *
  * Price push (allow-listed admins only; the function decides, `canPushPrices`):
  * tick flagged lines and push their target cost + Priced From into D-Tools,
  * after a confirm dialog (CatalogPricePushDialog). Undo lives in Review history.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, CheckCircle2, Circle, Clock, Download, HelpCircle, ListChecks, Loader2, RefreshCw, Send, Tag, ThumbsUp, Upload, X,
+  AlertCircle, CheckCircle2, Circle, Clock, Download, HardHat, HelpCircle, ListChecks, Loader2, RefreshCw, Send, Tag, ThumbsUp, Upload, X,
 } from 'lucide-react';
 import {
   previewReviewNotesWithProgress, sendReviewNotes, reviewNotesStatus, saveReviewLineInput, deleteReviewLineInput, pushPrices,
@@ -32,6 +36,8 @@ import { CatalogCheckWalkthrough } from './CatalogCheckWalkthrough';
 import { CatalogCheckHistory } from './CatalogCheckHistory';
 import { CatalogPricePushDialog } from './CatalogPricePushDialog';
 import { exportCatalogCheckPDF } from '../utils/exportCatalogCheckPDF';
+import { AutoReviewLaborSection } from './AutoReviewLaborSection';
+import { LaborClassPicker } from './LaborClassPicker';
 
 const RULE_CHIP: Record<ReviewNoteRule, { label: string; cls: string }> = {
   CHEAPER_SOURCE:      { label: 'Cheaper source',        cls: 'bg-amber-100 text-amber-800' },
@@ -43,6 +49,11 @@ const RULE_CHIP: Record<ReviewNoteRule, { label: string; cls: string }> = {
   REVIEWED_PRICE:      { label: 'Reviewed price',        cls: 'bg-blue-100 text-blue-700' },
   CONFIRM_PRICE:       { label: 'Confirm price',         cls: 'bg-purple-100 text-purple-700' },
   APPROVED:            { label: 'Approved',              cls: 'bg-green-100 text-green-700' },
+};
+
+const laborRange = (r: { min: number; max: number | null }) => {
+  const h = (n: number) => String(Math.round(n * 100) / 100);
+  return r.max === null ? `${h(r.min)}+` : r.min === r.max ? h(r.min) : `${h(r.min)}–${h(r.max)}`;
 };
 
 const money = (n: number | null | undefined) =>
@@ -214,7 +225,7 @@ export function DtoolsReviewNotesPanel({
         <div>
           <h2 className="text-sm font-semibold text-text-primary">D-Tools Catalog Check</h2>
           <p className="text-xs text-text-secondary mt-0.5 max-w-xl">
-            Checks every product line's cost against the catalog and its alternate vendors. Notes go to the
+            Checks every product line's cost against the catalog and its alternate vendors{result?.labor ? ', and labor against the quoting guide' : ''}. Notes go to the
             Review Notes column in SI (Custom Field {result?.field ?? 14}). Correct lines get no note; cost and price are never changed.
           </p>
         </div>
@@ -347,6 +358,10 @@ export function DtoolsReviewNotesPanel({
         ) : null}
       </div>
 
+      {result?.labor && (
+        <AutoReviewLaborSection labor={result.labor} isAdmin={isAdmin} onChanged={() => run()} />
+      )}
+
       {/* One entry per send to D-Tools; re-reads after a send or a status refresh. */}
       <CatalogCheckHistory
         projectId={projectId}
@@ -381,9 +396,11 @@ export function DtoolsReviewNotesPanel({
 
 // ─── Progress ────────────────────────────────────────────────────────────────
 
-const STAGES: { key: ReviewStage; label: string }[] = [
+const ALL_STAGES: { key: ReviewStage; label: string; optional?: boolean }[] = [
   { key: 'dtools', label: 'Pull the project from D-Tools' },
   { key: 'catalog', label: 'Match products to the catalog' },
+  { key: 'classify', label: 'Identify devices for the labor check', optional: true },
+  { key: 'labor', label: 'Check install hours and room labor', optional: true },
   { key: 'check', label: 'Check each line' },
 ];
 
@@ -401,6 +418,8 @@ function CheckProgress({
     return () => clearInterval(id);
   }, []);
 
+  // Labor stages only appear when the labor check is on (the function sends them).
+  const STAGES = ALL_STAGES.filter((s) => !s.optional || progress[s.key]);
   const doneCount = STAGES.filter((s) => progress[s.key]?.status === 'done').length;
   const active = STAGES.find((s) => progress[s.key]?.status === 'start');
   // Each finished stage is a third; the running one creeps toward its share so the bar never sits still.
@@ -544,7 +563,7 @@ function LineCard({
       ? { label: `Skipped: ${line.skipped}`, cls: 'bg-gray-100 text-gray-500' }
       : !line.inCatalog
         ? RULE_CHIP.NOT_IN_CATALOG
-        : { label: 'OK', cls: 'bg-green-100 text-green-700' };
+        : { label: line.labor?.rules.length ? 'Price OK' : 'OK', cls: 'bg-green-100 text-green-700' };
 
   return (
     <div className="rounded-lg border border-border p-3">
@@ -570,6 +589,9 @@ function LineCard({
               </span>
             )}
             <span className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${chip.cls}`}>{chip.label}</span>
+            {!!line.labor?.rules.length && (
+              <span className="text-[11px] px-1.5 py-0.5 rounded font-medium bg-amber-100 text-amber-800">Labor</span>
+            )}
             {line.newerThanCatalog && !approved && (
               <span
                 className="text-[11px] px-1.5 py-0.5 rounded font-medium bg-sky-100 text-sky-800 flex items-center gap-1"
@@ -583,6 +605,24 @@ function LineCard({
             {[line.location, line.quantity ? `Qty ${line.quantity}` : null, `Cost ${money(line.unitCost)}`,
               `Priced From: ${line.pricedFrom || 'blank'}`].filter(Boolean).join(' · ')}
           </div>
+          {line.labor && (
+            <div className="text-xs mt-0.5 flex items-center gap-2 flex-wrap">
+              <span className={line.labor.rules.length ? 'text-amber-700' : 'text-text-secondary'}>
+                <HardHat size={11} className="inline -mt-0.5 mr-1" />
+                {line.labor.classLabel ?? 'Not classified'}
+                {line.labor.classSource === 'ai' ? ' (Claude)' : line.labor.classSource === 'human' ? ' (reviewer)' : ''}
+                {' · '}install {Math.round(line.labor.hoursPerUnit * 100) / 100} {line.labor.hoursPerUnit === 1 ? 'hr' : 'hrs'}
+                {line.labor.expected ? `, expected ${laborRange(line.labor.expected)}` : line.labor.skipped ? ` · ${line.labor.skipped}` : ''}
+              </span>
+              {isAdmin && (
+                <LaborClassPicker
+                  manufacturer={line.manufacturer} model={line.model} compact
+                  current={{ laborClass: line.labor.laborClass, unitsPerItem: /sold in pairs/.test(line.labor.classLabel ?? '') ? 2 : 1 }}
+                  onSaved={onChanged}
+                />
+              )}
+            </div>
+          )}
         </div>
         {canApprove && (
           <button
